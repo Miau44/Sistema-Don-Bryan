@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\CashDrawer;
 use App\Models\CashDrawerAssignment;
+use App\Models\CashSession;
 use App\Models\Currency;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -14,6 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class CashDrawerController extends Controller
@@ -78,10 +80,20 @@ class CashDrawerController extends Controller
         Gate::authorize('manage', CashDrawer::class);
         $data = $this->validated($request, $cashDrawer);
         DB::transaction(function () use ($data, $cashDrawer): void {
-            $cashDrawer->update(['branch_id' => $data['branch_id'], 'code' => strtoupper($data['code']), 'name' => $data['name']]);
-            $cashDrawer->currencies()->sync($data['currencies']);
-            $this->assign($cashDrawer, $data['user_id'] ?? null);
+            $lockedDrawer = CashDrawer::query()->whereKey($cashDrawer->id)->lockForUpdate()->firstOrFail();
+            if ((int) $data['branch_id'] !== (int) $lockedDrawer->branch_id && $lockedDrawer->sessions()->exists()) {
+                throw ValidationException::withMessages(['branch_id' => 'No se puede mover una caja con jornadas históricas; los reportes conservan su sucursal original.']);
+            }
+            $currenciesChanged = $lockedDrawer->currencies()->pluck('currencies.code')->sort()->values()->all()
+                !== collect($data['currencies'])->sort()->values()->all();
+            if ($currenciesChanged && $lockedDrawer->sessions()->where('status', 'open')->exists()) {
+                throw ValidationException::withMessages(['currencies' => 'Cierra la jornada abierta antes de cambiar sus monedas habilitadas.']);
+            }
+            $lockedDrawer->update(['branch_id' => $data['branch_id'], 'code' => strtoupper($data['code']), 'name' => $data['name']]);
+            $lockedDrawer->currencies()->sync($data['currencies']);
+            $this->assign($lockedDrawer, $data['user_id'] ?? null);
         });
+        $cashDrawer->refresh();
         $audit->record('caja_actualizada', $cashDrawer, metadata: ['currencies' => $data['currencies']]);
 
         return redirect()->route('cash-drawers.index')->with('status', 'Caja actualizada.');
@@ -92,11 +104,16 @@ class CashDrawerController extends Controller
         Gate::authorize('manage', CashDrawer::class);
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:255']]);
         DB::transaction(function () use ($cashDrawer): void {
-            $cashDrawer->update(['is_active' => ! $cashDrawer->is_active]);
-            if (! $cashDrawer->is_active) {
-                $cashDrawer->assignments()->whereNull('ends_at')->update(['ends_at' => now()]);
+            $lockedDrawer = CashDrawer::query()->whereKey($cashDrawer->id)->lockForUpdate()->firstOrFail();
+            if ($lockedDrawer->is_active && $lockedDrawer->sessions()->where('status', 'open')->exists()) {
+                throw ValidationException::withMessages(['cash_drawer' => 'Cierra la jornada abierta antes de desactivar esta caja.']);
+            }
+            $lockedDrawer->update(['is_active' => ! $lockedDrawer->is_active]);
+            if (! $lockedDrawer->is_active) {
+                $lockedDrawer->assignments()->whereNull('ends_at')->update(['ends_at' => now()]);
             }
         });
+        $cashDrawer->refresh();
         $audit->record($cashDrawer->is_active ? 'caja_activada' : 'caja_desactivada', $cashDrawer, reason: $data['reason']);
 
         return back()->with('status', 'Estado de la caja actualizado.');
@@ -121,6 +138,9 @@ class CashDrawerController extends Controller
         $current = $drawer->assignments()->whereNull('ends_at')->latest('starts_at')->first();
         if ($current?->user_id === $userId) {
             return;
+        }
+        if (CashSession::query()->where('cash_drawer_id', $drawer->id)->where('status', 'open')->exists()) {
+            throw ValidationException::withMessages(['user_id' => 'Cierra la jornada abierta antes de cambiar su responsable.']);
         }
         $drawer->assignments()->whereNull('ends_at')->update(['ends_at' => now()]);
         if ($userId === null) {

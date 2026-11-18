@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable(['cash_session_id', 'currency_code', 'direction', 'amount', 'concept', 'reference', 'idempotency_key', 'occurred_at', 'created_by', 'source_type', 'source_id'])]
+class CashMovement extends Model
+{
+    protected function casts(): array
+    {
+        return ['amount' => 'decimal:2', 'occurred_at' => 'datetime'];
+    }
+
+    public function cashSession(): BelongsTo
+    {
+        return $this->belongsTo(CashSession::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class, 'currency_code', 'code');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+}

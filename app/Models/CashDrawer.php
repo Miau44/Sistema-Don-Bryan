@@ -33,4 +33,14 @@ class CashDrawer extends Model
     {
         return $this->hasMany(CashDrawerAssignment::class);
     }
+
+    public function sessions(): HasMany
+    {
+        return $this->hasMany(CashSession::class);
+    }
+
+    public function demoOpeningBalances(): HasMany
+    {
+        return $this->hasMany(CashDemoOpeningBalance::class);
+    }
 }

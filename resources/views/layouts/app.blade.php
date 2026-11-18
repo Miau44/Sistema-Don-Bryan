@@ -13,13 +13,15 @@
         <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
             <a class="flex items-center gap-3 font-semibold tracking-tight" href="{{ route('dashboard') }}">
                 <span class="grid size-10 place-items-center rounded-xl bg-amber-500 text-lg text-stone-950">D</span>
-                <span>Sistema de Sucursales <small class="block text-xs font-normal text-stone-500">Operación local · Etapa 0</small></span>
+                <span>Sistema de Sucursales <small class="block text-xs font-normal text-stone-500">Caja y reporte diario</small></span>
             </a>
             @auth
                 <nav class="flex flex-wrap items-center gap-2 text-sm">
                     <a class="nav-link" href="{{ route('dashboard') }}">Panel</a>
                     @canany(['sucursales.ver_todas', 'sucursales.ver_asignada', 'sucursales.administrar'])<a class="nav-link" href="{{ route('branches.index') }}">Sucursales</a>@endcanany
                     @canany(['cajas.ver_todas', 'cajas.ver_asignada', 'cajas.administrar'])<a class="nav-link" href="{{ route('cash-drawers.index') }}">Cajas</a>@endcanany
+                    @canany(['cajas.ver_asignada', 'cajas.ver_todas'])<a class="nav-link" href="{{ route('cash-sessions.index') }}">Reporte diario</a>@endcanany
+                    @can('cajas.ver_todas')<a class="nav-link" href="{{ route('cash-overview.index') }}">Saldos gerenciales</a>@endcan
                     @can('usuarios.administrar')<a class="nav-link" href="{{ route('staff.index') }}">Usuarios</a>@endcan
                     @can('operaciones.administrar')<a class="nav-link" href="{{ route('operation-types.index') }}">Tipos y códigos</a>@endcan
                     @can('roles.administrar')<a class="nav-link" href="{{ route('roles.index') }}">Cargos</a>@endcan

@@ -5,10 +5,12 @@ namespace App\Providers;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Models\Branch;
 use App\Models\CashDrawer;
+use App\Models\CashSession;
 use App\Models\Role;
 use App\Models\User;
 use App\Policies\BranchPolicy;
 use App\Policies\CashDrawerPolicy;
+use App\Policies\CashSessionPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -31,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::policy(Branch::class, BranchPolicy::class);
         Gate::policy(CashDrawer::class, CashDrawerPolicy::class);
+        Gate::policy(CashSession::class, CashSessionPolicy::class);
         foreach (Role::PERMISSIONS as $permission => $_label) {
             Gate::define($permission, fn (User $user): bool => $user->hasPermission($permission));
         }
