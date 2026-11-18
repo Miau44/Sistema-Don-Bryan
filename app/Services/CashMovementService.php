@@ -25,6 +25,8 @@ class CashMovementService
         string $concept,
         ?string $reference,
         string $idempotencyKey,
+        string $sourceType = 'manual',
+        ?string $sourceId = null,
     ): CashMovement {
         $amountCents = MoneyAmount::toCents($amount);
         if ($amountCents <= 0) {
@@ -36,11 +38,11 @@ class CashMovementService
         }
 
         try {
-            return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey): CashMovement {
+            return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey, $sourceType, $sourceId): CashMovement {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
-                    if (! $this->matches($existing, $lockedSession, $direction, $amountCents, $currencyCode, $concept, $reference, $user)) {
+                    if (! $this->matches($existing, $lockedSession, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId)) {
                         throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para otro movimiento.']);
                     }
 
@@ -74,7 +76,8 @@ class CashMovementService
                     'idempotency_key' => $idempotencyKey,
                     'occurred_at' => now(),
                     'created_by' => $user->id,
-                    'source_type' => 'manual',
+                    'source_type' => $sourceType,
+                    'source_id' => $sourceId,
                 ]);
 
                 $this->audit->record('movimiento_caja_registrado', $movement, metadata: [
@@ -93,7 +96,7 @@ class CashMovementService
             }
 
             $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
-            if ($existing && $this->matches($existing, $session, $direction, $amountCents, $currencyCode, $concept, $reference, $user)) {
+            if ($existing && $this->matches($existing, $session, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId)) {
                 return $existing;
             }
 
@@ -117,6 +120,8 @@ class CashMovementService
         string $concept,
         ?string $reference,
         User $user,
+        string $sourceType,
+        ?string $sourceId,
     ): bool {
         return (int) $movement->cash_session_id === (int) $session->id
             && $movement->direction === $direction
@@ -124,6 +129,8 @@ class CashMovementService
             && $movement->currency_code === $currencyCode
             && $movement->concept === $concept
             && $movement->reference === $reference
-            && (int) $movement->created_by === (int) $user->id;
+            && (int) $movement->created_by === (int) $user->id
+            && $movement->source_type === $sourceType
+            && $movement->source_id === $sourceId;
     }
 }
