@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashMovement;
+use App\Models\CashSession;
+use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CashMovementService
+{
+    public function __construct(
+        private readonly CashBalanceService $balances,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    public function record(
+        CashSession $session,
+        User $user,
+        string $direction,
+        string $amount,
+        string $currencyCode,
+        string $concept,
+        ?string $reference,
+        string $idempotencyKey,
+    ): CashMovement {
+        $amountCents = MoneyAmount::toCents($amount);
+        if ($amountCents <= 0) {
+            throw ValidationException::withMessages(['amount' => 'El importe debe ser mayor que cero.']);
+        }
+
+        if (! in_array($direction, ['income', 'expense'], true)) {
+            throw ValidationException::withMessages(['direction' => 'El tipo de movimiento no es válido.']);
+        }
+
+        try {
+            return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey): CashMovement {
+                $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
+                $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
+                if ($existing) {
+                    if (! $this->matches($existing, $lockedSession, $direction, $amountCents, $currencyCode, $concept, $reference, $user)) {
+                        throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para otro movimiento.']);
+                    }
+
+                    return $existing;
+                }
+
+                $this->assertOpenSessionBelongsToUser($lockedSession, $user);
+                $currencyEnabled = $lockedSession->cashDrawer->currencies()
+                    ->where('currencies.code', $currencyCode)
+                    ->where('currencies.is_active', true)
+                    ->exists();
+                if (! $currencyEnabled) {
+                    throw ValidationException::withMessages(['currency_code' => 'La moneda no está habilitada para esta caja.']);
+                }
+
+                $current = $this->balances->theoreticalCents($lockedSession, $currencyCode);
+                if ($direction === 'expense' && $amountCents > $current) {
+                    throw ValidationException::withMessages(['amount' => 'El egreso supera el efectivo disponible en esta moneda.']);
+                }
+                $next = $current + ($direction === 'income' ? $amountCents : -$amountCents);
+                if (abs($next) > MoneyAmount::MAX_CENTS) {
+                    throw ValidationException::withMessages(['amount' => 'El movimiento supera el saldo máximo permitido.']);
+                }
+
+                $movement = $lockedSession->movements()->create([
+                    'currency_code' => $currencyCode,
+                    'direction' => $direction,
+                    'amount' => MoneyAmount::fromCents($amountCents),
+                    'concept' => $concept,
+                    'reference' => $reference,
+                    'idempotency_key' => $idempotencyKey,
+                    'occurred_at' => now(),
+                    'created_by' => $user->id,
+                    'source_type' => 'manual',
+                ]);
+
+                $this->audit->record('movimiento_caja_registrado', $movement, metadata: [
+                    'cash_session_id' => $lockedSession->id,
+                    'direction' => $direction,
+                    'amount' => $movement->amount,
+                    'currency_code' => $currencyCode,
+                ]);
+
+                return $movement;
+            }, 5);
+        } catch (QueryException $exception) {
+            $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+            if (! in_array($sqlState, ['23000', '23505'], true)) {
+                throw $exception;
+            }
+
+            $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
+            if ($existing && $this->matches($existing, $session, $direction, $amountCents, $currencyCode, $concept, $reference, $user)) {
+                return $existing;
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function assertOpenSessionBelongsToUser(CashSession $session, User $user): void
+    {
+        if ($session->status !== 'open' || (int) $session->user_id !== (int) $user->id) {
+            throw ValidationException::withMessages(['cash_session' => 'La jornada está cerrada o no te pertenece.']);
+        }
+    }
+
+    private function matches(
+        CashMovement $movement,
+        CashSession $session,
+        string $direction,
+        int $amountCents,
+        string $currencyCode,
+        string $concept,
+        ?string $reference,
+        User $user,
+    ): bool {
+        return (int) $movement->cash_session_id === (int) $session->id
+            && $movement->direction === $direction
+            && MoneyAmount::toCents($movement->amount) === $amountCents
+            && $movement->currency_code === $currencyCode
+            && $movement->concept === $concept
+            && $movement->reference === $reference
+            && (int) $movement->created_by === (int) $user->id;
+    }
+}
