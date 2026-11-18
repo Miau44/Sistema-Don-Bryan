@@ -69,6 +69,7 @@ class DatabaseSeeder extends Seeder
         foreach ([
             ['code' => 'CONTROL', 'name' => 'Control interno', 'scope' => 'global'],
             ['code' => 'SUCURSAL', 'name' => 'Registro por sucursal', 'scope' => 'branch'],
+            ['code' => 'RECIBO', 'name' => 'Recibo comercial interno', 'scope' => 'global'],
         ] as $type) {
             OperationType::query()->updateOrCreate(['code' => $type['code']], [...$type, 'is_system' => true, 'is_active' => true]);
         }

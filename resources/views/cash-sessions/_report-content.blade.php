@@ -18,15 +18,36 @@
 
 <section class="report-section">
     <h2>Operaciones y recibos</h2>
-    <div class="pending-note"><strong>Sin registros de compras.</strong> La relación con recibos comerciales se integrará en la etapa 2. Peso, precio por gramo, cancelado, pagos acumulados y ley permanecen pendientes de reglas y datos de compra confirmados.</div>
+    <div class="pending-note mb-3"><strong>Campos pendientes de fórmula:</strong> Pago acumulado por gramo y Pago acumulado en dinero requieren definición del propietario. El peso total, precio por gramo, cancelado y ley se muestran tal como fueron registrados; no se calcula un valor comercial derivado.</div>
+    <div class="overflow-x-auto"><table class="report-table">
+        <thead><tr><th>Código</th><th>Tipo</th><th>Peso total (g)</th><th>Precio / g</th><th>Cancelado total</th><th>Fecha</th><th>Hora</th><th>Pago acu/gr</th><th>Pago acu/din</th><th>Ley (%)</th><th>Entradas BOB</th><th>Salidas BOB</th><th>Saldo en moneda</th><th>Moneda</th></tr></thead>
+        <tbody>
+            @forelse($receipts as $receipt)
+                @php($receiptMovement = $receipt->cashMovement)
+                <tr>
+                    <td><a class="font-semibold text-amber-800 underline" href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
+                    <td>{{ $receipt->operation_type === 'sale' ? 'Venta' : 'Compra' }}</td>
+                    <td>{{ $receipt->weight_total }}</td><td>{{ $receipt->price_per_gram }}</td>
+                    <td>{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }}</td>
+                    <td>{{ $receipt->created_at->format('d/m/Y') }}</td><td>{{ $receipt->created_at->format('H:i') }}</td>
+                    <td>Pendiente</td><td>Pendiente</td><td>{{ $receipt->gold_purity }}</td>
+                    <td>{{ $receipt->currency_code === 'BOB' && $receiptMovement?->direction === 'income' ? \App\Services\MoneyAmount::localized($receipt->cancelled_total) : '—' }}</td>
+                    <td>{{ $receipt->currency_code === 'BOB' && $receiptMovement?->direction === 'expense' ? \App\Services\MoneyAmount::localized($receipt->cancelled_total) : '—' }}</td>
+                    <td>{{ $receiptMovement ? \App\Services\MoneyAmount::localized($movement_balances[$receiptMovement->id]) : '—' }}</td><td>{{ $receipt->currency_code }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="14" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
+            @endforelse
+        </tbody>
+    </table></div>
 </section>
 
 <section class="report-section">
-    <h2>Gastos y movimientos externos</h2>
+    <h2>Gastos y movimientos de caja</h2>
     <div class="overflow-x-auto"><table class="report-table">
         <thead><tr><th>Código interno</th><th>Fecha y hora</th><th>Detalle</th><th>Ingreso</th><th>Egreso</th><th>Moneda</th><th>Saldo calculado</th><th>Recibido de otra sucursal</th><th>Enviado a otra sucursal</th><th>Observaciones</th></tr></thead>
         <tbody>
-            @forelse($session->movements as $movement)
+            @forelse($cash_movements as $movement)
                 <tr>
                     <td>MOV-{{ str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT) }}</td><td>{{ $movement->occurred_at->format('d/m/Y H:i') }}</td><td>{{ $movement->concept }}@if($movement->reference)<small class="block">Ref. {{ $movement->reference }}</small>@endif</td>
                     <td>{{ $movement->direction === 'income' ? \App\Services\MoneyAmount::localized($movement->amount) : '—' }}</td>

@@ -2,7 +2,7 @@
 @section('content')
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
     <div><a class="text-sm text-amber-800 hover:underline" href="{{ route('cash-sessions.index') }}">← Jornadas</a><h1 class="page-title mt-2">Reporte diario</h1></div>
-    <div class="flex flex-wrap gap-2"><a class="button-secondary" href="{{ route('cash-sessions.pdf', $session) }}">Imprimir / PDF</a>@if($session->photo_path)<a class="button-secondary" href="{{ route('cash-sessions.photo', $session) }}">Ver fotografía privada</a>@endif</div>
+    <div class="flex flex-wrap gap-2"><a class="button-secondary" href="{{ route('cash-sessions.pdf', $session) }}">Imprimir / PDF</a><a class="button-secondary" href="{{ route('cash-sessions.excel', $session) }}">Descargar Excel</a>@if($session->status === 'open')@can('operate', $session)<a class="button-primary" href="{{ route('cash-receipts.create', $session) }}">Nuevo recibo</a>@endcan @endif @if($session->photo_path)<a class="button-secondary" href="{{ route('cash-sessions.photo', $session) }}">Ver fotografía privada</a>@endif</div>
 </div>
 
 <div class="report-screen">

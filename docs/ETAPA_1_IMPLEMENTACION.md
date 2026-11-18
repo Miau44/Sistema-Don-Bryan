@@ -11,7 +11,7 @@ Fecha: 18/11/2026. Zona horaria: `America/La_Paz`. Datos de demostración fictic
 | T08 | Implementado | Conteo por moneda, teoría, diferencia contado − teoría y foto opcional en disco privado con autorización al descargar. |
 | T09 | Implementado | Cierre transaccional, sin edición/eliminación, diferencia conservada y herencia del conteo a la próxima jornada. |
 | T10 | Implementado | El cierre del trabajador completa la jornada de su caja/sucursal; Gerencia lo consulta sin segundo encargado. |
-| T11 | Implementado | Pantalla y PDF paginado usan el mismo servicio de reporte; lista de movimientos sin límite fijo y líneas de firma para impresión. Las operaciones de compra quedan pendientes de etapa 2. |
+| T11 | Implementado | Pantalla y PDF paginado usan el mismo servicio de reporte; lista de movimientos sin límite fijo y líneas de firma para impresión. Los recibos internos se incorporaron después en `RECIBOS_Y_REPORTE_AUTOMATICO.md`. |
 | D05 | Implementado | Saldos por sucursal y caja, desglosados por BOB, USD y PEN. |
 | D06 | Implementado | Consolidado gerencial por moneda, con saldo actual separado del último cierre. |
 
@@ -22,12 +22,12 @@ Fecha: 18/11/2026. Zona horaria: `America/La_Paz`. Datos de demostración fictic
 - Los movimientos se bloquean por jornada dentro de una transacción; el índice único de idempotencia impide duplicados. Las jornadas tienen unicidad por caja y fecha.
 - Las escrituras y cierres no tienen rutas de actualización o eliminación. El trabajador opera únicamente su jornada vigente; el administrador tiene consulta global.
 - Los importes se validan y calculan en centavos enteros sin usar `float`; las tablas financieras usan `DECIMAL(18,2)`.
-- No hay compras/ventas ficticias presentadas como reales. Peso, ley, precio por gramo, cancelado y pagos acumulados permanecen pendientes; las transferencias entre sucursales indican disponibilidad futura.
+- Los recibos de prueba están identificados como demostración local. Peso, ley, precio por gramo y cancelado se guardan como datos ingresados; pagos acumulados y otras fórmulas siguen pendientes. Las transferencias entre sucursales indican disponibilidad futura.
 
 ## Verificación ejecutada
 
-- `php artisan test`: 34 pruebas y 170 aserciones aprobadas en SQLite en memoria.
-- `php artisan test` con `DB_CONNECTION=mysql` y `DB_DATABASE=sistema_oro_test`: 34 pruebas y 170 aserciones aprobadas sobre MySQL 8.4.3. Esa base de pruebas está separada de `sistema_oro_dev`.
+- `php artisan test`: 44 pruebas y 247 aserciones aprobadas en SQLite en memoria (incluye pruebas de recibos y exportación).
+- `php artisan test` con `DB_CONNECTION=mysql` y `DB_DATABASE=sistema_oro_test`: 45 pruebas y 253 aserciones aprobadas sobre MySQL 8.4.3 en la base de pruebas separada de `sistema_oro_dev`.
 - Pint, `composer validate --strict`, Composer audit, `npm run build` y `npm audit --omit=dev`: aprobados; cero avisos de seguridad.
 - MySQL de desarrollo recibió la migración aditiva de snapshots y el seeder ficticio. Había cero jornadas antes del cambio; no se ejecutó `migrate:fresh` en `sistema_oro_dev`.
 - PDF probado con respuesta `application/pdf`; foto guardada en disco local privado y protegida por autorización.
@@ -44,7 +44,7 @@ Credenciales ficticias locales: administrador `admin@demo.local`; trabajador de 
 
 ## Pendientes deliberados
 
-- La tabla de operaciones comerciales se llena cuando exista el módulo de compras de etapa 2; los recibos tendrán integración tipada futura.
+- El recibo interno ya está integrado al libro de caja y al reporte. Clientes/proveedores, saldos comerciales pendientes y flujos completos de compras/ventas siguen fuera del alcance de esta implementación.
 - No se implementan transferencias ni conversión entre monedas.
 - Las fórmulas de `PAGO ACU/DIN`, peso/ley y precio no están confirmadas y no se calculan.
 - La fotografía sigue siendo opcional mientras no se confirme si debe ser obligatoria.

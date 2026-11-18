@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CashDrawer;
 use App\Models\CashSession;
 use App\Services\CashClosureService;
+use App\Services\CashExcelExportService;
 use App\Services\CashMovementService;
 use App\Services\CashReportService;
 use App\Services\CashSessionService;
@@ -133,5 +134,12 @@ class CashSessionController extends Controller
         return Pdf::loadView('cash-sessions.pdf', $data)
             ->setPaper('a4', 'landscape')
             ->download('reporte-diario-'.$cashSession->uuid.'.pdf');
+    }
+
+    public function excel(CashSession $cashSession, CashExcelExportService $exports)
+    {
+        Gate::authorize('view', $cashSession);
+
+        return $exports->download($cashSession);
     }
 }
