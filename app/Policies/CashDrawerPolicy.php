@@ -25,4 +25,12 @@ class CashDrawerPolicy
     {
         return $user->hasPermission('cajas.administrar');
     }
+
+    public function openSession(User $user, CashDrawer $drawer): bool
+    {
+        return $drawer->is_active
+            && $drawer->branch()->where('is_active', true)->exists()
+            && $user->hasPermission('cajas.ver_asignada')
+            && $user->assignedCashDrawers()->whereKey($drawer->id)->exists();
+    }
 }

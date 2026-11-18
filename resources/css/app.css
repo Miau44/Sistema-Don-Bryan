@@ -29,3 +29,26 @@
     .data-table th { @apply bg-stone-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-stone-500; }
     .data-table td { @apply border-t border-stone-100 px-4 py-3 align-middle text-stone-700; }
 }
+
+.report-screen { @apply overflow-hidden rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8; }
+.report-heading { @apply flex flex-wrap items-start justify-between gap-4 border-b-2 border-stone-300 pb-5; }
+.report-kicker { @apply text-xs font-semibold uppercase tracking-wider text-amber-800; }
+.report-heading h1 { @apply mt-1 text-2xl font-semibold tracking-tight; }
+.report-heading p { @apply mt-1 text-sm text-stone-600; }
+.report-date { @apply text-right text-sm; }
+.report-date span { @apply block text-stone-500; }
+.report-section { @apply mt-7; }
+.report-section h2 { @apply mb-3 text-lg font-semibold; }
+.currency-grid { @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-3; }
+.currency-card { @apply rounded-xl border border-stone-200 bg-stone-50 p-4; }
+.currency-card > span { @apply text-xs font-semibold uppercase tracking-wide text-stone-500; }
+.currency-card > strong { @apply my-1 block text-xl font-semibold tabular-nums text-stone-950; }
+.currency-card > small { @apply block text-xs text-stone-500; }
+.summary-line { @apply mt-2 flex items-center justify-between gap-3 text-sm; }
+.summary-total { @apply border-t border-stone-300 pt-2 font-semibold; }
+.pending-note { @apply rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950; }
+.report-table { @apply min-w-[1100px] w-full border-collapse text-left text-xs; }
+.report-table th { @apply bg-stone-100 px-2 py-2 font-semibold text-stone-700; }
+.report-table td { @apply border-t border-stone-200 px-2 py-2 align-top tabular-nums; }
+.report-table .empty-cell { @apply py-8 text-center text-stone-500; }
+.report-table .difference { @apply font-semibold text-rose-800; }

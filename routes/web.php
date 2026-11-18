@@ -4,6 +4,8 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\CashDrawerController;
+use App\Http\Controllers\CashOverviewController;
+use App\Http\Controllers\CashSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationTypeController;
 use App\Http\Controllers\RoleController;
@@ -32,6 +34,14 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
 
     Route::get('/cajas', [CashDrawerController::class, 'index'])->name('cash-drawers.index');
     Route::get('/cajas/{cashDrawer}', [CashDrawerController::class, 'show'])->whereNumber('cashDrawer')->name('cash-drawers.show');
+    Route::get('/jornadas', [CashSessionController::class, 'index'])->name('cash-sessions.index');
+    Route::post('/jornadas', [CashSessionController::class, 'open'])->name('cash-sessions.open');
+    Route::get('/jornadas/{cashSession}', [CashSessionController::class, 'show'])->whereNumber('cashSession')->name('cash-sessions.show');
+    Route::post('/jornadas/{cashSession}/movimientos', [CashSessionController::class, 'storeMovement'])->name('cash-sessions.movements.store');
+    Route::post('/jornadas/{cashSession}/cierre', [CashSessionController::class, 'close'])->name('cash-sessions.close');
+    Route::get('/jornadas/{cashSession}/fotografia', [CashSessionController::class, 'photo'])->name('cash-sessions.photo');
+    Route::get('/jornadas/{cashSession}/pdf', [CashSessionController::class, 'pdf'])->name('cash-sessions.pdf');
+    Route::get('/gerencia/saldos', CashOverviewController::class)->name('cash-overview.index');
     Route::middleware('can:cajas.administrar')->group(function (): void {
         Route::get('/cajas/crear', [CashDrawerController::class, 'create'])->name('cash-drawers.create');
         Route::post('/cajas', [CashDrawerController::class, 'store'])->name('cash-drawers.store');
