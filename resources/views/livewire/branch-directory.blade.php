@@ -1,0 +1,6 @@
+<section class="mt-8 overflow-hidden rounded-2xl border border-stone-200 bg-white">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 px-5 py-4"><div><h2 class="font-semibold">Sucursales</h2><p class="text-sm text-stone-500">Consulta de acceso según tu asignación.</p></div><label class="sr-only" for="branch-search">Buscar sucursal</label><input id="branch-search" class="field-input !mt-0 !w-64" type="search" wire:model.live.debounce.250ms="search" placeholder="Buscar sucursal"></div>
+    @if($branches->isEmpty())<p class="p-6 text-sm text-stone-500">{{ $search ? 'No hay resultados para esa búsqueda.' : 'No tienes una asignación activa a una sucursal.' }}</p>@else
+    <div class="divide-y divide-stone-100">@foreach($branches as $branch)<a wire:key="branch-{{ $branch->id }}" href="{{ route('branches.show', $branch) }}" class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-stone-50"><div><p class="font-medium">{{ $branch->name }}</p><p class="text-sm text-stone-500">{{ $branch->code }} · {{ $branch->cash_drawers_count }} caja(s)</p></div><span class="status-pill {{ $branch->is_active ? 'status-active' : 'status-inactive' }}">{{ $branch->is_active ? 'Activa' : 'Inactiva' }}</span></a>@endforeach</div>
+    @endif
+</section>

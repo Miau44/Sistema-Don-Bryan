@@ -1,0 +1,59 @@
+<?php
+
+use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BranchController;
+use App\Http\Controllers\CashDrawerController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\OperationTypeController;
+use App\Http\Controllers\RoleController;
+use App\Http\Controllers\StaffController;
+use App\Http\Middleware\EnsureActiveUser;
+use Illuminate\Support\Facades\Route;
+
+Route::redirect('/', '/ingresar');
+Route::get('/ingresar', [AuthController::class, 'create'])->name('login');
+Route::post('/ingresar', [AuthController::class, 'store'])->middleware('throttle:6,1')->name('login.store');
+Route::post('/salir', [AuthController::class, 'destroy'])->middleware('auth')->name('logout');
+
+Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
+    Route::get('/panel', DashboardController::class)->name('dashboard');
+
+    Route::get('/sucursales', [BranchController::class, 'index'])->name('branches.index');
+    Route::get('/sucursales/{branch}', [BranchController::class, 'show'])->whereNumber('branch')->name('branches.show');
+
+    Route::middleware('can:sucursales.administrar')->group(function (): void {
+        Route::get('/sucursales/crear', [BranchController::class, 'create'])->name('branches.create');
+        Route::post('/sucursales', [BranchController::class, 'store'])->name('branches.store');
+        Route::get('/sucursales/{branch}/editar', [BranchController::class, 'edit'])->name('branches.edit');
+        Route::put('/sucursales/{branch}', [BranchController::class, 'update'])->name('branches.update');
+        Route::patch('/sucursales/{branch}/estado', [BranchController::class, 'toggle'])->name('branches.toggle');
+    });
+
+    Route::get('/cajas', [CashDrawerController::class, 'index'])->name('cash-drawers.index');
+    Route::get('/cajas/{cashDrawer}', [CashDrawerController::class, 'show'])->whereNumber('cashDrawer')->name('cash-drawers.show');
+    Route::middleware('can:cajas.administrar')->group(function (): void {
+        Route::get('/cajas/crear', [CashDrawerController::class, 'create'])->name('cash-drawers.create');
+        Route::post('/cajas', [CashDrawerController::class, 'store'])->name('cash-drawers.store');
+        Route::get('/cajas/{cashDrawer}/editar', [CashDrawerController::class, 'edit'])->name('cash-drawers.edit');
+        Route::put('/cajas/{cashDrawer}', [CashDrawerController::class, 'update'])->name('cash-drawers.update');
+        Route::patch('/cajas/{cashDrawer}/estado', [CashDrawerController::class, 'toggle'])->name('cash-drawers.toggle');
+    });
+
+    Route::middleware('can:usuarios.administrar')->group(function (): void {
+        Route::resource('/usuarios', StaffController::class)->except(['show', 'destroy'])->names('staff')->parameters(['usuarios' => 'user']);
+        Route::patch('/usuarios/{user}/estado', [StaffController::class, 'toggle'])->name('staff.toggle');
+    });
+    Route::get('/auditoria', [AuditLogController::class, 'index'])->middleware('can:auditoria.ver')->name('audit.index');
+    Route::middleware('can:operaciones.administrar')->group(function (): void {
+        Route::get('/tipos-operacion', [OperationTypeController::class, 'index'])->name('operation-types.index');
+        Route::post('/tipos-operacion', [OperationTypeController::class, 'store'])->name('operation-types.store');
+        Route::patch('/tipos-operacion/{operationType}/estado', [OperationTypeController::class, 'toggle'])->name('operation-types.toggle');
+        Route::post('/tipos-operacion/{operationType}/reservar-codigo', [OperationTypeController::class, 'nextCode'])->name('operation-types.next-code');
+    });
+    Route::middleware('can:roles.administrar')->group(function (): void {
+        Route::get('/cargos', [RoleController::class, 'index'])->name('roles.index');
+        Route::post('/cargos', [RoleController::class, 'store'])->name('roles.store');
+        Route::patch('/cargos/{role}/estado', [RoleController::class, 'toggle'])->name('roles.toggle');
+    });
+});

@@ -1,0 +1,12 @@
+@extends('layouts.app')
+@section('content')
+<div class="mb-6"><a class="text-sm text-amber-800 hover:underline" href="{{ route('staff.index') }}">← Volver a usuarios</a><h1 class="page-title mt-3">{{ $user->exists ? 'Editar usuario' : 'Crear usuario' }}</h1></div>
+<form class="form-card max-w-3xl" method="post" action="{{ $user->exists ? route('staff.update', $user) : route('staff.store') }}">@csrf @if($user->exists)@method('PUT')@endif
+    <div class="grid gap-5 sm:grid-cols-2"><label class="field-label">Nombre de pantalla<input class="field-input" name="name" value="{{ old('name', $user->name) }}" maxlength="150" required></label><label class="field-label">Correo de acceso<input class="field-input" type="email" name="email" value="{{ old('email', $user->email) }}" required maxlength="255"></label></div>
+    <label class="field-label">Rol<select class="field-input" name="role" required><option value="trabajador" @selected(old('role', $user->role ?: 'trabajador') === 'trabajador')>Trabajador</option><option value="administrador" @selected(old('role', $user->role) === 'administrador')>Administrador</option></select></label>
+    <label class="field-label">Caja asignada <span class="font-normal text-stone-400">(requerida para trabajadores; vacía para administradores)</span><select class="field-input" name="cash_drawer_id"><option value="">Sin caja</option>@foreach($drawers as $drawer)<option value="{{ $drawer->id }}" @selected((string) old('cash_drawer_id', $selectedDrawer ?? '') === (string) $drawer->id)>{{ $drawer->branch->code }} · {{ $drawer->branch->name }} · {{ $drawer->name }} ({{ $drawer->code }})</option>@endforeach</select></label>
+    <div class="grid gap-5 sm:grid-cols-2"><label class="field-label">{{ $user->exists ? 'Nueva contraseña (opcional)' : 'Contraseña inicial' }}<input class="field-input" type="password" name="password" {{ $user->exists ? '' : 'required' }} minlength="10" autocomplete="new-password"></label><label class="field-label">Confirmar contraseña<input class="field-input" type="password" name="password_confirmation" {{ $user->exists ? '' : 'required' }} minlength="10" autocomplete="new-password"></label></div>
+    <p class="field-help">Las asignaciones anteriores quedan cerradas con fecha; cada cambio crea un nuevo período auditable.</p>
+    <div class="flex gap-3"><button class="button-primary" type="submit">Guardar usuario</button><a class="button-secondary" href="{{ route('staff.index') }}">Cancelar</a></div>
+</form>
+@endsection

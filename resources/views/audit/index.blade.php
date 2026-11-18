@@ -1,0 +1,5 @@
+@extends('layouts.app')
+@section('content')
+<div class="mb-6"><p class="eyebrow">Trazabilidad</p><h1 class="page-title">Auditoría</h1><p class="mt-2 text-stone-600">Historial append-only de acciones administrativas y accesos.</p></div>
+<div class="overflow-hidden rounded-2xl border border-stone-200 bg-white"><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>Fecha local</th><th>Usuario</th><th>Acción</th><th>Entidad</th><th>Motivo / contexto</th></tr></thead><tbody>@forelse($entries as $entry)<tr><td class="whitespace-nowrap">{{ $entry->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i:s') }}</td><td>{{ $entry->user?->name ?? 'Sistema' }}</td><td>{{ str_replace('_', ' ', $entry->action) }}</td><td>{{ class_basename($entry->entity_type) }}{{ $entry->entity_id ? ' #'.$entry->entity_id : '' }}</td><td>{{ $entry->reason ?? ($entry->metadata ? json_encode($entry->metadata, JSON_UNESCAPED_UNICODE) : '—') }}</td></tr>@empty<tr><td colspan="5" class="text-center text-stone-500">Aún no hay eventos.</td></tr>@endforelse</tbody></table></div><div class="border-t border-stone-100 px-5 py-3">{{ $entries->links() }}</div></div>
+@endsection
