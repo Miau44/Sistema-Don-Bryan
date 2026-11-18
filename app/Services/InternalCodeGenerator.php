@@ -6,13 +6,14 @@ use App\Models\Branch;
 use App\Models\CodeSequence;
 use App\Models\InternalIdentifier;
 use App\Models\OperationType;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class InternalCodeGenerator
 {
-    public function next(OperationType $type, ?Branch $branch = null, ?int $year = null): InternalIdentifier
+    public function next(OperationType $type, ?Branch $branch = null, ?int $year = null, ?User $createdBy = null): InternalIdentifier
     {
         if (! $type->is_active) {
             throw new InvalidArgumentException('El tipo de operación está inactivo.');
@@ -34,7 +35,7 @@ class InternalCodeGenerator
 
         for ($attempt = 0; $attempt < 3; $attempt++) {
             try {
-                return DB::transaction(function () use ($type, $scopeKey, $scopeToken, $year): InternalIdentifier {
+                return DB::transaction(function () use ($type, $scopeKey, $scopeToken, $year, $createdBy): InternalIdentifier {
                     $sequence = CodeSequence::query()
                         ->where('operation_type_id', $type->id)
                         ->where('scope_key', $scopeKey)
@@ -64,7 +65,7 @@ class InternalCodeGenerator
                         'year' => $year,
                         'sequence_number' => $sequence->current_number,
                         'code' => $code,
-                        'created_by' => auth()->id(),
+                        'created_by' => $createdBy?->id ?? auth()->id(),
                     ]);
                 }, 5);
             } catch (QueryException $exception) {
