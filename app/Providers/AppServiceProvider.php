@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Providers;
+
+use App\Http\Middleware\EnsureActiveUser;
+use App\Models\Branch;
+use App\Models\CashDrawer;
+use App\Models\Role;
+use App\Models\User;
+use App\Policies\BranchPolicy;
+use App\Policies\CashDrawerPolicy;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
+
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * Register any application services.
+     */
+    public function register(): void
+    {
+        //
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(): void
+    {
+        Gate::policy(Branch::class, BranchPolicy::class);
+        Gate::policy(CashDrawer::class, CashDrawerPolicy::class);
+        foreach (Role::PERMISSIONS as $permission => $_label) {
+            Gate::define($permission, fn (User $user): bool => $user->hasPermission($permission));
+        }
+        Livewire::setUpdateRoute(fn ($handle, $path) => Route::post($path, $handle)->middleware(['web', 'auth', EnsureActiveUser::class]));
+    }
+}
