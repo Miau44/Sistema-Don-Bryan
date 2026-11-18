@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CashDrawer;
 use App\Models\CashDrawerAssignment;
+use App\Models\CashSession;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -91,11 +92,16 @@ class StaffController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:255']]);
 
         DB::transaction(function () use ($user): void {
-            $user->update(['is_active' => ! $user->is_active]);
-            if (! $user->is_active) {
-                $user->drawerAssignments()->whereNull('ends_at')->update(['ends_at' => now()]);
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($lockedUser->is_active && CashSession::query()->where('user_id', $lockedUser->id)->where('status', 'open')->exists()) {
+                throw ValidationException::withMessages(['user' => 'Cierra la jornada abierta antes de desactivar esta cuenta.']);
+            }
+            $lockedUser->update(['is_active' => ! $lockedUser->is_active]);
+            if (! $lockedUser->is_active) {
+                $lockedUser->drawerAssignments()->whereNull('ends_at')->update(['ends_at' => now()]);
             }
         });
+        $user->refresh();
         $audit->record($user->is_active ? 'usuario_activado' : 'usuario_desactivado', $user, reason: $data['reason']);
 
         return back()->with('status', 'Estado de la cuenta actualizado.');
@@ -138,6 +144,9 @@ class StaffController extends Controller
         $current = $user->drawerAssignments()->whereNull('ends_at')->latest('starts_at')->first();
         if ($current?->cash_drawer_id === $drawer->id) {
             return;
+        }
+        if (CashSession::query()->where('user_id', $user->id)->where('status', 'open')->exists()) {
+            throw ValidationException::withMessages(['cash_drawer_id' => 'Cierra la jornada abierta antes de cambiar esta asignación.']);
         }
         $user->drawerAssignments()->whereNull('ends_at')->update(['ends_at' => now()]);
         CashDrawerAssignment::query()->create([

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\CashSession;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class BranchController extends Controller
@@ -83,7 +86,17 @@ class BranchController extends Controller
     {
         Gate::authorize('manage', Branch::class);
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:255']]);
-        $branch->update(['is_active' => ! $branch->is_active]);
+        DB::transaction(function () use ($branch): void {
+            $lockedBranch = Branch::query()->whereKey($branch->id)->lockForUpdate()->firstOrFail();
+            if ($lockedBranch->is_active && CashSession::query()
+                ->where('status', 'open')
+                ->whereIn('cash_drawer_id', $lockedBranch->cashDrawers()->select('cash_drawers.id'))
+                ->exists()) {
+                throw ValidationException::withMessages(['branch' => 'Cierra las jornadas abiertas de esta sucursal antes de desactivarla.']);
+            }
+            $lockedBranch->update(['is_active' => ! $lockedBranch->is_active]);
+        });
+        $branch->refresh();
         $audit->record($branch->is_active ? 'sucursal_activada' : 'sucursal_desactivada', $branch, reason: $data['reason']);
 
         return back()->with('status', 'Estado de la sucursal actualizado.');
