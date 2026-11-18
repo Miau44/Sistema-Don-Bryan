@@ -2,7 +2,7 @@
 
 Aplicación web en español construida con Laravel 13, PHP 8.3+, Livewire 4, Blade, Tailwind CSS 4, Vite y MySQL 8.4/MariaDB. La zona horaria de la aplicación es `America/La_Paz`.
 
-El proyecto implementa las etapas 0 y 1: administración base y reporte diario/caja con apertura, movimientos, arqueo, cierre, saldos gerenciales y PDF. Compras/ventas, transferencias entre sucursales y fórmulas de materiales siguen pendientes de sus etapas/reglas correspondientes. Las pruebas usan SQLite en memoria de forma predeterminada; también se verificó la suite contra una base MySQL de pruebas separada.
+El proyecto incluye administración, jornadas de caja y recibos internos de compra/venta. Al confirmar un recibo se crea en una sola transacción su movimiento financiero; el Reporte Diario, PDF y XLSX consultan los registros persistidos. Las transferencias entre sucursales y fórmulas comerciales no confirmadas siguen pendientes. Las pruebas usan SQLite en memoria de forma predeterminada y también se ejecutan contra una base MySQL de pruebas separada.
 
 ## Requisitos en Windows con Laragon
 
@@ -10,7 +10,7 @@ El proyecto implementa las etapas 0 y 1: administración base y reporte diario/c
 - Laragon con PHP 8.3 o posterior y MySQL 8.4/MariaDB.
 - Composer 2.
 - Node.js LTS y npm.
-- Extensiones PHP de Laravel, incluidas `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `ctype`, `tokenizer`, `xml` y `zip`.
+- Extensiones PHP requeridas por Laravel y PhpSpreadsheet: `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `ctype`, `tokenizer`, `xml`, `xmlreader`, `xmlwriter`, `dom`, `gd`, `zip`, `zlib` y `simplexml`.
 
 No se requiere instalar Laravel CLI globalmente, Docker, Redis ni un proceso Node en producción. En PowerShell usa `npm.cmd` si la política local bloquea `npm.ps1`.
 
@@ -45,10 +45,16 @@ En una base local recién sembrada, la cuenta es `admin@demo.local` y la contras
 
 - Trabajador: inicia sesión con `trabajador01@demo.local` y abre <http://127.0.0.1:8000/jornadas>. La primera apertura demo muestra BOB 1.000,00, USD 0,00 y PEN 0,00.
 - La jornada abierta lleva al reporte. Registra un ingreso o egreso con moneda, concepto y referencia opcional; el saldo se recalcula desde los movimientos guardados.
+- Pulsa **Nuevo recibo**, elige compra o venta y completa peso, precio por gramo, cancelado efectivamente pagado/recibido, ley y moneda. El servidor asigna código, fecha, sucursal, responsable, caja y jornada; el importe cancelado crea el ingreso o egreso correspondiente.
+- El código del recibo abre su detalle. Desde ahí puedes imprimir el recibo interno PDF; desde el reporte puedes descargar el Excel completo.
 - En la misma pantalla, cuenta el efectivo por moneda y confirma el cierre. La diferencia queda registrada como contado menos teórico. La fotografía es opcional y se guarda en almacenamiento privado.
 - Para iniciar la siguiente jornada, usa esa caja en la fecha operativa siguiente; la apertura hereda los importes contados en el cierre previo.
 - Administrador: inicia sesión con `admin@demo.local` y consulta <http://127.0.0.1:8000/gerencia/saldos> para ver los seis saldos actuales y los últimos cierres separados por BOB, USD y PEN.
-- En el reporte, usa **Imprimir / PDF** para descargar el documento paginado. Las compras, recibos comerciales y campos de peso/ley/pagos no confirmados aparecen identificados como pendientes; no se inventan datos.
+- En el reporte, usa **Imprimir / PDF** para descargar el documento paginado. Los pagos acumulados y cálculos comerciales que no tienen fórmula confirmada aparecen como pendientes.
+
+URLs de recibos: formulario `/jornadas/{id}/recibos/nuevo`, detalle `/jornadas/{id}/recibos/{recibo}`, impresión `/jornadas/{id}/recibos/{recibo}/pdf` y XLSX `/jornadas/{id}/excel`.
+
+La instalación local `sistema_oro_dev` contiene una demostración ficticia cerrada: saldo inicial BOB 10.000, venta BOB 2.000, compra BOB 3.000 y efectivo contado final BOB 9.000. En una computadora nueva el seeder conserva el valor inicial demo de BOB 1.000 por caja.
 
 ## Pruebas y verificaciones locales
 
@@ -60,7 +66,7 @@ npm.cmd run build
 
 La suite automatizada usa una base SQLite temporal independiente de la base MySQL local configurada en `.env`.
 
-La etapa 1 también se verificó completa contra `sistema_oro_test`, una base MySQL local de pruebas separada de `sistema_oro_dev`.
+Los flujos de caja y recibos, PDF y XLSX también se verifican contra `sistema_oro_test`, una base MySQL local de pruebas separada de `sistema_oro_dev`.
 
 ## Sincronizar dos computadoras
 
