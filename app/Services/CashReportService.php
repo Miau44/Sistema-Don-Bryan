@@ -19,6 +19,7 @@ class CashReportService
             'balances.previousSession.counts.currency',
             'counts.currency',
             'movements' => fn ($query) => $query->with(['currency', 'createdBy'])->orderBy('occurred_at')->orderBy('id'),
+            'receipts' => fn ($query) => $query->with(['identifier', 'recordedBy', 'currency', 'cashMovement'])->orderBy('id'),
         ]);
 
         $balances = $this->balances->forSession($session);
@@ -68,6 +69,8 @@ class CashReportService
             'totals' => $totals,
             'previous_differences' => $previousDifferences,
             'movement_balances' => $movementBalances,
+            'cash_movements' => $session->movements->where('source_type', '!=', 'receipt')->values(),
+            'receipts' => $session->receipts,
         ];
     }
 }
