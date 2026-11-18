@@ -11,7 +11,7 @@ Fecha: 18/11/2026. Zona horaria: `America/La_Paz`. Datos de demostración fictic
 | T08 | Implementado | Conteo por moneda, teoría, diferencia contado − teoría y foto opcional en disco privado con autorización al descargar. |
 | T09 | Implementado | Cierre transaccional, sin edición/eliminación, diferencia conservada y herencia del conteo a la próxima jornada. |
 | T10 | Implementado | El cierre del trabajador completa la jornada de su caja/sucursal; Gerencia lo consulta sin segundo encargado. |
-| T11 | Implementado | Pantalla y PDF paginado usan el mismo servicio de reporte; lista de movimientos sin límite fijo. Las operaciones de compra quedan pendientes de etapa 2. |
+| T11 | Implementado | Pantalla y PDF paginado usan el mismo servicio de reporte; lista de movimientos sin límite fijo y líneas de firma para impresión. Las operaciones de compra quedan pendientes de etapa 2. |
 | D05 | Implementado | Saldos por sucursal y caja, desglosados por BOB, USD y PEN. |
 | D06 | Implementado | Consolidado gerencial por moneda, con saldo actual separado del último cierre. |
 
@@ -26,9 +26,9 @@ Fecha: 18/11/2026. Zona horaria: `America/La_Paz`. Datos de demostración fictic
 
 ## Verificación ejecutada
 
-- `php artisan test`: 34 pruebas y 166 aserciones aprobadas en SQLite en memoria.
-- `php artisan test` con `DB_CONNECTION=mysql` y `DB_DATABASE=sistema_oro_test`: 34 pruebas y 166 aserciones aprobadas sobre MySQL 8.4.3. Esa base de pruebas está separada de `sistema_oro_dev`.
-- Pint, `composer validate --strict` (válido con advertencia de versión exacta del paquete PDF), Composer audit, `npm run build` y `npm audit --omit=dev`: aprobados; cero avisos de seguridad.
+- `php artisan test`: 34 pruebas y 170 aserciones aprobadas en SQLite en memoria.
+- `php artisan test` con `DB_CONNECTION=mysql` y `DB_DATABASE=sistema_oro_test`: 34 pruebas y 170 aserciones aprobadas sobre MySQL 8.4.3. Esa base de pruebas está separada de `sistema_oro_dev`.
+- Pint, `composer validate --strict`, Composer audit, `npm run build` y `npm audit --omit=dev`: aprobados; cero avisos de seguridad.
 - MySQL de desarrollo recibió la migración aditiva de snapshots y el seeder ficticio. Había cero jornadas antes del cambio; no se ejecutó `migrate:fresh` en `sistema_oro_dev`.
 - PDF probado con respuesta `application/pdf`; foto guardada en disco local privado y protegida por autorización.
 

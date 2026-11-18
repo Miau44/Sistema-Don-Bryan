@@ -52,3 +52,6 @@
 .report-table td { @apply border-t border-stone-200 px-2 py-2 align-top tabular-nums; }
 .report-table .empty-cell { @apply py-8 text-center text-stone-500; }
 .report-table .difference { @apply font-semibold text-rose-800; }
+.signature-grid { @apply grid grid-cols-2 gap-12; }
+.signature-block { @apply mt-10 flex flex-col text-center text-sm; }
+.signature-line { @apply mb-2 border-t border-stone-500; }

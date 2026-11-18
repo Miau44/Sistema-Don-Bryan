@@ -29,6 +29,10 @@
         th { background: #f5f5f4; font-weight: bold; }
         .empty-cell { text-align: center; color: #78716c; padding: 9px; }
         .difference { font-weight: bold; }
+        .signature-grid { display: table; width: 100%; table-layout: fixed; }
+        .signature-block { display: table-cell; padding: 22px 28px 0; text-align: center; }
+        .signature-block strong, .signature-block span { display: block; }
+        .signature-line { height: 22px; border-bottom: 1px solid #78716c; margin-bottom: 4px; }
     </style>
 </head>
 <body>

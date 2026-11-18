@@ -86,3 +86,19 @@
         @endif
     </section>
 @endif
+
+<section class="report-section signature-section">
+    <h2>Firmas</h2>
+    <div class="signature-grid">
+        <div class="signature-block">
+            <div class="signature-line"></div>
+            <strong>{{ $session->user->name }}</strong>
+            <span>Responsable de caja</span>
+        </div>
+        <div class="signature-block">
+            <div class="signature-line"></div>
+            <strong>{{ $session->closedBy?->name ?? 'Pendiente de cierre' }}</strong>
+            <span>Revisión y recepción del cierre</span>
+        </div>
+    </div>
+</section>

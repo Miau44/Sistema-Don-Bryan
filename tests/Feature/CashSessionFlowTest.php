@@ -211,6 +211,11 @@ class CashSessionFlowTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf')
             ->assertSee('%PDF', false);
+        $this->get(route('cash-sessions.show', $session))
+            ->assertOk()
+            ->assertSee('Firmas')
+            ->assertSee('Responsable de caja')
+            ->assertSee('Revisión y recepción del cierre');
     }
 
     public function test_worker_can_open_record_and_close_from_the_web_screens(): void
