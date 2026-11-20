@@ -89,6 +89,8 @@ class CashMovementService
                     'direction' => $direction,
                     'amount' => $movement->amount,
                     'currency_code' => $currencyCode,
+                    'concept' => $movement->concept,
+                    'reference' => $movement->reference,
                 ]);
 
                 return $movement;

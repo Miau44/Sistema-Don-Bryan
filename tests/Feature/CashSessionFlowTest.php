@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\CashReceipt;
 use App\Models\CashSession;
@@ -12,12 +13,14 @@ use App\Services\CashBalanceService;
 use App\Services\CashClosureService;
 use App\Services\CashMovementService;
 use App\Services\CashOverviewService;
+use App\Services\CashReportService;
 use App\Services\CashSessionService;
 use App\Services\CashTransferService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class CashSessionFlowTest extends TestCase
@@ -158,6 +161,109 @@ class CashSessionFlowTest extends TestCase
         $other = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
         $this->actingAs($other)->get(route('cash-sessions.show', $session))->assertForbidden();
         $this->post(route('cash-sessions.movements.store', $session), ['direction' => 'income', 'amount' => '1.00', 'currency_code' => 'BOB', 'concept' => 'Acceso cruzado', 'idempotency_key' => (string) Str::uuid()])->assertForbidden();
+    }
+
+    public function test_unified_movement_form_posts_income_and_expense_once_with_optional_reference(): void
+    {
+        [$worker, $drawer, $session] = $this->openedSession('1000.00');
+        $form = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk();
+        $form->assertSee('Otro ingreso')->assertSee('Gasto / otro egreso')
+            ->assertSee('Dinero recibido de otra sucursal')->assertSee('Dinero enviado a otra sucursal')
+            ->assertSee('name="counterparty_branch_name"', false)
+            ->assertDontSee('name="counterparty_branch_id"', false)
+            ->assertDontSee('cash-sessions.transfers.store', false);
+
+        $income = ['movement_type' => 'income', 'amount' => '20.00', 'concept' => 'Aporte de caja', 'reference' => 'ING-20', 'idempotency_key' => (string) Str::uuid()];
+        $this->post(route('cash-sessions.movements.store', $session), $income)->assertRedirect();
+        $this->post(route('cash-sessions.movements.store', $session), $income)->assertRedirect();
+        $this->post(route('cash-sessions.movements.store', $session), [
+            'movement_type' => 'expense', 'amount' => '5.00', 'concept' => 'Compra de bolsas', 'idempotency_key' => (string) Str::uuid(),
+        ])->assertRedirect();
+
+        $this->assertSame(2, $session->movements()->count());
+        $this->assertSame('1015.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame('20.00', $session->movements()->where('direction', 'income')->value('amount'));
+        $this->assertSame('5.00', $session->movements()->where('direction', 'expense')->value('amount'));
+        $incomeAudit = AuditLog::query()->where('action', 'movimiento_caja_registrado')->get()->first(fn (AuditLog $entry): bool => ($entry->metadata['concept'] ?? null) === 'Aporte de caja');
+        $this->assertSame('ING-20', $incomeAudit?->metadata['reference']);
+    }
+
+    public function test_typed_transfer_declarations_are_auditable_and_do_not_change_cash_until_admin_confirms(): void
+    {
+        [$workerA, $drawerA, $sessionA] = $this->openedSession('500.00');
+        $workerB = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
+        $drawerB = $workerB->assignedCashDrawers()->firstOrFail();
+        $sessionB = app(CashSessionService::class)->open($workerB, $drawerB->id, (string) Str::uuid(), '300.00');
+        $branchA = Branch::query()->findOrFail($drawerA->branch_id);
+
+        $invalid = ['movement_type' => 'transfer_send', 'amount' => '100.00', 'counterparty_branch_name' => 'Sucursal inexistente', 'concept' => 'Entrega de efectivo', 'idempotency_key' => (string) Str::uuid()];
+        $this->actingAs($workerA)->post(route('cash-sessions.movements.store', $sessionA), $invalid)->assertRedirect()->assertSessionHasErrors('counterparty_branch_name');
+        $this->assertSame(0, $sessionA->transferRequests()->count());
+        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
+
+        $send = ['movement_type' => 'transfer_send', 'amount' => '100.00', 'counterparty_branch_name' => 'Sucursal 02', 'concept' => 'Traslado de efectivo', 'reference' => 'TR-100', 'idempotency_key' => (string) Str::uuid()];
+        $this->post(route('cash-sessions.movements.store', $sessionA), $send)->assertRedirect();
+        $this->post(route('cash-sessions.movements.store', $sessionA), $send)->assertRedirect();
+        $sendRequest = $sessionA->transferRequests()->firstOrFail();
+        $this->assertSame('Sucursal 02', $sendRequest->counterparty_branch_name);
+        $this->assertSame('Traslado de efectivo', $sendRequest->concept);
+        $this->assertSame('pending', $sendRequest->status);
+        $this->assertSame(1, $sessionA->transferRequests()->count());
+
+        $receive = ['movement_type' => 'transfer_receive', 'amount' => '100.00', 'counterparty_branch_name' => 'Sucursal 01', 'concept' => 'Recepción de efectivo', 'reference' => 'TR-100', 'idempotency_key' => (string) Str::uuid()];
+        $this->actingAs($workerB)->post(route('cash-sessions.movements.store', $sessionB), $receive)->assertRedirect();
+        $receiveRequest = $sessionB->transferRequests()->firstOrFail();
+        $sendRequest->refresh();
+        $this->assertSame('Sucursal 01', $receiveRequest->counterparty_branch_name);
+        $this->assertSame('matched', $sendRequest->status);
+        $this->assertSame('matched', $receiveRequest->status);
+        $this->assertSame(0, $sessionA->movements()->count());
+        $this->assertSame(0, $sessionB->movements()->count());
+        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
+        $this->assertSame('300.00', app(CashBalanceService::class)->forSession($sessionB)['BOB']['theoretical']);
+
+        $reportPage = $this->actingAs($workerA)->get(route('cash-sessions.show', $sessionA))->assertOk();
+        $reportPage->assertSee('Sucursal 02')->assertSee('Traslado de efectivo')->assertSee('Conciliado');
+        $this->actingAs($workerB)->get(route('cash-sessions.show', $sessionB))->assertOk()->assertSee('Sucursal 01')->assertSee('Recepción de efectivo');
+        $pdfHtml = view('cash-sessions.pdf', app(CashReportService::class)->forSession($sessionA))->render();
+        $this->assertStringContainsString('Sucursal 02', $pdfHtml);
+        $this->assertStringContainsString('Traslado de efectivo', $pdfHtml);
+        $this->actingAs($workerA)->get(route('cash-sessions.pdf', $sessionA))->assertOk()->assertSee('%PDF', false);
+
+        $declarationAudit = AuditLog::query()->where('action', 'traslado_sucursal_declarado')->get()->first(fn (AuditLog $entry): bool => ($entry->metadata['counterparty_branch_name'] ?? null) === 'Sucursal 02');
+        $this->assertSame('Traslado de efectivo', $declarationAudit?->metadata['concept']);
+        $this->assertSame('TR-100', $declarationAudit?->metadata['reference']);
+        $this->actingAs($workerA)->post(route('cash-transfers.approve', $sendRequest))->assertForbidden();
+        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
+
+        $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        $this->actingAs($admin)->get(route('cash-transfers.index'))->assertOk()->assertSee('Sucursal 02')->assertSee('Traslado de efectivo');
+        $this->post(route('cash-transfers.approve', $sendRequest))->assertRedirect();
+        $this->assertSame('confirmed', $sendRequest->fresh()->status);
+        $this->assertSame('400.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
+        $this->assertSame('400.00', app(CashBalanceService::class)->forSession($sessionB)['BOB']['theoretical']);
+        $this->assertSame(1, $sessionA->movements()->where('source_type', 'internal_transfer')->count());
+        $this->assertSame(1, $sessionB->movements()->where('source_type', 'internal_transfer')->count());
+        $this->assertStringContainsString('Sucursal 02', $sessionA->movements()->where('source_type', 'internal_transfer')->firstOrFail()->concept);
+
+        $download = $this->get(route('cash-sessions.excel', $sessionA))->assertOk()->assertDownload();
+        $path = tempnam(sys_get_temp_dir(), 'cash-transfer-report-');
+        try {
+            file_put_contents($path, $download->streamedContent());
+            $rows = IOFactory::load($path)->getActiveSheet()->toArray();
+            $export = implode("\n", array_map(fn (array $row): string => implode(' | ', array_map('strval', $row)), $rows));
+            $this->assertStringContainsString('Sucursal 02', $export);
+            $this->assertStringContainsString('Traslado de efectivo', $export);
+            $this->assertStringContainsString('Confirmado', $export);
+        } finally {
+            @unlink($path);
+        }
+
+        $confirmationAudit = AuditLog::query()->where('action', 'traslado_sucursal_confirmado')->firstOrFail();
+        $this->assertSame('Sucursal 02', $confirmationAudit->metadata['destination_branch']);
+        $this->assertSame('TR-100', $confirmationAudit->metadata['reference']);
+        $this->assertSame($branchA->name, $confirmationAudit->metadata['origin_branch']);
+        $this->get(route('audit.index'))->assertOk()->assertSee('Sucursal 02')->assertSee('Traslado de efectivo');
     }
 
     public function test_cross_branch_transfer_waits_for_matching_declarations_and_admin_confirmation(): void

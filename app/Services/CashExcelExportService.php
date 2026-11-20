@@ -175,9 +175,34 @@ class CashExcelExportService
                 $row++;
             }
         }
+        $row += 1;
+        $sheet->mergeCells('A'.$row.':H'.$row);
+        $this->text($sheet, 'A'.$row, 'DECLARACIONES DE TRASLADOS · PENDIENTES HASTA CONFIRMACIÓN');
+        $row++;
+        $transferHeader = $row;
+        foreach (['Fecha/hora', 'Movimiento', 'Origen', 'Destino', 'Concepto', 'Importe (Bs)', 'Referencia', 'Estado'] as $index => $header) {
+            $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, $header);
+        }
+        $row++;
+        foreach ($report['transfer_requests'] as $transfer) {
+            $counterpartyName = $transfer->counterparty_branch_name ?: $transfer->counterpartyBranch->name;
+            $origin = $transfer->direction === 'send' ? $session->branch_name_snapshot : $counterpartyName;
+            $destination = $transfer->direction === 'send' ? $counterpartyName : $session->branch_name_snapshot;
+            $status = ['pending' => 'Pendiente de contraparte', 'matched' => 'Conciliado · espera gerencia', 'confirmed' => 'Confirmado', 'rejected' => 'Rechazado'][$transfer->status] ?? $transfer->status;
+            $values = [$transfer->created_at->format('d/m/Y H:i:s'), $transfer->direction === 'send' ? 'Dinero enviado' : 'Dinero recibido', $origin, $destination, $transfer->concept ?? '—', MoneyAmount::localized($transfer->amount), $transfer->reference ?: '—', $status];
+            foreach ($values as $index => $value) {
+                $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, (string) $value);
+            }
+            $row++;
+        }
+        if ($row === $transferHeader + 1) {
+            $sheet->mergeCells('A'.$row.':H'.$row);
+            $this->text($sheet, 'A'.$row, 'Sin declaraciones de traslado.');
+            $row++;
+        }
         $sheet->getStyle('A1:K1')->applyFromArray(['font' => ['bold' => true, 'size' => 15, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '292524']], 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER]]);
-        foreach ([6, $movementHeader] as $headerRow) {
-            $sheet->getStyle('A'.$headerRow.':'.($headerRow === 6 ? 'K' : 'G').$headerRow)->applyFromArray(['font' => ['bold' => true], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E7E5E4']], 'alignment' => ['wrapText' => true], 'borders' => ['bottom' => ['borderStyle' => Border::BORDER_THIN]]]);
+        foreach ([6 => 'K', $movementHeader => 'G', $transferHeader => 'H'] as $headerRow => $lastColumn) {
+            $sheet->getStyle('A'.$headerRow.':'.$lastColumn.$headerRow)->applyFromArray(['font' => ['bold' => true], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E7E5E4']], 'alignment' => ['wrapText' => true], 'borders' => ['bottom' => ['borderStyle' => Border::BORDER_THIN]]]);
         }
         $sheet->getStyle('A1:K'.$row)->getAlignment()->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
         $sheet->freezePane('A7');

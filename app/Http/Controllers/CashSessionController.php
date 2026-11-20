@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Branch;
 use App\Models\CashDrawer;
 use App\Models\CashSession;
 use App\Services\CashClosureService;
@@ -10,6 +9,7 @@ use App\Services\CashExcelExportService;
 use App\Services\CashMovementService;
 use App\Services\CashReportService;
 use App\Services\CashSessionService;
+use App\Services\CashTransferService;
 use App\Services\MoneyAmount;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -73,7 +73,6 @@ class CashSessionController extends Controller
 
         return view('cash-sessions.show', [
             ...$reports->forSession($cashSession),
-            'counterpartyBranches' => Branch::query()->where('is_active', true)->where('id', '<>', $cashSession->cashDrawer()->value('branch_id'))->orderBy('name')->get(),
             'movementIdempotencyKey' => (string) Str::uuid(),
             'closingIdempotencyKey' => (string) Str::uuid(),
         ]);
@@ -93,24 +92,48 @@ class CashSessionController extends Controller
         ])->header('Cache-Control', 'no-store, private');
     }
 
-    public function storeMovement(Request $request, CashSession $cashSession, CashMovementService $service): RedirectResponse
+    public function storeMovement(Request $request, CashSession $cashSession, CashMovementService $service, CashTransferService $transfers): RedirectResponse
     {
         Gate::authorize('operate', $cashSession);
+        if (! $request->filled('movement_type') && in_array($request->input('direction'), ['income', 'expense'], true)) {
+            $request->merge(['movement_type' => $request->input('direction')]);
+        }
+        $isTransfer = in_array($request->input('movement_type'), ['transfer_receive', 'transfer_send'], true);
         $data = $request->validate([
-            'direction' => ['required', Rule::in(['income', 'expense'])],
+            'movement_type' => ['required', Rule::in(['income', 'expense', 'transfer_receive', 'transfer_send'])],
             'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
-            'currency_code' => ['required', Rule::in(['BOB'])],
+            'currency_code' => ['sometimes', Rule::in(['BOB'])],
+            'counterparty_branch_name' => [Rule::requiredIf($isTransfer), 'nullable', 'string', 'min:2', 'max:120'],
             'concept' => ['required', 'string', 'max:255'],
             'reference' => ['nullable', 'string', 'max:100'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
 
+        if ($isTransfer) {
+            $declaration = $transfers->declareFromTypedBranchName(
+                $cashSession,
+                $request->user(),
+                $data['movement_type'] === 'transfer_send' ? 'send' : 'receive',
+                $data['counterparty_branch_name'],
+                $data['amount'],
+                $data['reference'] ?? null,
+                $data['idempotency_key'],
+                $data['concept'],
+            );
+
+            $status = $declaration->status === 'matched'
+                ? 'Las dos declaraciones coinciden y esperan confirmación de gerencia. La caja no cambió.'
+                : 'Declaración de traslado pendiente; no cambió la caja.';
+
+            return redirect()->route('cash-sessions.show', $cashSession)->with('status', $status);
+        }
+
         $service->record(
             $cashSession,
             auth()->user(),
-            $data['direction'],
+            $data['movement_type'],
             $data['amount'],
-            $data['currency_code'],
+            'BOB',
             $data['concept'],
             $data['reference'] ?? null,
             $data['idempotency_key'],

@@ -14,14 +14,48 @@ class CashTransferService
 {
     public function __construct(private readonly CashMovementService $movements, private readonly AuditLogger $audit) {}
 
-    public function declare(CashSession $session, User $user, string $direction, int $counterpartyBranchId, string $amount, string $reference, string $idempotencyKey): CashTransferRequest
+    public function declareFromTypedBranchName(CashSession $session, User $user, string $direction, string $counterpartyBranchName, string $amount, ?string $reference, string $idempotencyKey, string $concept): CashTransferRequest
+    {
+        $label = trim($counterpartyBranchName);
+        $ownBranchId = (int) $session->cashDrawer()->value('branch_id');
+        $branches = Branch::query()->where('is_active', true)->whereKeyNot($ownBranchId)->get();
+        $normalizedLabel = $this->normalizeBranchLabel($label);
+        $matches = $branches->filter(fn (Branch $branch): bool => in_array($normalizedLabel, [
+            $this->normalizeBranchLabel($branch->name),
+            $this->normalizeBranchLabel($branch->code),
+        ], true));
+
+        if ($matches->isEmpty() && preg_match('/^(?:sucursal|suc)[\s._-]*0*(\d+)$/i', $label, $alias) === 1) {
+            $branchNumber = ltrim($alias[1], '0') ?: '0';
+            $matches = $branches->filter(function (Branch $branch) use ($branchNumber): bool {
+                preg_match('/(\d+)$/', $branch->code, $codeNumber);
+
+                return isset($codeNumber[1]) && (ltrim($codeNumber[1], '0') ?: '0') === $branchNumber;
+            });
+        }
+
+        if ($label === '' || $matches->count() !== 1) {
+            throw ValidationException::withMessages([
+                'counterparty_branch_name' => 'Escribe el nombre o código inequívoco de una sucursal activa distinta. La declaración no cambiará la caja.',
+            ]);
+        }
+
+        return $this->declare($session, $user, $direction, (int) $matches->first()->id, $amount, $reference, $idempotencyKey, $label, $concept);
+    }
+
+    public function declare(CashSession $session, User $user, string $direction, int $counterpartyBranchId, string $amount, ?string $reference, string $idempotencyKey, ?string $counterpartyBranchName = null, ?string $concept = null): CashTransferRequest
     {
         $amountCents = MoneyAmount::toCents($amount);
         if ($amountCents <= 0 || ! in_array($direction, ['send', 'receive'], true)) {
             throw ValidationException::withMessages(['amount' => 'Ingresa una dirección e importe válidos.']);
         }
 
-        return DB::transaction(function () use ($session, $user, $direction, $counterpartyBranchId, $amountCents, $reference, $idempotencyKey): CashTransferRequest {
+        $branch = Branch::query()->whereKey($counterpartyBranchId)->where('is_active', true)->first();
+        $counterpartyBranchName = trim((string) ($counterpartyBranchName ?? $branch?->name));
+        $reference = trim((string) $reference);
+        $concept = trim((string) $concept);
+
+        return DB::transaction(function () use ($session, $user, $direction, $counterpartyBranchId, $counterpartyBranchName, $amountCents, $reference, $concept, $idempotencyKey): CashTransferRequest {
             $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
             if ($lockedSession->status !== 'open' || (int) $lockedSession->user_id !== (int) $user->id) {
                 throw ValidationException::withMessages(['cash_session' => 'Solo puedes declarar traslados en tu jornada abierta.']);
@@ -37,17 +71,30 @@ class CashTransferService
 
             $request = CashTransferRequest::query()->create([
                 'uuid' => (string) Str::uuid(), 'cash_session_id' => $lockedSession->id,
-                'counterparty_branch_id' => $counterpartyBranchId, 'direction' => $direction,
-                'amount' => MoneyAmount::fromCents($amountCents), 'reference' => trim($reference),
+                'counterparty_branch_id' => $counterpartyBranchId, 'counterparty_branch_name' => $counterpartyBranchName,
+                'direction' => $direction, 'amount' => MoneyAmount::fromCents($amountCents),
+                'concept' => $concept !== '' ? $concept : null, 'reference' => $reference,
                 'idempotency_key' => $idempotencyKey, 'status' => 'pending', 'created_by' => $user->id,
             ]);
-            $this->audit->record('traslado_sucursal_declarado', $request, metadata: ['direction' => $direction, 'amount' => $request->amount, 'reference' => $request->reference]);
+            $this->audit->record('traslado_sucursal_declarado', $request, metadata: [
+                'direction' => $direction,
+                'amount' => $request->amount,
+                'reference' => $request->reference,
+                'concept' => $request->concept,
+                'counterparty_branch_name' => $request->counterparty_branch_name,
+                'counterparty_branch_id' => $request->counterparty_branch_id,
+            ]);
 
-            $candidate = CashTransferRequest::query()->where('status', 'pending')->where('id', '<>', $request->id)
-                ->where('direction', $direction === 'send' ? 'receive' : 'send')->where('reference', trim($reference))
+            $candidateQuery = CashTransferRequest::query()->where('status', 'pending')->where('id', '<>', $request->id)
+                ->where('direction', $direction === 'send' ? 'receive' : 'send')->where('reference', $reference)
                 ->where('amount', MoneyAmount::fromCents($amountCents))->where('counterparty_branch_id', $ownBranchId)
-                ->with('cashSession.cashDrawer')->lockForUpdate()->orderBy('id')->get()
-                ->first(fn (CashTransferRequest $item) => (int) $item->cashSession->cashDrawer->branch_id === $counterpartyBranchId);
+                ->with('cashSession.cashDrawer')->lockForUpdate()->orderBy('id');
+            if ($reference === '') {
+                // Without a reference, require the same concept and a single counterpart before offering admin confirmation.
+                $candidateQuery->where('concept', $concept !== '' ? $concept : null);
+            }
+            $candidates = $candidateQuery->get()->filter(fn (CashTransferRequest $item): bool => (int) $item->cashSession->cashDrawer->branch_id === $counterpartyBranchId)->values();
+            $candidate = $candidates->count() === 1 ? $candidates->first() : null;
             if ($candidate) {
                 $request->update(['status' => 'matched', 'paired_request_id' => $candidate->id]);
                 $candidate->update(['status' => 'matched', 'paired_request_id' => $request->id]);
@@ -86,12 +133,21 @@ class CashTransferService
             if ($originSession->status !== 'open' || $destinationSession->status !== 'open') {
                 throw ValidationException::withMessages(['transfer' => 'Ambas jornadas deben seguir abiertas para confirmar el traslado. No se alteró ningún saldo.']);
             }
-            $this->movements->record($originSession, $admin, 'expense', $send->amount, 'BOB', 'Traslado a '.$receive->cashSession->branch_name_snapshot, $send->reference, (string) Str::uuid(), 'internal_transfer', (string) $send->id);
-            $this->movements->record($destinationSession, $admin, 'income', $receive->amount, 'BOB', 'Traslado recibido de '.$send->cashSession->branch_name_snapshot, $receive->reference, (string) Str::uuid(), 'internal_transfer', (string) $receive->id);
+            $sendConcept = trim(($send->concept ?: 'Traslado').' · Enviado a '.($send->counterparty_branch_name ?: $receive->cashSession->branch_name_snapshot));
+            $receiveConcept = trim(($receive->concept ?: 'Traslado').' · Recibido de '.($receive->counterparty_branch_name ?: $send->cashSession->branch_name_snapshot));
+            $this->movements->record($originSession, $admin, 'expense', $send->amount, 'BOB', $sendConcept, $send->reference !== '' ? $send->reference : null, (string) Str::uuid(), 'internal_transfer', (string) $send->id);
+            $this->movements->record($destinationSession, $admin, 'income', $receive->amount, 'BOB', $receiveConcept, $receive->reference !== '' ? $receive->reference : null, (string) Str::uuid(), 'internal_transfer', (string) $receive->id);
             $now = now();
             $first->update(['status' => 'confirmed', 'reviewed_by' => $admin->id, 'reviewed_at' => $now]);
             $second->update(['status' => 'confirmed', 'reviewed_by' => $admin->id, 'reviewed_at' => $now]);
-            $this->audit->record('traslado_sucursal_confirmado', $first, metadata: ['paired_request_id' => $second->id, 'amount' => $send->amount, 'reference' => $send->reference]);
+            $this->audit->record('traslado_sucursal_confirmado', $first, metadata: [
+                'paired_request_id' => $second->id,
+                'amount' => $send->amount,
+                'reference' => $send->reference,
+                'concept' => $send->concept,
+                'origin_branch' => $originSession->branch_name_snapshot,
+                'destination_branch' => $send->counterparty_branch_name ?: $receive->cashSession->branch_name_snapshot,
+            ]);
 
             return $first->refresh();
         }, 5);
@@ -113,5 +169,12 @@ class CashTransferService
             $peer?->update(['status' => 'rejected', 'reviewed_by' => $admin->id, 'reviewed_at' => $now]);
             $this->audit->record('traslado_sucursal_rechazado', $request);
         });
+    }
+
+    private function normalizeBranchLabel(string $label): string
+    {
+        $ascii = Str::lower(Str::ascii(trim($label)));
+
+        return preg_replace('/[^a-z0-9]+/', '', $ascii) ?? '';
     }
 }
