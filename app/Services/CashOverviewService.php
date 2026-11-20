@@ -18,7 +18,6 @@ class CashOverviewService
         $currencyCodes = Currency::query()->whereIn('code', ['BOB', 'USD', 'PEN'])->orderBy('code')->pluck('code')->all();
         $branches = Branch::query()
             ->with(['cashDrawers' => fn ($query) => $query->with([
-                'demoOpeningBalances',
                 'sessions' => fn ($sessions) => $sessions->with('counts')->orderByDesc('work_date'),
             ])])
             ->orderBy('code')
@@ -106,11 +105,6 @@ class CashOverviewService
             return;
         }
 
-        foreach ($drawer->demoOpeningBalances as $opening) {
-            if (array_key_exists($opening->currency_code, $balances)) {
-                $balances[$opening->currency_code] += MoneyAmount::toCents($opening->amount);
-            }
-        }
     }
 
     /** @param array<string, int> $balances */

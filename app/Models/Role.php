@@ -21,6 +21,7 @@ class Role extends Model
         'auditoria.ver' => 'Consultar la auditoría',
         'operaciones.administrar' => 'Administrar tipos y series internas',
         'roles.administrar' => 'Configurar cargos y permisos',
+        'traslados.administrar' => 'Conciliar y confirmar traslados entre sucursales',
     ];
 
     protected function casts(): array

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\CashDrawer;
 use App\Models\CashSession;
 use App\Services\CashClosureService;
@@ -9,6 +10,7 @@ use App\Services\CashExcelExportService;
 use App\Services\CashMovementService;
 use App\Services\CashReportService;
 use App\Services\CashSessionService;
+use App\Services\MoneyAmount;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,11 +37,18 @@ class CashSessionController extends Controller
         $openDrawerIds = CashSession::query()->where('status', 'open')->pluck('cash_drawer_id')->all();
         $todaySessionDrawerIds = CashSession::query()->whereDate('work_date', now()->toDateString())->pluck('cash_drawer_id')->all();
         $availableDrawers = $drawers->reject(fn (CashDrawer $drawer) => in_array($drawer->id, $openDrawerIds, true) || in_array($drawer->id, $todaySessionDrawerIds, true));
+        $openingSuggestions = $availableDrawers->mapWithKeys(function (CashDrawer $drawer): array {
+            $previous = CashSession::query()->where('cash_drawer_id', $drawer->id)->where('status', 'closed')
+                ->whereDate('work_date', '<', now()->toDateString())->with('counts')->orderByDesc('work_date')->first();
+
+            return [$drawer->id => $previous?->counts->firstWhere('currency_code', 'BOB')?->counted_amount ?? '0.00'];
+        });
 
         return view('cash-sessions.index', [
             'sessions' => $sessions,
             'availableDrawers' => $availableDrawers,
             'openingKeys' => $availableDrawers->mapWithKeys(fn (CashDrawer $drawer) => [$drawer->id => (string) Str::uuid()]),
+            'openingSuggestions' => $openingSuggestions,
         ]);
     }
 
@@ -48,10 +57,12 @@ class CashSessionController extends Controller
         $data = $request->validate([
             'cash_drawer_id' => ['required', 'integer', 'exists:cash_drawers,id'],
             'opening_idempotency_key' => ['required', 'uuid'],
+            'opening_amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'opening_observations' => ['nullable', 'string', 'max:500'],
         ]);
         $drawer = CashDrawer::query()->findOrFail($data['cash_drawer_id']);
         Gate::authorize('openSession', $drawer);
-        $session = $service->open(auth()->user(), $drawer->id, $data['opening_idempotency_key']);
+        $session = $service->open(auth()->user(), $drawer->id, $data['opening_idempotency_key'], $data['opening_amount'], $data['opening_observations'] ?? null);
 
         return redirect()->route('cash-sessions.show', $session)->with('status', 'Jornada abierta.');
     }
@@ -62,9 +73,24 @@ class CashSessionController extends Controller
 
         return view('cash-sessions.show', [
             ...$reports->forSession($cashSession),
+            'counterpartyBranches' => Branch::query()->where('is_active', true)->where('id', '<>', $cashSession->cashDrawer()->value('branch_id'))->orderBy('name')->get(),
             'movementIdempotencyKey' => (string) Str::uuid(),
             'closingIdempotencyKey' => (string) Str::uuid(),
         ]);
+    }
+
+    public function status(CashSession $cashSession, CashReportService $reports)
+    {
+        Gate::authorize('view', $cashSession);
+        $report = $reports->forSession($cashSession);
+        $bob = $report['balances']['BOB'] ?? ['theoretical' => '0.00'];
+
+        return response()->json([
+            'available' => MoneyAmount::localized($bob['theoretical']),
+            'status' => $report['cash_status'],
+            'purchases' => MoneyAmount::localized($report['receipt_totals']['paid']),
+            'grams' => MoneyAmount::localizedDecimal($report['receipt_totals']['weight']),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function storeMovement(Request $request, CashSession $cashSession, CashMovementService $service): RedirectResponse
@@ -73,7 +99,7 @@ class CashSessionController extends Controller
         $data = $request->validate([
             'direction' => ['required', Rule::in(['income', 'expense'])],
             'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
-            'currency_code' => ['required', Rule::in($cashSession->balances()->pluck('currency_code')->all())],
+            'currency_code' => ['required', Rule::in(['BOB'])],
             'concept' => ['required', 'string', 'max:255'],
             'reference' => ['nullable', 'string', 'max:100'],
             'idempotency_key' => ['required', 'uuid'],
@@ -99,20 +125,26 @@ class CashSessionController extends Controller
         $rules = [
             'observations' => ['nullable', 'string', 'max:1000'],
             'closing_idempotency_key' => ['required', 'uuid'],
-            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'handed_by_name' => ['required', 'string', 'max:160'],
+            'handed_by_document' => ['required', 'string', 'max:40'],
+            'received_by_name' => ['required', 'string', 'max:160'],
+            'received_by_document' => ['required', 'string', 'max:40'],
         ];
-        foreach ($cashSession->balances()->pluck('currency_code') as $currencyCode) {
-            $rules['counted_amounts.'.$currencyCode] = ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'];
+        foreach ([10, 20, 50, 100, 200, 0.5, 1, 2, 5] as $denomination) {
+            $key = str_replace('.', '_', (string) $denomination);
+            $rules['denominations.'.$key] = ['required', 'integer', 'min:0', 'max:1000000'];
         }
         $data = $request->validate($rules);
 
         $service->close(
             $cashSession,
             auth()->user(),
-            $data['counted_amounts'],
+            [],
             $data['observations'] ?? null,
             $data['closing_idempotency_key'],
-            $request->file('photo'),
+            null,
+            $data['denominations'],
+            $data['handed_by_name'], $data['handed_by_document'], $data['received_by_name'], $data['received_by_document'],
         );
 
         return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Jornada cerrada. El conteo y cualquier diferencia quedaron registrados.');

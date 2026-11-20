@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Branch;
-use App\Models\CashDemoOpeningBalance;
 use App\Models\CashDrawer;
 use App\Models\CashDrawerAssignment;
 use App\Models\Currency;
@@ -53,13 +52,7 @@ class DatabaseSeeder extends Seeder
                 ['branch_id' => $branch->id, 'code' => 'CAJA-01'],
                 ['name' => 'Caja principal', 'is_active' => true],
             );
-            $drawer->currencies()->sync(['BOB', 'USD', 'PEN']);
-            foreach (['BOB' => '1000.00', 'USD' => '0.00', 'PEN' => '0.00'] as $currencyCode => $amount) {
-                CashDemoOpeningBalance::query()->updateOrCreate(
-                    ['cash_drawer_id' => $drawer->id, 'currency_code' => $currencyCode],
-                    ['amount' => $amount, 'source' => 'saldo_inicial_demo'],
-                );
-            }
+            $drawer->currencies()->syncWithoutDetaching(['BOB']);
             CashDrawerAssignment::query()->updateOrCreate(
                 ['cash_drawer_id' => $drawer->id, 'user_id' => $worker->id, 'ends_at' => null],
                 ['starts_at' => now()->subYear(), 'assigned_by' => $admin->id],

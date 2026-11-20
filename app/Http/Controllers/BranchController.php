@@ -54,7 +54,14 @@ class BranchController extends Controller
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9-]+$/', 'unique:branches,code'],
             'name' => ['required', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
+            'cash_warning_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
+            'cash_critical_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
         ]);
+        $data['cash_warning_threshold'] ??= '500.00';
+        $data['cash_critical_threshold'] ??= '100.00';
+        if ((float) $data['cash_warning_threshold'] <= (float) $data['cash_critical_threshold']) {
+            throw ValidationException::withMessages(['cash_warning_threshold' => 'El umbral bajo debe ser mayor que el umbral crítico.']);
+        }
         $branch = Branch::query()->create($data);
         $audit->record('sucursal_creada', $branch, metadata: ['code' => $branch->code]);
 
@@ -75,7 +82,14 @@ class BranchController extends Controller
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9-]+$/', 'unique:branches,code,'.$branch->id],
             'name' => ['required', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
+            'cash_warning_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
+            'cash_critical_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
         ]);
+        $data['cash_warning_threshold'] ??= $branch->cash_warning_threshold;
+        $data['cash_critical_threshold'] ??= $branch->cash_critical_threshold;
+        if ((float) $data['cash_warning_threshold'] <= (float) $data['cash_critical_threshold']) {
+            throw ValidationException::withMessages(['cash_warning_threshold' => 'El umbral bajo debe ser mayor que el umbral crítico.']);
+        }
         $branch->update($data);
         $audit->record('sucursal_actualizada', $branch);
 

@@ -49,4 +49,9 @@ class CashSession extends Model
     {
         return $this->hasMany(CashReceipt::class);
     }
+
+    public function transferRequests(): HasMany
+    {
+        return $this->hasMany(CashTransferRequest::class);
+    }
 }

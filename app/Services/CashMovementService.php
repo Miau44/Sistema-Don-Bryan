@@ -37,6 +37,10 @@ class CashMovementService
             throw ValidationException::withMessages(['direction' => 'El tipo de movimiento no es válido.']);
         }
 
+        if ($currencyCode !== 'BOB') {
+            throw ValidationException::withMessages(['currency_code' => 'Los movimientos nuevos de caja deben ser en bolivianos.']);
+        }
+
         try {
             return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey, $sourceType, $sourceId): CashMovement {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
@@ -49,7 +53,7 @@ class CashMovementService
                     return $existing;
                 }
 
-                $this->assertOpenSessionBelongsToUser($lockedSession, $user);
+                $this->assertOpenSessionBelongsToUser($lockedSession, $user, $sourceType);
                 $currencyEnabled = $lockedSession->cashDrawer->currencies()
                     ->where('currencies.code', $currencyCode)
                     ->where('currencies.is_active', true)
@@ -104,9 +108,10 @@ class CashMovementService
         }
     }
 
-    private function assertOpenSessionBelongsToUser(CashSession $session, User $user): void
+    private function assertOpenSessionBelongsToUser(CashSession $session, User $user, string $sourceType): void
     {
-        if ($session->status !== 'open' || (int) $session->user_id !== (int) $user->id) {
+        $authorizedTransfer = $sourceType === 'internal_transfer' && $user->hasPermission('traslados.administrar');
+        if ($session->status !== 'open' || (! $authorizedTransfer && (int) $session->user_id !== (int) $user->id)) {
             throw ValidationException::withMessages(['cash_session' => 'La jornada está cerrada o no te pertenece.']);
         }
     }

@@ -22,6 +22,7 @@
                     @canany(['cajas.ver_todas', 'cajas.ver_asignada', 'cajas.administrar'])<a class="nav-link" href="{{ route('cash-drawers.index') }}">Cajas</a>@endcanany
                     @canany(['cajas.ver_asignada', 'cajas.ver_todas'])<a class="nav-link" href="{{ route('cash-sessions.index') }}">Reporte diario</a>@endcanany
                     @can('cajas.ver_todas')<a class="nav-link" href="{{ route('cash-overview.index') }}">Saldos gerenciales</a>@endcan
+                    @can('traslados.administrar')<a class="nav-link" href="{{ route('cash-transfers.index') }}">Traslados</a>@endcan
                     @can('usuarios.administrar')<a class="nav-link" href="{{ route('staff.index') }}">Usuarios</a>@endcan
                     @can('operaciones.administrar')<a class="nav-link" href="{{ route('operation-types.index') }}">Tipos y códigos</a>@endcan
                     @can('roles.administrar')<a class="nav-link" href="{{ route('roles.index') }}">Cargos</a>@endcan

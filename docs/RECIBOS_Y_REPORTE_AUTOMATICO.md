@@ -1,44 +1,44 @@
-# Recibos internos y Reporte Diario
+# Compras de oro, caja y arqueo
 
-## Recibo
+## Compra y recibo
 
-- Cada recibo pertenece a una jornada/caja y al usuario autenticado; la sucursal y caja se obtienen de la jornada. El trabajador no envía código, fecha, hora ni sucursal.
-- `RECIBO` usa la serie única global de `InternalCodeGenerator`. Código, recibo y movimiento se confirman en una sola transacción de base de datos.
-- La clave de idempotencia es única. Reenviar la misma petición devuelve el recibo existente; no crea otro folio ni otro movimiento.
-- Venta confirmada crea ingreso; compra confirmada crea egreso por `cancelled_total`, el importe efectivamente recibido/pagado. `CashMovementService` valida saldo disponible, moneda, jornada abierta y responsabilidad. No se calcula el flujo de caja con peso por precio.
-- El recibo queda vinculado al movimiento mediante `cash_movement_id` y además por `source_type=receipt` / `source_id`.
-- Los recibos confirmados no tienen rutas para editarlos o borrarlos. La anulación con contramovimiento auditado no está disponible aún; se debe incorporar como flujo separado antes de corregir un recibo confirmado.
+- La operación nueva es una compra de oro en BOB. Los campos de operación y moneda se fijan también en el backend.
+- El subtotal se calcula con multiplicación decimal exacta y redondeo a centavos: peso × precio por gramo. La ley se conserva como dato informativo y no se aplica otra vez.
+- Cliente, procedencia, peso, ley y precio se guardan en el recibo; código, fecha, sucursal, responsable, jornada y movimiento de caja se asignan desde el servidor.
+- Un anticipo mayor a cero queda bloqueado hasta implementar un pago previo conciliable. El total pagado ahora es subtotal menos anticipo reconocido; hoy el anticipo permitido es cero.
+- Confirmación de compra, identificador único, recibo y egreso vinculado se guardan en transacción. Reintentos usan idempotencia; imprimir o abrir el recibo no escribe registros financieros.
+- Ventas y registros USD/PEN históricos no se borran. En los reportes aparecen en una sección de auditoría separada y fuera de los acumulados operativos actuales. Los nuevos movimientos manuales también se validan como BOB en el servidor.
 
-## Campos y definiciones
+## Impresión térmica
 
-Se registran peso total en gramos, precio por gramo, cancelado total y ley porcentual informada por máquina. Peso y precio conservan hasta seis decimales; importes de caja usan `DECIMAL(18,2)` y centavos enteros en los servicios.
+La ruta de impresión HTML coloca dos copias del mismo recibo en un único documento: **COPIA CLIENTE** y **COPIA REGISTRO / ARCHIVO**. La hoja usa rollo nominal de 80 mm y contenido de 72 mm; el botón abre el diálogo del navegador para elegir la impresora y el controlador instalado.
 
-No se calcula `PAGO ACU/GR`, `PAGO ACU/DIN`, peso establecido, promedio de ley, inversión, ley establecida ni onzas. Se presentan como pendientes de definición. `PAGO ACU/DIN` sigue sin fórmula confirmada. El PDF del recibo dice expresamente que es un comprobante interno, no factura fiscal.
+Para la ZKTeco ZKP8008, configura papel de 80 mm, márgenes mínimos o cero, escala 100 % y orientación vertical. Haz una prueba física para revisar ancho, densidad, legibilidad y avance del rollo. El navegador y el controlador pueden paginar de forma distinta según Windows y el driver. No se garantiza ni se activa el cortador automático; falta probarlo en la impresora real. No hay envío ESC/POS silencioso ni puente local incluido.
 
-## Reporte y archivo XLSX
+El PDF del recibo sigue disponible como copia documental; la ruta **Imprimir 2 copias · térmica 80 mm** es la salida para el rollo.
 
-La pantalla y PDF usan `CashReportService`; los recibos se cargan de la relación de la jornada y sus movimientos forman parte del mismo libro de caja. La tabla admite cualquier cantidad de registros y cada código abre el recibo original.
+## Acumulados y caja
 
-El XLSX se genera en memoria bajo solicitud, nunca sobrescribe un archivo compartido. Reproduce las columnas principales del formato entregado en A–L: código, peso, precio, cancelado, fecha, hora, pagos acumulados, ley, entradas BOB, salidas BOB y saldo. Añade moneda/tipo en columnas adicionales para separar USD y PEN; las columnas BOB quedan vacías para operaciones en otras monedas. Incluye totales por moneda, movimientos manuales, cierre, firmas y los campos inferiores del formato marcados como pendientes cuando no tienen regla aprobada.
+Por jornada, ordenado por fecha de creación e ID, el acumulado por fila suma progresivamente los gramos y el dinero pagado de las compras BOB. Los precios y leyes se muestran como datos, nunca se suman en esos acumulados. El egreso vinculado al recibo forma parte del libro financiero una sola vez.
 
-Los importes salen como cadenas decimales exactas para evitar redondeos binarios; las celdas no ejecutan cálculos comerciales nuevos. El XLSX no incluye la plantilla privada original como dependencia, por lo que una instalación nueva puede exportar sin copiar documentos de referencia.
+El saldo disponible se calcula del saldo de apertura más ingresos menos egresos persistidos. La compra que exceda ese saldo se rechaza. La pantalla actualiza el saldo desde el servidor cada 20 segundos y después de cada operación confirmada. Los umbrales del semáforo se configuran al editar cada sucursal; los valores iniciales Bs 100 crítico y Bs 500 bajo son valores demostrativos.
 
-La exportación usa PhpSpreadsheet 5.11.0. En desarrollo comprobé `gd`, `zip`, `zlib`, `dom`, `fileinfo`, `mbstring`, `simplexml`, `xml`, `xmlreader` y `xmlwriter`; el hosting compartido debe habilitarlas además de usar el PHP que exige Composer.
+## Apertura
 
-## Demostración local realizada
+Al abrir, el trabajador declara el efectivo físico en Bs. Cuando existe un cierre previo, su contado se propone como saldo heredado. Una declaración diferente se conserva como saldo real de apertura y requiere justificación; se registra el importe heredado y la diferencia sin editar el cierre previo. Para primeras aperturas no se aplica el saldo demo antiguo. Los valores demo históricos de la tabla de saldos iniciales se conservan, pero ya no se usan al abrir jornadas.
 
-La jornada demo `1` de `sistema_oro_dev` se creó y completó por HTTP local:
+## Traslados entre sucursales
 
-1. Apertura ficticia de BOB 10.000.
-2. Venta con recibo `INT-RECIBO-G-2026-000001` por BOB 2.000; saldo BOB 12.000.
-3. Compra con recibo `INT-RECIBO-G-2026-000002` por BOB 3.000; saldo BOB 9.000.
-4. Descarga y lectura del PDF del recibo y del XLSX; el XLSX contiene los dos códigos, importes 2.000,00 / 3.000,00 y saldo 9.000,00.
-5. Arqueo BOB 9.000, USD/PEN 0 y cierre confirmado.
+Cada sucursal declara la dirección, importe y una referencia acordada. Las declaraciones por sí solas no cambian la caja. El sistema empareja declaraciones opuestas con la misma referencia, importe y sucursales contraparte. Gerencia puede confirmar la pareja únicamente cuando ambas jornadas siguen abiertas: la salida de origen y el ingreso destino se insertan en una transacción y quedan auditados. Sin pareja o autorización, no se crea ni quita efectivo.
 
-El árbol `referencias/` sigue local e ignorado por Git.
+## Arqueo y cierre
 
-## Pruebas ejecutadas
+El cierre suma cantidades enteras de billetes Bs 10, 20, 50, 100 y 200, y monedas Bs 0,50, 1, 2 y 5. El total calculado es la única cifra contada enviada al servicio; se persisten denominaciones, teórico, contado y diferencia. No se solicita una fotografía nueva. Los nombres, CI y espacios de firma de entrega/recepción y sello se incluyen en el cierre y las exportaciones.
 
-- SQLite: 45 pruebas y 253 aserciones aprobadas.
-- MySQL 8.4.3 en `sistema_oro_test`: 45 pruebas y 253 aserciones aprobadas.
-- HTTP local con MySQL `sistema_oro_dev`: login, apertura, dos recibos, consulta del reporte, PDF, descarga y lectura del XLSX y cierre ejecutados con registros de demostración persistidos.
+## Migración y verificación
+
+Los cambios de esquema están en migraciones aditivas para datos de recibos, apertura, arqueo, umbrales y declaraciones de traslado. Las dos migraciones se aplicaron a `sistema_oro_dev` y se comprobó que los conteos de usuarios, jornadas, recibos y movimientos no cambiaron. Usa `migrate`, nunca `migrate:fresh`, en cada entorno.
+
+Históricos de ventas y USD/PEN se consultan en la sección **Operaciones históricas fuera de la política actual · solo auditoría** del Reporte Diario y sus exportaciones. Los cierres antiguos conservan sus importes originales.
+
+El corte automático, calidad de impresión, controlador y tamaño de rollo requieren verificación física con la ZKP8008 conectada. El HTML se puede comprobar por HTTP y las dos copias se generan antes de imprimir; eso no demuestra el resultado físico ni el cortador.

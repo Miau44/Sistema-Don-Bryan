@@ -7,6 +7,7 @@ use App\Http\Controllers\CashDrawerController;
 use App\Http\Controllers\CashOverviewController;
 use App\Http\Controllers\CashReceiptController;
 use App\Http\Controllers\CashSessionController;
+use App\Http\Controllers\CashTransferController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationTypeController;
 use App\Http\Controllers\RoleController;
@@ -38,7 +39,9 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/jornadas', [CashSessionController::class, 'index'])->name('cash-sessions.index');
     Route::post('/jornadas', [CashSessionController::class, 'open'])->name('cash-sessions.open');
     Route::get('/jornadas/{cashSession}', [CashSessionController::class, 'show'])->whereNumber('cashSession')->name('cash-sessions.show');
+    Route::get('/jornadas/{cashSession}/estado', [CashSessionController::class, 'status'])->whereNumber('cashSession')->name('cash-sessions.status');
     Route::post('/jornadas/{cashSession}/movimientos', [CashSessionController::class, 'storeMovement'])->name('cash-sessions.movements.store');
+    Route::post('/jornadas/{cashSession}/traslados', [CashTransferController::class, 'store'])->name('cash-sessions.transfers.store');
     Route::post('/jornadas/{cashSession}/cierre', [CashSessionController::class, 'close'])->name('cash-sessions.close');
     Route::get('/jornadas/{cashSession}/fotografia', [CashSessionController::class, 'photo'])->name('cash-sessions.photo');
     Route::get('/jornadas/{cashSession}/pdf', [CashSessionController::class, 'pdf'])->name('cash-sessions.pdf');
@@ -47,7 +50,11 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::post('/jornadas/{cashSession}/recibos', [CashReceiptController::class, 'store'])->name('cash-receipts.store');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}', [CashReceiptController::class, 'show'])->whereNumber('cashReceipt')->name('cash-receipts.show');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/pdf', [CashReceiptController::class, 'pdf'])->whereNumber('cashReceipt')->name('cash-receipts.pdf');
+    Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/imprimir', [CashReceiptController::class, 'print'])->whereNumber('cashReceipt')->name('cash-receipts.print');
     Route::get('/gerencia/saldos', CashOverviewController::class)->name('cash-overview.index');
+    Route::get('/gerencia/traslados', [CashTransferController::class, 'index'])->name('cash-transfers.index')->middleware('can:traslados.administrar');
+    Route::post('/gerencia/traslados/{cashTransferRequest}/confirmar', [CashTransferController::class, 'approve'])->name('cash-transfers.approve')->middleware('can:traslados.administrar');
+    Route::post('/gerencia/traslados/{cashTransferRequest}/rechazar', [CashTransferController::class, 'reject'])->name('cash-transfers.reject')->middleware('can:traslados.administrar');
     Route::middleware('can:cajas.administrar')->group(function (): void {
         Route::get('/cajas/crear', [CashDrawerController::class, 'create'])->name('cash-drawers.create');
         Route::post('/cajas', [CashDrawerController::class, 'store'])->name('cash-drawers.store');

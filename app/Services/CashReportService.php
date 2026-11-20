@@ -19,7 +19,8 @@ class CashReportService
             'balances.previousSession.counts.currency',
             'counts.currency',
             'movements' => fn ($query) => $query->with(['currency', 'createdBy'])->orderBy('occurred_at')->orderBy('id'),
-            'receipts' => fn ($query) => $query->with(['identifier', 'recordedBy', 'currency', 'cashMovement'])->orderBy('id'),
+            'receipts' => fn ($query) => $query->with(['identifier', 'recordedBy', 'currency', 'cashMovement'])->orderBy('created_at')->orderBy('id'),
+            'transferRequests' => fn ($query) => $query->with(['counterpartyBranch', 'creator', 'reviewer', 'pairedRequest'])->orderBy('created_at')->orderBy('id'),
         ]);
 
         $balances = $this->balances->forSession($session);
@@ -63,14 +64,57 @@ class CashReportService
             $movementBalances[$movement->id] = MoneyAmount::fromCents($runningCents[$movement->currency_code]);
         }
 
+        $receiptRunning = [];
+        $weightTotal = '0.000000';
+        $paidCents = 0;
+        $bobReceipts = $session->receipts->filter(fn ($receipt) => $receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')->values();
+        $legacyReceipts = $session->receipts->reject(fn ($receipt) => $receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')->values();
+        $legacyMovements = $session->movements->where('currency_code', '!=', 'BOB')->where('source_type', '!=', 'receipt')->values();
+        foreach ($bobReceipts as $receipt) {
+            $weightTotal = MoneyAmount::addDecimals($weightTotal, $receipt->weight_total);
+            $paidCents += MoneyAmount::toCents($receipt->cancelled_total);
+            $receiptRunning[$receipt->id] = [
+                'weight' => $weightTotal,
+                'paid' => MoneyAmount::fromCents($paidCents),
+            ];
+        }
+        $bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
+        $branch = $session->cashDrawer->branch;
+        $availableCents = MoneyAmount::signedCents($bob['theoretical']);
+        $criticalCents = MoneyAmount::toCents((string) ($branch->cash_critical_threshold ?? '100.00'));
+        $warningCents = MoneyAmount::toCents((string) ($branch->cash_warning_threshold ?? '500.00'));
+        $cashStatus = $availableCents <= $criticalCents ? 'critical' : ($availableCents <= $warningCents ? 'low' : 'sufficient');
+        $manualCents = ['income' => 0, 'expense' => 0];
+        $transferCents = ['income' => 0, 'expense' => 0];
+        foreach ($session->movements->where('currency_code', 'BOB') as $movement) {
+            if ($movement->source_type === 'receipt') {
+                continue;
+            }
+            if ($movement->source_type === 'internal_transfer') {
+                $transferCents[$movement->direction] += MoneyAmount::toCents($movement->amount);
+            } else {
+                $manualCents[$movement->direction] += MoneyAmount::toCents($movement->amount);
+            }
+        }
+
         return [
             'session' => $session,
             'balances' => $balances,
             'totals' => $totals,
             'previous_differences' => $previousDifferences,
             'movement_balances' => $movementBalances,
-            'cash_movements' => $session->movements->where('source_type', '!=', 'receipt')->values(),
+            'cash_movements' => $session->movements->where('currency_code', 'BOB')->where('source_type', '!=', 'receipt')->values(),
+            'legacy_movements' => $legacyMovements,
             'receipts' => $session->receipts,
+            'bob_receipts' => $bobReceipts,
+            'legacy_receipts' => $legacyReceipts,
+            'transfer_requests' => $session->transferRequests,
+            'receipt_running' => $receiptRunning,
+            'receipt_totals' => ['weight' => $weightTotal, 'paid' => MoneyAmount::fromCents($paidCents)],
+            'cash_status' => $cashStatus,
+            'cash_thresholds' => ['critical' => MoneyAmount::fromCents($criticalCents), 'warning' => MoneyAmount::fromCents($warningCents)],
+            'manual_totals' => ['income' => MoneyAmount::fromCents($manualCents['income']), 'expense' => MoneyAmount::fromCents($manualCents['expense'])],
+            'transfer_totals' => ['received' => MoneyAmount::fromCents($transferCents['income']), 'sent' => MoneyAmount::fromCents($transferCents['expense'])],
         ];
     }
 }

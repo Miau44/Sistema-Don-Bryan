@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\CashDemoOpeningBalance;
 use App\Models\CashDrawer;
 use App\Models\CashDrawerAssignment;
 use App\Models\CashSession;
@@ -16,9 +15,11 @@ class CashSessionService
 {
     public function __construct(private readonly AuditLogger $audit) {}
 
-    public function open(User $user, int $cashDrawerId, string $idempotencyKey): CashSession
+    public function open(User $user, int $cashDrawerId, string $idempotencyKey, string $declaredAmount, ?string $observations = null): CashSession
     {
-        return DB::transaction(function () use ($user, $cashDrawerId, $idempotencyKey): CashSession {
+        $declaredCents = MoneyAmount::toCents($declaredAmount);
+
+        return DB::transaction(function () use ($user, $cashDrawerId, $idempotencyKey, $declaredCents, $observations): CashSession {
             $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $drawer = CashDrawer::query()->whereKey($cashDrawerId)->lockForUpdate()->firstOrFail();
 
@@ -26,6 +27,11 @@ class CashSessionService
             if ($sameRequest) {
                 if ((int) $sameRequest->cash_drawer_id !== (int) $drawer->id || (int) $sameRequest->user_id !== (int) $lockedUser->id) {
                     throw ValidationException::withMessages(['opening_idempotency_key' => 'La clave ya se usó para otra apertura.']);
+                }
+
+                $savedBalance = $sameRequest->balances()->where('currency_code', 'BOB')->first();
+                if (! $savedBalance || MoneyAmount::toCents($savedBalance->opening_amount) !== $declaredCents || $savedBalance->opening_observations !== $observations) {
+                    throw ValidationException::withMessages(['opening_idempotency_key' => 'La clave ya se usó con otros datos de apertura.']);
                 }
 
                 return $sameRequest;
@@ -91,34 +97,37 @@ class CashSessionService
                 'opened_at' => now(),
             ]);
 
-            $currencies = $drawer->currencies()->where('currencies.is_active', true)->orderBy('currencies.code')->get();
-            if ($currencies->isEmpty()) {
-                throw ValidationException::withMessages(['cash_drawer_id' => 'La caja no tiene monedas activas.']);
+            $bob = $drawer->currencies()->where('currencies.code', 'BOB')->where('currencies.is_active', true)->exists();
+            if (! $bob) {
+                throw ValidationException::withMessages(['cash_drawer_id' => 'La caja no tiene bolivianos activos.']);
             }
 
-            foreach ($currencies as $currency) {
-                $previousCount = $previous?->counts->firstWhere('currency_code', $currency->code);
-                $demoBalance = null;
-                if (! $previousCount) {
-                    $demoBalance = CashDemoOpeningBalance::query()
-                        ->where('cash_drawer_id', $drawer->id)
-                        ->where('currency_code', $currency->code)
-                        ->first();
-                }
-
-                CashSessionBalance::query()->create([
-                    'cash_session_id' => $session->id,
-                    'currency_code' => $currency->code,
-                    'opening_amount' => $previousCount?->counted_amount ?? $demoBalance?->amount ?? '0.00',
-                    'opening_source' => $previousCount ? 'previous_close' : 'saldo_inicial_demo',
-                    'previous_session_id' => $previousCount ? $previous->id : null,
-                ]);
+            $previousCount = $previous?->counts->firstWhere('currency_code', 'BOB');
+            $inheritedAmount = $previousCount?->counted_amount;
+            $differenceCents = $inheritedAmount === null ? 0 : $declaredCents - MoneyAmount::toCents($inheritedAmount);
+            if ($differenceCents !== 0 && blank($observations)) {
+                throw ValidationException::withMessages(['opening_observations' => 'Explica la diferencia con el cierre anterior para dejarla registrada.']);
             }
+
+            CashSessionBalance::query()->create([
+                'cash_session_id' => $session->id,
+                'currency_code' => 'BOB',
+                'opening_amount' => MoneyAmount::fromCents($declaredCents),
+                'opening_source' => $previousCount ? 'previous_close_declared' : 'worker_declared',
+                'previous_session_id' => $previousCount ? $previous->id : null,
+                'inherited_amount' => $inheritedAmount,
+                'opening_difference' => MoneyAmount::fromCents($differenceCents),
+                'opening_observations' => $observations,
+            ]);
 
             $this->audit->record('jornada_abierta', $session, metadata: [
                 'cash_drawer_id' => $drawer->id,
                 'work_date' => $workDate,
                 'opening_sources' => $session->balances()->pluck('opening_source', 'currency_code')->all(),
+                'declared_amount' => MoneyAmount::fromCents($declaredCents),
+                'inherited_amount' => $inheritedAmount,
+                'opening_difference' => MoneyAmount::fromCents($differenceCents),
+                'opening_observations' => $observations,
             ]);
 
             return $session;
