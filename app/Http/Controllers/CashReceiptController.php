@@ -10,7 +10,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CashReceiptController extends Controller
@@ -22,7 +21,6 @@ class CashReceiptController extends Controller
 
         return view('cash-receipts.create', [
             'session' => $cashSession->load(['cashDrawer.branch', 'user']),
-            'currencies' => $cashSession->balances()->with('currency')->orderBy('currency_code')->get(),
             'idempotencyKey' => (string) Str::uuid(),
         ]);
     }
@@ -32,16 +30,18 @@ class CashReceiptController extends Controller
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open', 404);
 
-        $currencyCodes = $cashSession->balances()->pluck('currency_code')->all();
         $data = $request->validate([
-            'operation_type' => ['required', Rule::in(['purchase', 'sale'])],
-            'currency_code' => ['required', Rule::in($currencyCodes)],
+            'customer_name' => ['required', 'string', 'min:2', 'max:160'],
+            'origin' => ['required', 'string', 'min:2', 'max:160'],
             'weight_total' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
-            'cancelled_total' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
+            'advance_amount' => ['nullable', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
+        $data['operation_type'] = 'purchase';
+        $data['currency_code'] = 'BOB';
+        $data['advance_amount'] = $data['advance_amount'] ?? '0.00';
 
         $receipt = $receipts->create($cashSession, $request->user(), $data);
 
@@ -66,6 +66,15 @@ class CashReceiptController extends Controller
         return Pdf::loadView('cash-receipts.pdf', ['receipt' => $cashReceipt])
             ->setPaper('a5', 'portrait')
             ->download('recibo-'.$cashReceipt->uuid.'.pdf');
+    }
+
+    public function print(CashSession $cashSession, CashReceipt $cashReceipt): View
+    {
+        $this->authorizeReceipt($cashSession, $cashReceipt);
+        abort_unless($cashReceipt->operation_type === 'purchase' && $cashReceipt->currency_code === 'BOB', 404);
+        $cashReceipt->load(['identifier', 'recordedBy', 'cashSession.cashDrawer.branch']);
+
+        return view('cash-receipts.thermal', ['receipt' => $cashReceipt]);
     }
 
     private function authorizeReceipt(CashSession $cashSession, CashReceipt $cashReceipt): void

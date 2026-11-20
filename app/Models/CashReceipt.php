@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id'])]
+#[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id', 'customer_name', 'origin', 'subtotal', 'advance_amount'])]
 class CashReceipt extends Model
 {
     protected function casts(): array
@@ -16,6 +16,8 @@ class CashReceipt extends Model
             'price_per_gram' => 'decimal:6',
             'cancelled_total' => 'decimal:2',
             'gold_purity' => 'decimal:6',
+            'subtotal' => 'decimal:2',
+            'advance_amount' => 'decimal:2',
         ];
     }
 

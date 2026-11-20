@@ -10,6 +10,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class CashReceiptService
 {
@@ -19,13 +20,21 @@ class CashReceiptService
         private readonly AuditLogger $audit,
     ) {}
 
-    /** @param array{operation_type: string, currency_code: string, weight_total: string, price_per_gram: string, cancelled_total: string, gold_purity: string, idempotency_key: string} $data */
+    /** @param array{operation_type?: string, currency_code?: string, weight_total: string, price_per_gram: string, gold_purity: string, customer_name: string, origin: string, advance_amount?: string, idempotency_key: string} $data */
     public function create(CashSession $session, User $user, array $data): CashReceipt
     {
+        $data['operation_type'] ??= 'purchase';
+        $data['currency_code'] ??= 'BOB';
         $weight = $this->normalizeDecimal($data['weight_total'], 6, 'weight_total');
         $price = $this->normalizeDecimal($data['price_per_gram'], 6, 'price_per_gram');
         $purity = $this->normalizeDecimal($data['gold_purity'], 6, 'gold_purity');
-        $cancelledCents = MoneyAmount::toCents($data['cancelled_total']);
+        try {
+            $subtotalCents = MoneyAmount::multiplyDecimalsToCents($weight, $price);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['weight_total' => 'El subtotal supera el límite monetario permitido.']);
+        }
+        $advanceCents = MoneyAmount::toCents($data['advance_amount'] ?? '0.00');
+        $cancelledCents = $subtotalCents - $advanceCents;
 
         if (! $this->isPositive($weight)) {
             throw ValidationException::withMessages(['weight_total' => 'El peso debe ser mayor que cero.']);
@@ -36,15 +45,18 @@ class CashReceiptService
         if ($this->exceedsPurityRange($purity)) {
             throw ValidationException::withMessages(['gold_purity' => 'La ley debe estar entre 0 y 100 por ciento.']);
         }
-        if ($cancelledCents <= 0) {
-            throw ValidationException::withMessages(['cancelled_total' => 'El importe efectivamente pagado o recibido debe ser mayor que cero.']);
+        if ($advanceCents > 0) {
+            throw ValidationException::withMessages(['advance_amount' => 'No se admiten anticipos hasta que exista un registro financiero verificable del pago.']);
         }
-        if (! in_array($data['operation_type'], ['purchase', 'sale'], true)) {
-            throw ValidationException::withMessages(['operation_type' => 'El tipo debe ser compra o venta.']);
+        if ($cancelledCents <= 0) {
+            throw ValidationException::withMessages(['weight_total' => 'El subtotal debe ser mayor que cero.']);
+        }
+        if (($data['operation_type'] ?? 'purchase') !== 'purchase' || ($data['currency_code'] ?? 'BOB') !== 'BOB') {
+            throw ValidationException::withMessages(['operation_type' => 'Solo se admiten compras de oro pagadas en bolivianos.']);
         }
 
         try {
-            return DB::transaction(function () use ($session, $user, $data, $weight, $price, $purity, $cancelledCents): CashReceipt {
+            return DB::transaction(function () use ($session, $user, $data, $weight, $price, $purity, $subtotalCents, $advanceCents, $cancelledCents): CashReceipt {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $existing = CashReceipt::query()
                     ->where('idempotency_key', $data['idempotency_key'])
@@ -77,16 +89,19 @@ class CashReceiptService
                     'weight_total' => $weight,
                     'price_per_gram' => $price,
                     'cancelled_total' => MoneyAmount::fromCents($cancelledCents),
+                    'subtotal' => MoneyAmount::fromCents($subtotalCents),
+                    'advance_amount' => MoneyAmount::fromCents($advanceCents),
+                    'customer_name' => trim($data['customer_name']),
+                    'origin' => trim($data['origin']),
                     'gold_purity' => $purity,
                     'idempotency_key' => $data['idempotency_key'],
                     'status' => 'confirmed',
                 ]);
 
-                $direction = $data['operation_type'] === 'sale' ? 'income' : 'expense';
                 $movement = $this->movements->record(
                     $lockedSession,
                     $user,
-                    $direction,
+                    'expense',
                     MoneyAmount::fromCents($cancelledCents),
                     $data['currency_code'],
                     ucfirst($data['operation_type']).' · recibo '.$identifier->code,
@@ -139,7 +154,7 @@ class CashReceiptService
             ->where('currencies.code', $currencyCode)
             ->where('currencies.is_active', true)
             ->exists();
-        if (! $enabled || ! $session->balances()->where('currency_code', $currencyCode)->exists()) {
+        if ($currencyCode !== 'BOB' || ! $enabled || ! $session->balances()->where('currency_code', 'BOB')->exists()) {
             throw ValidationException::withMessages(['currency_code' => 'La moneda no está habilitada para esta jornada.']);
         }
     }
@@ -161,7 +176,9 @@ class CashReceiptService
             && $receipt->weight_total === $weight
             && $receipt->price_per_gram === $price
             && $receipt->gold_purity === $purity
-            && MoneyAmount::toCents($receipt->cancelled_total) === $cancelledCents;
+            && MoneyAmount::toCents($receipt->cancelled_total) === $cancelledCents
+            && $receipt->customer_name === trim($data['customer_name'])
+            && $receipt->origin === trim($data['origin']);
 
         if (! $same) {
             throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para un recibo con otros datos.']);
