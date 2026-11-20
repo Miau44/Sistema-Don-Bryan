@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Recibo {{ $receipt->identifier->code }}</title>
+    <title>Recibo de compra de oro</title>
     <style>
         @page { size: 80mm auto; margin: 0; }
         * { box-sizing: border-box; }
@@ -34,8 +34,7 @@
         <div class="copy">{{ $copy }}</div>
         <p>{{ $receipt->cashSession->branch_name_snapshot }} · {{ $receipt->cashSession->cash_drawer_name_snapshot }}</p>
         <p>Fecha y hora: {{ $receipt->created_at->format('d/m/Y H:i') }}</p>
-        <div class="code">N.º {{ $receipt->identifier->code }}</div>
-        @if($index === 1)<p><strong>ARCHIVO · MISMO RECIBO {{ $receipt->identifier->code }}</strong></p>@endif
+        @if($index === 1)<div class="code">N.º {{ $receipt->identifier->code }}</div>@endif
         <p>Cliente: {{ $receipt->customer_name }}</p>
         <p>Procedencia: {{ $receipt->origin }}</p>
         <div class="rule"></div>
