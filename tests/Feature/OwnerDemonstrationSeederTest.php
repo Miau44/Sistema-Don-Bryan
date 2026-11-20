@@ -22,10 +22,12 @@ class OwnerDemonstrationSeederTest extends TestCase
         $this->seed(OwnerDemonstrationSeeder::class);
         $this->seed(OwnerDemonstrationSeeder::class);
 
-        $this->assertSame(6, CashSession::query()->count());
+        $this->assertSame(5, CashSession::query()->count());
         $this->assertSame(2, CashReceipt::query()->count());
         $this->assertSame(2, CashTransferRequest::query()->where('status', 'confirmed')->count());
         $this->assertSame(1, CashSession::query()->where('status', 'closed')->count());
+        $workerThree = User::query()->where('email', 'trabajador03@demo.local')->firstOrFail();
+        $this->assertSame(0, CashSession::query()->where('user_id', $workerThree->id)->count());
 
         $workerOne = User::query()->where('email', 'trabajador01@demo.local')->firstOrFail();
         $sessionOne = CashSession::query()->where('user_id', $workerOne->id)->firstOrFail();

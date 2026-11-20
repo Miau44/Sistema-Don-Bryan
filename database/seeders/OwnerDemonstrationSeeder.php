@@ -27,6 +27,10 @@ class OwnerDemonstrationSeeder extends Seeder
         $day = now()->format('Ymd');
 
         foreach (range(1, 6) as $number) {
+            if ($number === 3) {
+                continue;
+            }
+
             $worker = User::query()->where('email', sprintf('trabajador%02d@demo.local', $number))->firstOrFail();
             $branch = Branch::query()->where('code', sprintf('SUC-%02d', $number))->firstOrFail();
             $drawer = CashDrawer::query()->where('branch_id', $branch->id)->where('code', 'CAJA-01')->firstOrFail();

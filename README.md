@@ -44,7 +44,7 @@ php artisan db:seed --class='Database\Seeders\OwnerDemonstrationSeeder'
 php artisan serve
 ```
 
-Abre <http://127.0.0.1:8000/ingresar>. Para la demostración local, las cuentas ficticias usan `Demo1234!`: gerencia `admin@demo.local` y trabajadores `trabajador01@demo.local` hasta `trabajador06@demo.local`. El seeder de propietario abre las seis cajas, deja cinco jornadas abiertas, incluye dos compras con recibos en la sucursal 01, ingresos y gastos, un traslado conciliado y confirmado entre sucursales 01 y 02, y una jornada cerrada con arqueo en la sucursal 06. Se puede usar la sucursal 03 abierta para una demostración adicional sin movimientos previos. Estos datos son registros locales ficticios y no se ejecutan automáticamente en instalaciones productivas.
+Abre <http://127.0.0.1:8000/ingresar>. Para la demostración local, las cuentas ficticias usan `Demo1234!`: gerencia `admin@demo.local` y trabajadores `trabajador01@demo.local` hasta `trabajador06@demo.local`. El seeder deja preparadas las seis sucursales y crea cinco jornadas: cuatro abiertas y una cerrada con arqueo en la sucursal 06. Incluye dos compras con recibos en la sucursal 01, ingresos y gastos, y un traslado conciliado y confirmado entre sucursales 01 y 02. La sucursal 03 queda sin jornada para abrirla en vivo durante la presentación. Estos datos son registros locales ficticios y no se ejecutan automáticamente en instalaciones productivas.
 
 ## Flujo diario
 
