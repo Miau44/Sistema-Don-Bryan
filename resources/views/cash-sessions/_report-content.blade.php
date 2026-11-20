@@ -52,13 +52,24 @@
 
 <section class="report-section">
     <h2>Gastos y movimientos de caja</h2>
-    <div class="overflow-x-auto"><table class="report-table">
-        <thead><tr><th>Código interno</th><th>Fecha y hora</th><th>Detalle</th><th>Ingreso (Bs)</th><th>Egreso (Bs)</th><th>Saldo disponible (Bs)</th><th>Responsable</th><th>Referencia</th></tr></thead>
+    <div class="overflow-x-auto"><table class="report-table cash-movement-table">
+        <colgroup><col style="width: 12%"><col style="width: 11%"><col style="width: 16%"><col style="width: 7%"><col style="width: 7%"><col style="width: 8%"><col style="width: 12%"><col style="width: 12%"><col style="width: 15%"></colgroup>
+        <thead><tr><th>CÓDIGO</th><th>FECHA Y HORA</th><th>DETALLE</th><th>INGRESO</th><th>EGRESO</th><th>SALDO EN CAJA</th><th>DINERO RECIBIDO DE OTRA SUCURSAL</th><th>DINERO ENVIADO A OTRA SUCURSAL</th><th>OBSERVACIONES</th></tr></thead>
         <tbody>
-            @forelse($cash_movements as $movement)
-                <tr><td>MOV-{{ str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT) }}</td><td>{{ $movement->occurred_at->format('d/m/Y H:i') }}</td><td>{{ $movement->concept }}</td><td>{{ $movement->direction === 'income' ? \App\Services\MoneyAmount::localized($movement->amount) : '—' }}</td><td>{{ $movement->direction === 'expense' ? \App\Services\MoneyAmount::localized($movement->amount) : '—' }}</td><td>{{ \App\Services\MoneyAmount::localized($movement_balances[$movement->id]) }}</td><td>{{ $movement->createdBy->name }}</td><td>{{ $movement->reference ?? '—' }}</td></tr>
+            @forelse($movement_history as $entry)
+                <tr class="movement-status-{{ $entry['status'] }}">
+                    <td>{{ $entry['code'] }}</td>
+                    <td>{{ $entry['occurred_at']->format('d/m/Y H:i') }}</td>
+                    <td>{{ $entry['detail'] }}</td>
+                    <td>{{ $entry['income'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['income']) : '—' }}</td>
+                    <td>{{ $entry['expense'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['expense']) : '—' }}</td>
+                    <td>Bs {{ \App\Services\MoneyAmount::localized($entry['balance']) }}</td>
+                    <td>{{ $entry['received_branch'] ?? '—' }}</td>
+                    <td>{{ $entry['sent_branch'] ?? '—' }}</td>
+                    <td>{{ $entry['observations'] ?? '—' }}</td>
+                </tr>
             @empty
-                <tr><td colspan="8" class="empty-cell">Sin movimientos manuales. Los recibos ya se cuentan en operaciones.</td></tr>
+                <tr><td colspan="9" class="empty-cell">Sin gastos ni movimientos de caja.</td></tr>
             @endforelse
         </tbody>
     </table></div>
@@ -67,51 +78,43 @@
 @if(!($isPdf ?? false) && $session->status === 'open')
     @can('operate', $session)
         <section class="report-section rounded-xl border border-stone-200 bg-white p-5">
-            <h2>Registrar movimiento de caja</h2><p class="mt-1 text-sm text-stone-600">Los ingresos y egresos autorizados actualizan esta caja al guardarse. Los traslados quedan pendientes de conciliación y autorización de gerencia.</p>
-            <form class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-5" method="post" action="{{ route('cash-sessions.movements.store', $session) }}">
-                @csrf<input type="hidden" name="idempotency_key" value="{{ $movementIdempotencyKey }}">
-                <label class="field-label">Tipo<select class="field-input" name="movement_type" id="movement_type" required>
-                    <option value="income" @selected(old('movement_type', old('direction')) === 'income')>Otro ingreso</option>
-                    <option value="expense" @selected(old('movement_type', old('direction')) === 'expense')>Gasto / otro egreso</option>
-                    <option value="transfer_receive" @selected(old('movement_type') === 'transfer_receive')>Dinero recibido de otra sucursal</option>
-                    <option value="transfer_send" @selected(old('movement_type') === 'transfer_send')>Dinero enviado a otra sucursal</option>
-                </select></label>
-                <label class="field-label">Importe en bolivianos<input class="field-input" type="number" name="amount" min="0.01" step="0.01" value="{{ old('amount') }}" required></label>
-                <input type="hidden" name="currency_code" value="BOB">
-                @php($isTransferType = in_array(old('movement_type'), ['transfer_receive', 'transfer_send'], true))
-                <div class="field-label md:col-span-2" id="counterparty-field" @if(!$isTransferType) hidden @endif>
-                    <label for="counterparty_branch_name" id="counterparty-label">{{ old('movement_type') === 'transfer_receive' ? '¿De qué sucursal vino el dinero?' : '¿A qué sucursal se envía el dinero?' }}</label>
-                    <input class="field-input mt-1" type="text" id="counterparty_branch_name" name="counterparty_branch_name" maxlength="120" value="{{ old('counterparty_branch_name') }}" placeholder="Ej. Sucursal 03" autocomplete="off" @if($isTransferType) required @endif>
-                    <small class="field-help">Escribe el nombre o código. Se usa para identificar la sucursal y no autoriza el traslado.</small>
-                </div>
-                <label class="field-label">Concepto<input class="field-input" name="concept" maxlength="255" value="{{ old('concept') }}" required></label>
-                <label class="field-label">Referencia (opcional)<input class="field-input" name="reference" maxlength="100" value="{{ old('reference') }}"></label>
-                <div class="md:col-span-2 xl:col-span-5"><button class="button-primary" type="submit">Guardar movimiento</button></div>
-            </form>
-            <script>
-                (() => {
-                    const type = document.getElementById('movement_type');
-                    const field = document.getElementById('counterparty-field');
-                    const name = document.getElementById('counterparty_branch_name');
-                    const label = document.getElementById('counterparty-label');
-                    const updateCounterpartyField = () => {
-                        const receive = type.value === 'transfer_receive';
-                        const transfer = receive || type.value === 'transfer_send';
-                        field.hidden = !transfer;
-                        name.required = transfer;
-                        label.textContent = receive ? '¿De qué sucursal vino el dinero?' : '¿A qué sucursal se envía el dinero?';
-                    };
-                    type.addEventListener('change', updateCounterpartyField);
-                    updateCounterpartyField();
-                })();
-            </script>
-        </section>
+    <h2>Registrar movimiento de caja</h2>
+    <p class="mt-1 text-sm text-stone-600">Los ingresos y egresos autorizados actualizan esta caja al guardarse. Si escribes una sucursal, el registro será una declaración hasta su conciliación y autorización.</p>
+    <form class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4" method="post" action="{{ route('cash-sessions.movements.store', $session) }}">
+        @csrf<input type="hidden" name="idempotency_key" value="{{ $movementIdempotencyKey }}">
+        <label class="field-label">Tipo de movimiento<select class="field-input" name="movement_type" id="movement_type" required>
+            <option value="income" @selected(old('movement_type', old('direction')) === 'income')>Otro ingreso</option>
+            <option value="expense" @selected(old('movement_type', old('direction')) === 'expense')>Gasto / otro egreso</option>
+            <option value="transfer_receive" @selected(old('movement_type') === 'transfer_receive')>Dinero recibido de otra sucursal</option>
+            <option value="transfer_send" @selected(old('movement_type') === 'transfer_send')>Dinero enviado a otra sucursal</option>
+        </select></label>
+        <label class="field-label">Importe (Bs)<input class="field-input" type="number" name="amount" min="0.01" step="0.01" value="{{ old('amount') }}" required></label>
+        <input type="hidden" name="currency_code" value="BOB">
+        <label class="field-label">Detalle<input class="field-input" name="concept" maxlength="255" value="{{ old('concept') }}" required></label>
+        <label class="field-label">Referencia (opcional)<input class="field-input" name="reference" maxlength="100" value="{{ old('reference') }}"></label>
+        <label class="field-label">Dinero recibido de otra sucursal<input class="field-input" type="text" name="received_branch_name" maxlength="120" value="{{ old('received_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off"></label>
+        <label class="field-label">Dinero enviado a otra sucursal<input class="field-input" type="text" name="sent_branch_name" maxlength="120" value="{{ old('sent_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off"></label>
+        <label class="field-label md:col-span-2">Observaciones<textarea class="field-input" name="observations" rows="2" maxlength="1000">{{ old('observations') }}</textarea></label>
+        <div class="md:col-span-2 xl:col-span-4"><button class="button-primary" type="submit">Guardar movimiento</button></div>
+    </form>
+    <script>
+        (() => {
+            const type = document.getElementById('movement_type');
+            const received = document.querySelector('[name="received_branch_name"]');
+            const sent = document.querySelector('[name="sent_branch_name"]');
+            const updateRequiredField = () => {
+                received.required = type.value === 'transfer_receive';
+                sent.required = type.value === 'transfer_send';
+            };
+            type.addEventListener('change', updateRequiredField);
+            updateRequiredField();
+        })();
+    </script>
+</section>
     @endcan
 @endif
 
-<section class="report-section"><h2>Declaraciones de traslados entre sucursales</h2><p class="mb-3 text-sm text-stone-600">Las declaraciones no cambian la caja. Ambas sucursales deben declarar el mismo importe y referencia para conciliarse; gerencia confirma las dos puntas.</p>
-    @if($transfer_requests->isNotEmpty())<div class="overflow-x-auto"><table class="report-table"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Origen</th><th>Destino</th><th>Concepto</th><th>Importe (Bs)</th><th>Referencia</th><th>Estado</th></tr></thead><tbody>@foreach($transfer_requests as $transfer)@php($counterpartyName = $transfer->counterparty_branch_name ?: $transfer->counterpartyBranch->name)@php($originName = $transfer->direction === 'send' ? $session->branch_name_snapshot : $counterpartyName)@php($destinationName = $transfer->direction === 'send' ? $counterpartyName : $session->branch_name_snapshot)<tr><td>{{ $transfer->created_at->format('d/m/Y H:i') }}</td><td>{{ $transfer->direction === 'send' ? 'Dinero enviado' : 'Dinero recibido' }}</td><td>{{ $originName }}</td><td>{{ $destinationName }}</td><td>{{ $transfer->concept ?? '—' }}</td><td>{{ \App\Services\MoneyAmount::localized($transfer->amount) }}</td><td>{{ $transfer->reference ?: '—' }}</td><td>{{ ['pending'=>'Pendiente de contraparte','matched'=>'Conciliado · espera gerencia','confirmed'=>'Confirmado','rejected'=>'Rechazado'][$transfer->status] ?? $transfer->status }}</td></tr>@endforeach</tbody></table></div>@else<p class="empty-cell">Sin declaraciones de traslado.</p>@endif
-</section>
+
 
 <section class="report-section">
     <h2>Resumen específico del día · Bs</h2>

@@ -27,6 +27,9 @@
         tr { page-break-inside: avoid; }
         th, td { border: 1px solid #d6d3d1; padding: 4px 3px; vertical-align: top; overflow-wrap: break-word; }
         th { background: #f5f5f4; font-weight: bold; }
+        .cash-movement-table { font-size: 8px; table-layout: fixed; }
+        .cash-movement-table th { font-size: 7px; padding: 3px 2px; overflow-wrap: anywhere; }
+        .cash-movement-table td { padding: 3px 2px; overflow-wrap: anywhere; }
         .empty-cell { text-align: center; color: #78716c; padding: 9px; }
         .difference { font-weight: bold; }
         .signature-grid { display: table; width: 100%; table-layout: fixed; }

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['cash_session_id', 'currency_code', 'direction', 'amount', 'concept', 'reference', 'idempotency_key', 'occurred_at', 'created_by', 'source_type', 'source_id'])]
+#[Fillable(['cash_session_id', 'currency_code', 'direction', 'amount', 'concept', 'observations', 'reference', 'idempotency_key', 'occurred_at', 'created_by', 'source_type', 'source_id'])]
 class CashMovement extends Model
 {
     protected function casts(): array

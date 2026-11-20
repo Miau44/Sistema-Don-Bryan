@@ -32,7 +32,7 @@ class CashExcelExportService
         $session = $report['session'];
         $sheet = (new Spreadsheet)->getActiveSheet();
         $sheet->setTitle('Reporte Diario');
-        foreach (['A' => 30, 'B' => 22, 'C' => 22, 'D' => 14, 'E' => 18, 'F' => 18, 'G' => 14, 'H' => 12, 'I' => 20, 'J' => 20, 'K' => 14] as $column => $width) {
+        foreach (['A' => 30, 'B' => 22, 'C' => 22, 'D' => 14, 'E' => 18, 'F' => 18, 'G' => 28, 'H' => 28, 'I' => 32, 'J' => 20, 'K' => 14] as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
         }
         $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
@@ -69,23 +69,35 @@ class CashExcelExportService
         $this->text($sheet, 'D'.$row, MoneyAmount::localizedDecimal($report['receipt_totals']['weight']).' g');
         $this->text($sheet, 'F'.$row, MoneyAmount::localized($report['receipt_totals']['paid']));
         $row += 2;
-        $sheet->mergeCells('A'.$row.':G'.$row);
+        $sheet->mergeCells('A'.$row.':I'.$row);
         $this->text($sheet, 'A'.$row, 'GASTOS Y MOVIMIENTOS DE CAJA · Bs');
         $row++;
-        foreach (['Código', 'Fecha/hora', 'Concepto', 'Ingreso (Bs)', 'Egreso (Bs)', 'Saldo (Bs)', 'Responsable'] as $index => $header) {
+        $movementHeader = $row;
+        $movementHeaders = ['CÓDIGO', 'FECHA Y HORA', 'DETALLE', 'INGRESO', 'EGRESO', 'SALDO EN CAJA', 'DINERO RECIBIDO DE OTRA SUCURSAL', 'DINERO ENVIADO A OTRA SUCURSAL', 'OBSERVACIONES'];
+        foreach ($movementHeaders as $index => $header) {
             $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, $header);
         }
-        $movementHeader = $row++;
-        foreach ($report['cash_movements'] as $movement) {
-            $values = ['MOV-'.str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT), $movement->occurred_at->format('d/m/Y H:i:s'), $movement->concept, $movement->direction === 'income' ? MoneyAmount::localized($movement->amount) : '—', $movement->direction === 'expense' ? MoneyAmount::localized($movement->amount) : '—', MoneyAmount::localized($report['movement_balances'][$movement->id]), $movement->createdBy->name];
+        $row++;
+        foreach ($report['movement_history'] as $entry) {
+            $values = [
+                $entry['code'],
+                $entry['occurred_at']->format('d/m/Y H:i:s'),
+                $entry['detail'],
+                $entry['income'] !== null ? 'Bs '.MoneyAmount::localized($entry['income']) : '—',
+                $entry['expense'] !== null ? 'Bs '.MoneyAmount::localized($entry['expense']) : '—',
+                'Bs '.MoneyAmount::localized($entry['balance']),
+                $entry['received_branch'] ?? '—',
+                $entry['sent_branch'] ?? '—',
+                $entry['observations'] ?? '—',
+            ];
             foreach ($values as $index => $value) {
                 $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, (string) $value);
             }
             $row++;
         }
         if ($row === $movementHeader + 1) {
-            $sheet->mergeCells('A'.$row.':G'.$row);
-            $this->text($sheet, 'A'.$row, 'Sin movimientos manuales. Los recibos ya aparecen arriba.');
+            $sheet->mergeCells('A'.$row.':I'.$row);
+            $this->text($sheet, 'A'.$row, 'Sin gastos ni movimientos de caja.');
             $row++;
         }
         $row += 1;
@@ -175,33 +187,8 @@ class CashExcelExportService
                 $row++;
             }
         }
-        $row += 1;
-        $sheet->mergeCells('A'.$row.':H'.$row);
-        $this->text($sheet, 'A'.$row, 'DECLARACIONES DE TRASLADOS · PENDIENTES HASTA CONFIRMACIÓN');
-        $row++;
-        $transferHeader = $row;
-        foreach (['Fecha/hora', 'Movimiento', 'Origen', 'Destino', 'Concepto', 'Importe (Bs)', 'Referencia', 'Estado'] as $index => $header) {
-            $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, $header);
-        }
-        $row++;
-        foreach ($report['transfer_requests'] as $transfer) {
-            $counterpartyName = $transfer->counterparty_branch_name ?: $transfer->counterpartyBranch->name;
-            $origin = $transfer->direction === 'send' ? $session->branch_name_snapshot : $counterpartyName;
-            $destination = $transfer->direction === 'send' ? $counterpartyName : $session->branch_name_snapshot;
-            $status = ['pending' => 'Pendiente de contraparte', 'matched' => 'Conciliado · espera gerencia', 'confirmed' => 'Confirmado', 'rejected' => 'Rechazado'][$transfer->status] ?? $transfer->status;
-            $values = [$transfer->created_at->format('d/m/Y H:i:s'), $transfer->direction === 'send' ? 'Dinero enviado' : 'Dinero recibido', $origin, $destination, $transfer->concept ?? '—', MoneyAmount::localized($transfer->amount), $transfer->reference ?: '—', $status];
-            foreach ($values as $index => $value) {
-                $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, (string) $value);
-            }
-            $row++;
-        }
-        if ($row === $transferHeader + 1) {
-            $sheet->mergeCells('A'.$row.':H'.$row);
-            $this->text($sheet, 'A'.$row, 'Sin declaraciones de traslado.');
-            $row++;
-        }
         $sheet->getStyle('A1:K1')->applyFromArray(['font' => ['bold' => true, 'size' => 15, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '292524']], 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER]]);
-        foreach ([6 => 'K', $movementHeader => 'G', $transferHeader => 'H'] as $headerRow => $lastColumn) {
+        foreach ([6 => 'K', $movementHeader => 'I'] as $headerRow => $lastColumn) {
             $sheet->getStyle('A'.$headerRow.':'.$lastColumn.$headerRow)->applyFromArray(['font' => ['bold' => true], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E7E5E4']], 'alignment' => ['wrapText' => true], 'borders' => ['bottom' => ['borderStyle' => Border::BORDER_THIN]]]);
         }
         $sheet->getStyle('A1:K'.$row)->getAlignment()->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);

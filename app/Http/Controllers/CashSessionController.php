@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class CashSessionController extends Controller
@@ -98,45 +99,84 @@ class CashSessionController extends Controller
         if (! $request->filled('movement_type') && in_array($request->input('direction'), ['income', 'expense'], true)) {
             $request->merge(['movement_type' => $request->input('direction')]);
         }
-        $isTransfer = in_array($request->input('movement_type'), ['transfer_receive', 'transfer_send'], true);
+
         $data = $request->validate([
             'movement_type' => ['required', Rule::in(['income', 'expense', 'transfer_receive', 'transfer_send'])],
             'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'currency_code' => ['sometimes', Rule::in(['BOB'])],
-            'counterparty_branch_name' => [Rule::requiredIf($isTransfer), 'nullable', 'string', 'min:2', 'max:120'],
+            'received_branch_name' => ['nullable', 'string', 'max:120'],
+            'sent_branch_name' => ['nullable', 'string', 'max:120'],
             'concept' => ['required', 'string', 'max:255'],
             'reference' => ['nullable', 'string', 'max:100'],
+            'observations' => ['nullable', 'string', 'max:1000'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
 
-        if ($isTransfer) {
+        $receivedBranch = trim((string) ($data['received_branch_name'] ?? ''));
+        $sentBranch = trim((string) ($data['sent_branch_name'] ?? ''));
+        if ($receivedBranch !== '' && $sentBranch !== '') {
+            throw ValidationException::withMessages([
+                'received_branch_name' => 'Completa solo el campo de sucursal que corresponda.',
+                'sent_branch_name' => 'Completa solo el campo de sucursal que corresponda.',
+            ]);
+        }
+
+        $transferDirection = null;
+        if ($data['movement_type'] === 'transfer_receive') {
+            if ($receivedBranch === '' || $sentBranch !== '') {
+                throw ValidationException::withMessages(['received_branch_name' => 'Escribe la sucursal de origen y deja vacío el campo de destino.']);
+            }
+            $transferDirection = 'receive';
+        } elseif ($data['movement_type'] === 'transfer_send') {
+            if ($sentBranch === '' || $receivedBranch !== '') {
+                throw ValidationException::withMessages(['sent_branch_name' => 'Escribe la sucursal de destino y deja vacío el campo de origen.']);
+            }
+            $transferDirection = 'send';
+        } elseif ($receivedBranch !== '') {
+            if ($data['movement_type'] !== 'income') {
+                throw ValidationException::withMessages(['received_branch_name' => 'El dinero recibido debe registrarse como ingreso.']);
+            }
+            $transferDirection = 'receive';
+        } elseif ($sentBranch !== '') {
+            if ($data['movement_type'] !== 'expense') {
+                throw ValidationException::withMessages(['sent_branch_name' => 'El dinero enviado debe registrarse como egreso.']);
+            }
+            $transferDirection = 'send';
+        }
+
+        if ($transferDirection !== null) {
+            $typedBranch = $transferDirection === 'receive' ? $receivedBranch : $sentBranch;
             $declaration = $transfers->declareFromTypedBranchName(
                 $cashSession,
                 $request->user(),
-                $data['movement_type'] === 'transfer_send' ? 'send' : 'receive',
-                $data['counterparty_branch_name'],
+                $transferDirection,
+                $typedBranch,
                 $data['amount'],
                 $data['reference'] ?? null,
                 $data['idempotency_key'],
                 $data['concept'],
+                $data['observations'] ?? null,
             );
 
-            $status = $declaration->status === 'matched'
-                ? 'Las dos declaraciones coinciden y esperan confirmación de gerencia. La caja no cambió.'
-                : 'Declaración de traslado pendiente; no cambió la caja.';
+            $status = match ($declaration->status) {
+                'pending_identification' => 'Declaración guardada; pendiente de identificación y sin efecto en caja.',
+                'matched' => 'Las dos declaraciones coinciden y esperan confirmación de gerencia. La caja no cambió.',
+                default => 'Declaración de traslado pendiente; no cambió la caja.',
+            };
 
             return redirect()->route('cash-sessions.show', $cashSession)->with('status', $status);
         }
 
         $service->record(
             $cashSession,
-            auth()->user(),
+            $request->user(),
             $data['movement_type'],
             $data['amount'],
             'BOB',
             $data['concept'],
             $data['reference'] ?? null,
             $data['idempotency_key'],
+            observations: $data['observations'] ?? null,
         );
 
         return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Movimiento confirmado.');
@@ -187,7 +227,7 @@ class CashSessionController extends Controller
         $data = $reports->forSession($cashSession);
 
         return Pdf::loadView('cash-sessions.pdf', $data)
-            ->setPaper('a4', 'landscape')
+            ->setPaper('a3', 'landscape')
             ->download('reporte-diario-'.$cashSession->uuid.'.pdf');
     }
 
