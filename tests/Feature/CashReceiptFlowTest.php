@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\CashReceipt;
+use App\Models\CashReceiptPayment;
 use App\Models\CashSession;
 use App\Models\InternalIdentifier;
 use App\Models\User;
 use App\Services\CashBalanceService;
+use App\Services\CashClosureService;
 use App\Services\CashReceiptService;
 use App\Services\CashReportService;
 use App\Services\CashSessionService;
@@ -91,7 +93,8 @@ class CashReceiptFlowTest extends TestCase
         $titleStart = strpos($html, '<title>');
         $titleEnd = strpos($html, '</title>', $titleStart);
         $this->assertStringNotContainsString($receiptCode, substr($html, $titleStart, $titleEnd - $titleStart));
-        $this->assertStringContainsString('6,1 g', $html);
+        $this->assertStringContainsString('<th>PESO<br>(g)</th>', $html);
+        $this->assertStringContainsString('6,10', $html);
         $this->assertStringContainsString('1.330,00', $html);
         $this->assertStringContainsString('8.113,00', $html);
         $this->assertSame(1, CashReceipt::query()->count());
@@ -99,12 +102,69 @@ class CashReceiptFlowTest extends TestCase
         $this->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()->assertSee('Imprimir 2 copias');
     }
 
-    public function test_advance_is_blocked_until_a_real_advance_payment_flow_exists(): void
+    public function test_initial_partial_payment_is_recorded_as_a_cash_payment_and_updates_receipt_status(): void
     {
         [$worker, $session] = $this->openSession('10000.00');
-        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['advance_amount' => '10.00']))
-            ->assertRedirect()->assertSessionHasErrors('advance_amount');
-        $this->assertSame(0, CashReceipt::query()->count());
+        $this->actingAs($worker)->get(route('cash-receipts.create', $session))->assertOk()
+            ->assertSee('name="initial_payment_amount"', false)
+            ->assertSee('Pago inicial o anticipo');
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['initial_payment_amount' => '10.00']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $receipt = CashReceipt::query()->firstOrFail();
+        $this->assertSame('100.00', $receipt->subtotal);
+        $this->assertSame('10.00', $receipt->cancelled_total);
+        $this->assertSame('10.00', $receipt->advance_amount);
+        $this->assertSame('90.00', $receipt->remaining_amount);
+        $this->assertSame('Parcial', $receipt->payment_status);
+        $this->assertSame(1, CashReceiptPayment::query()->where('cash_receipt_id', $receipt->id)->count());
+        $this->assertSame('initial', $receipt->payments()->firstOrFail()->payment_type);
+        $this->assertSame('10.00', $receipt->payments()->firstOrFail()->amount);
+        $this->assertSame('9990.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $report = app(CashReportService::class)->forSession($session);
+        $this->assertSame('10.00', $report['receipt_totals']['paid']);
+        $this->assertSame('Parcial', $report['receipt_running'][$receipt->id]['payment_status']);
+        $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
+            ->assertSee('<th>Estado</th>', false)->assertSee('Parcial');
+
+        $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()
+            ->assertSee('Parcial')->assertSee('90,00')->assertSee('Guardar abono');
+    }
+
+    public function test_installment_on_a_later_day_is_audited_and_idempotent(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker, ['initial_payment_amount' => '30.00']);
+        app(CashClosureService::class)->close($session, $worker, ['BOB' => '970.00'], null, (string) Str::uuid(), null);
+
+        $this->travelTo(now()->addDay());
+        $drawer = $worker->assignedCashDrawers()->firstOrFail();
+        $nextSession = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '970.00');
+        $paymentPage = $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk();
+        $paymentPage->assertSee(route('cash-receipts.installments.store', [$nextSession, $receipt]), false);
+        $payload = ['amount' => '70.00', 'idempotency_key' => (string) Str::uuid()];
+
+        $this->post(route('cash-receipts.installments.store', [$nextSession, $receipt]), ['amount' => '71.00', 'idempotency_key' => (string) Str::uuid()])
+            ->assertRedirect()->assertSessionHasErrors('amount');
+        $this->assertSame('970.00', app(CashBalanceService::class)->forSession($nextSession)['BOB']['theoretical']);
+
+        $this->post(route('cash-receipts.installments.store', [$nextSession, $receipt]), $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('cash-receipts.installments.store', [$nextSession, $receipt]), $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+        $receipt->refresh();
+        $this->assertSame('100.00', $receipt->cancelled_total);
+        $this->assertSame('0.00', $receipt->remaining_amount);
+        $this->assertSame('Pagado', $receipt->payment_status);
+        $this->assertSame(2, $receipt->payments()->count());
+        $this->assertSame('900.00', app(CashBalanceService::class)->forSession($nextSession)['BOB']['theoretical']);
+        $installment = $receipt->payments()->where('payment_type', 'installment')->firstOrFail();
+        $this->assertSame('70.00', $installment->amount);
+        $this->assertSame((int) $nextSession->id, (int) $installment->cash_session_id);
+        $this->assertSame(1, $nextSession->movements()->where('source_type', 'receipt_payment')->count());
+        $this->assertSame(1, \App\Models\AuditLog::query()->where('action', 'recibo_abono_registrado')->count());
+
+        $show = $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk();
+        $show->assertSee('Pagado')->assertSee('Abono')->assertDontSee('Guardar abono');
     }
 
     public function test_insufficient_cash_rejects_purchase_without_consuming_code_or_creating_movement(): void
@@ -152,6 +212,12 @@ class CashReceiptFlowTest extends TestCase
         $this->receipt($session, $worker, ['weight_total' => '2.000000', 'price_per_gram' => '1500.000000']);
         $this->get(route('cash-sessions.pdf', $session))->assertOk()->assertSee('%PDF', false);
         $this->get(route('cash-receipts.pdf', [$session, $first]))->assertOk()->assertSee('%PDF', false);
+        $pdfVariables = app(CashReportService::class)->forSession($session);
+        $pdfVariables['isPdf'] = true;
+        $pdfHtml = view('cash-sessions.pdf', $pdfVariables)->render();
+        $this->assertStringContainsString('<th>Estado</th>', $pdfHtml);
+        $this->assertStringContainsString('94,91358 %', $pdfHtml);
+        $this->assertStringContainsString('APERTURA', $pdfHtml);
         $download = $this->get(route('cash-sessions.excel', $session))->assertOk()->assertDownload();
         $path = tempnam(sys_get_temp_dir(), 'cash-report-');
         try {
@@ -161,6 +227,10 @@ class CashReceiptFlowTest extends TestCase
             $this->assertSame('6,1', $sheet->getCell('D7')->getValue());
             $this->assertSame('8,1', $sheet->getCell('I8')->getValue());
             $this->assertSame('11.113,00', $sheet->getCell('J8')->getValue());
+            $this->assertSame('94,91358 %', $sheet->getCell('K9')->getValue());
+            $this->assertSame('Pagado', $sheet->getCell('L7')->getValue());
+            $this->assertSame('APERTURA', $sheet->getCell('A13')->getValue());
+            $this->assertSame('Bs 20.000,00', $sheet->getCell('F13')->getValue());
         } finally {
             @unlink($path);
         }

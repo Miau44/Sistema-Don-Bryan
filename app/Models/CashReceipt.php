@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\MoneyAmount;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id', 'customer_name', 'origin', 'subtotal', 'advance_amount'])]
 class CashReceipt extends Model
@@ -44,5 +46,28 @@ class CashReceipt extends Model
     public function cashMovement(): BelongsTo
     {
         return $this->belongsTo(CashMovement::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(CashReceiptPayment::class)->orderBy('paid_at')->orderBy('id');
+    }
+
+    public function getRemainingAmountAttribute(): string
+    {
+        $subtotalCents = MoneyAmount::toCents($this->subtotal ?? $this->cancelled_total ?? '0.00');
+        $paidCents = MoneyAmount::toCents($this->cancelled_total ?? '0.00');
+
+        return MoneyAmount::fromCents(max(0, $subtotalCents - $paidCents));
+    }
+
+    public function getPaymentStatusAttribute(): string
+    {
+        $paidCents = MoneyAmount::toCents($this->cancelled_total ?? '0.00');
+        if ($paidCents === 0) {
+            return 'Pendiente';
+        }
+
+        return $this->remaining_amount === '0.00' ? 'Pagado' : 'Parcial';
     }
 }

@@ -3,38 +3,77 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { margin: 12mm; }
-        body { color: #292524; font-family: DejaVu Sans, sans-serif; font-size: 11px; }
-        .receipt { border: 2px solid #44403c; padding: 18px; }
-        h1 { margin: 0 0 4px; font-size: 20px; text-align: center; }
-        .muted { color: #78716c; }
-        .folio { color: #92400e; font-weight: bold; text-align: center; font-size: 16px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-        th, td { border-bottom: 1px solid #d6d3d1; padding: 8px; text-align: left; }
-        th { width: 42%; }
-        .paid { font-size: 17px; font-weight: bold; }
-        .notice { margin-top: 24px; border-top: 1px solid #a8a29e; padding-top: 12px; text-align: center; font-weight: bold; }
-        .signature { display: table; width: 100%; margin-top: 52px; }
-        .signature > div { display: table-cell; width: 50%; text-align: center; }
-        .line { border-top: 1px solid #78716c; margin: 0 18px 5px; padding-top: 5px; }
+        @page { size: A5 portrait; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { margin: 0; color: #111; font-family: "DejaVu Sans Mono", monospace; font-size: 10px; line-height: 1.35; }
+        .receipt { width: 100%; }
+        .store { margin: 0 0 4mm; text-align: center; font-size: 9px; }
+        h1 { margin: 0 0 1mm; text-align: center; font-size: 19px; letter-spacing: 2px; }
+        .subtitle { margin: 0 0 4mm; text-align: center; font-size: 9px; }
+        .meta { display: table; width: 100%; border-collapse: collapse; }
+        .meta-row { display: table-row; }
+        .meta-label, .meta-value { display: table-cell; padding: 1mm 0; vertical-align: top; }
+        .meta-label { width: 34%; padding-right: 3mm; white-space: nowrap; }
+        .folio { margin: 2mm 0; text-align: right; font-weight: bold; }
+        .rule { border-top: 1px solid #111; margin: 3mm 0; }
+        .items { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .items th, .items td { border: .5px solid #111; padding: 2mm 1mm; }
+        .items th { text-align: center; font-size: 8px; }
+        .items td { text-align: right; white-space: nowrap; }
+        .items td:first-child { text-align: center; }
+        .summary { width: 78%; margin: 4mm 0 0 auto; border-collapse: collapse; }
+        .summary td { padding: 1mm 0; vertical-align: top; }
+        .summary td:first-child { padding-right: 3mm; }
+        .amount { text-align: right; white-space: nowrap; }
+        .total td { border-top: 1px solid #111; padding-top: 2mm; font-size: 13px; font-weight: bold; }
+        .paid td { font-weight: bold; }
+        .session-date { margin-top: 4mm; text-align: right; }
+        .signature { display: table; width: 100%; margin-top: 12mm; table-layout: fixed; }
+        .signature > div { display: table-cell; width: 50%; text-align: center; vertical-align: bottom; }
+        .line { border-top: 1px solid #111; margin: 0 5mm 2mm; padding-top: 2mm; }
+        .notice { margin-top: 6mm; border-top: 1px solid #111; padding-top: 3mm; text-align: center; font-size: 9px; }
     </style>
 </head>
-<body><article class="receipt">
-    <p class="muted">{{ $receipt->cashSession->branch_name_snapshot }} · {{ $receipt->cashSession->cash_drawer_name_snapshot }}</p>
-    <h1>RECIBO INTERNO DE {{ $receipt->operation_type === 'sale' ? 'VENTA HISTÓRICA' : 'COMPRA DE ORO' }}</h1>
+<body>
+<article class="receipt">
+    <p class="store">{{ $receipt->cashSession->branch_name_snapshot }} · {{ $receipt->cashSession->cash_drawer_name_snapshot }}</p>
+    <h1>RECIBO</h1>
+    <p class="subtitle">{{ $receipt->operation_type === 'sale' ? 'VENTA HISTÓRICA' : 'COMPRA DE ORO' }} · COMPROBANTE INTERNO</p>
+    <div class="meta">
+        <div class="meta-row"><span class="meta-label">Fecha - Hora:</span><span class="meta-value">{{ $receipt->created_at->format('d/m/Y H:i') }}</span></div>
+        <div class="meta-row"><span class="meta-label">Responsable:</span><span class="meta-value">{{ $receipt->recordedBy->name }}</span></div>
+        <div class="meta-row"><span class="meta-label">Cliente:</span><span class="meta-value">{{ $receipt->customer_name ?? 'Registro histórico' }}</span></div>
+        <div class="meta-row"><span class="meta-label">Procedencia:</span><span class="meta-value">{{ $receipt->origin ?? '—' }}</span></div>
+    </div>
     <p class="folio">N.º {{ $receipt->identifier->code }}</p>
-    <p>{{ $receipt->created_at->format('d/m/Y H:i') }} · {{ $receipt->recordedBy->name }}</p>
-    <table>
-        <tr><th>Cliente</th><td>{{ $receipt->customer_name ?? 'Registro histórico' }}</td></tr>
-        <tr><th>Procedencia</th><td>{{ $receipt->origin ?? '—' }}</td></tr>
-        <tr><th>Peso</th><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</td></tr>
-        <tr><th>Ley de máquina</th><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }} %</td></tr>
-        <tr><th>Precio por gramo</th><td>{{ $receipt->currency_code }} {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td></tr>
-        <tr><th>Subtotal</th><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
-        <tr><th>Anticipo</th><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->advance_amount ?? '0.00') }}</td></tr>
-        <tr><th>Total {{ $receipt->operation_type === 'sale' ? 'recibido históricamente' : 'pagado' }}</th><td class="paid">{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
-        <tr><th>Jornada</th><td>{{ $receipt->cashSession->work_date->format('d/m/Y') }}</td></tr>
+    <div class="rule"></div>
+    <table class="items">
+        <colgroup><col style="width:8%"><col style="width:18%"><col style="width:13%"><col style="width:27%"><col style="width:34%"></colgroup>
+        <thead><tr><th>NR</th><th>PESO<br>(g)</th><th>LEY<br>%</th><th>PRECIO/g<br>({{ $receipt->currency_code }})</th><th>SUB-TOTAL<br>({{ $receipt->currency_code }})</th></tr></thead>
+        <tbody><tr>
+            <td>1</td>
+            <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total, 2, 6) }}</td>
+            <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td>
+            <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td>
+            <td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td>
+        </tr></tbody>
     </table>
-    <div class="signature"><div><div class="line">{{ $receipt->recordedBy->name }}<br>Responsable</div></div><div><div class="line">Firma del cliente</div></div></div>
-    <p class="notice">Documento interno de control. No es factura fiscal. Copia PDF de archivo; use la ruta térmica para imprimir dos copias.</p>
-</article></body></html>
+    <table class="summary">
+        <tbody>
+            <tr><td>SUBTOTAL:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
+            <tr><td>ANTICIPO:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->advance_amount ?? '0.00') }} {{ $receipt->currency_code }}</td></tr>
+            <tr class="total"><td>TOTAL:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
+            <tr class="paid"><td>PAGADO HASTA AHORA:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
+            <tr><td>SALDO PENDIENTE:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }} {{ $receipt->currency_code }}</td></tr>
+            <tr><td>ESTADO:</td><td class="amount">{{ $receipt->payment_status }}</td></tr>
+        </tbody>
+    </table>
+    <p class="session-date">Jornada: {{ $receipt->cashSession->work_date->format('d/m/Y') }}</p>
+    <div class="signature">
+        <div><div class="line">{{ $receipt->recordedBy->name }}<br>Responsable</div></div>
+        <div><div class="line">Firma del cliente</div></div>
+    </div>
+    <p class="notice">Documento interno de control. No es factura fiscal.</p>
+</article>
+</body>
+</html>

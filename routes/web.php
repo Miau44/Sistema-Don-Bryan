@@ -48,6 +48,7 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/jornadas/{cashSession}/recibos/nuevo', [CashReceiptController::class, 'create'])->name('cash-receipts.create');
     Route::post('/jornadas/{cashSession}/recibos', [CashReceiptController::class, 'store'])->name('cash-receipts.store');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}', [CashReceiptController::class, 'show'])->whereNumber('cashReceipt')->name('cash-receipts.show');
+    Route::post('/jornadas/{cashSession}/recibos/{cashReceipt}/abonos', [CashReceiptController::class, 'storeInstallment'])->whereNumber('cashReceipt')->name('cash-receipts.installments.store');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/pdf', [CashReceiptController::class, 'pdf'])->whereNumber('cashReceipt')->name('cash-receipts.pdf');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/imprimir', [CashReceiptController::class, 'print'])->whereNumber('cashReceipt')->name('cash-receipts.print');
     Route::get('/gerencia/saldos', CashOverviewController::class)->name('cash-overview.index');

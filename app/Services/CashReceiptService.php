@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CashReceipt;
+use App\Models\CashReceiptPayment;
 use App\Models\CashSession;
 use App\Models\OperationType;
 use App\Models\User;
@@ -20,7 +21,7 @@ class CashReceiptService
         private readonly AuditLogger $audit,
     ) {}
 
-    /** @param array{operation_type?: string, currency_code?: string, weight_total: string, price_per_gram: string, gold_purity: string, customer_name: string, origin: string, advance_amount?: string, idempotency_key: string} $data */
+    /** @param array{operation_type?: string, currency_code?: string, weight_total: string, price_per_gram: string, gold_purity: string, customer_name: string, origin: string, initial_payment_amount?: ?string, advance_amount?: string, idempotency_key: string} $data */
     public function create(CashSession $session, User $user, array $data): CashReceipt
     {
         $data['operation_type'] ??= 'purchase';
@@ -33,8 +34,15 @@ class CashReceiptService
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['weight_total' => 'El subtotal supera el límite monetario permitido.']);
         }
-        $advanceCents = MoneyAmount::toCents($data['advance_amount'] ?? '0.00');
-        $cancelledCents = $subtotalCents - $advanceCents;
+        $initialPaymentAmount = $data['initial_payment_amount'] ?? null;
+        if ($initialPaymentAmount === null || trim($initialPaymentAmount) === '') {
+            $legacyAdvanceCents = MoneyAmount::toCents($data['advance_amount'] ?? '0.00');
+            $initialPaymentAmount = $legacyAdvanceCents > 0 ? (string) $data['advance_amount'] : null;
+        }
+        $initialPaymentCents = $initialPaymentAmount === null
+            ? $subtotalCents
+            : MoneyAmount::toCents($initialPaymentAmount);
+        $advanceCents = $initialPaymentCents < $subtotalCents ? $initialPaymentCents : 0;
 
         if (! $this->isPositive($weight)) {
             throw ValidationException::withMessages(['weight_total' => 'El peso debe ser mayor que cero.']);
@@ -45,25 +53,28 @@ class CashReceiptService
         if ($this->exceedsPurityRange($purity)) {
             throw ValidationException::withMessages(['gold_purity' => 'La ley debe estar entre 0 y 100 por ciento.']);
         }
-        if ($advanceCents > 0) {
-            throw ValidationException::withMessages(['advance_amount' => 'No se admiten anticipos hasta que exista un registro financiero verificable del pago.']);
-        }
-        if ($cancelledCents <= 0) {
+        if ($subtotalCents <= 0) {
             throw ValidationException::withMessages(['weight_total' => 'El subtotal debe ser mayor que cero.']);
+        }
+        if ($initialPaymentCents <= 0) {
+            throw ValidationException::withMessages(['initial_payment_amount' => 'El pago inicial debe ser mayor que cero.']);
+        }
+        if ($initialPaymentCents > $subtotalCents) {
+            throw ValidationException::withMessages(['initial_payment_amount' => 'El pago inicial no puede superar el subtotal del recibo.']);
         }
         if (($data['operation_type'] ?? 'purchase') !== 'purchase' || ($data['currency_code'] ?? 'BOB') !== 'BOB') {
             throw ValidationException::withMessages(['operation_type' => 'Solo se admiten compras de oro pagadas en bolivianos.']);
         }
 
         try {
-            return DB::transaction(function () use ($session, $user, $data, $weight, $price, $purity, $subtotalCents, $advanceCents, $cancelledCents): CashReceipt {
+            return DB::transaction(function () use ($session, $user, $data, $weight, $price, $purity, $subtotalCents, $advanceCents, $initialPaymentCents): CashReceipt {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $existing = CashReceipt::query()
                     ->where('idempotency_key', $data['idempotency_key'])
                     ->lockForUpdate()
                     ->first();
                 if ($existing) {
-                    $this->assertSameRequest($existing, $lockedSession, $user, $data, $weight, $price, $purity, $cancelledCents);
+                    $this->assertSameRequest($existing, $lockedSession, $user, $data, $weight, $price, $purity, $initialPaymentCents);
 
                     return $existing->load(['identifier', 'cashMovement']);
                 }
@@ -88,7 +99,7 @@ class CashReceiptService
                     'currency_code' => $data['currency_code'],
                     'weight_total' => $weight,
                     'price_per_gram' => $price,
-                    'cancelled_total' => MoneyAmount::fromCents($cancelledCents),
+                    'cancelled_total' => MoneyAmount::fromCents($initialPaymentCents),
                     'subtotal' => MoneyAmount::fromCents($subtotalCents),
                     'advance_amount' => MoneyAmount::fromCents($advanceCents),
                     'customer_name' => trim($data['customer_name']),
@@ -102,7 +113,7 @@ class CashReceiptService
                     $lockedSession,
                     $user,
                     'expense',
-                    MoneyAmount::fromCents($cancelledCents),
+                    MoneyAmount::fromCents($initialPaymentCents),
                     $data['currency_code'],
                     ucfirst($data['operation_type']).' · recibo '.$identifier->code,
                     $identifier->code,
@@ -111,6 +122,16 @@ class CashReceiptService
                     (string) $receipt->id,
                 );
                 $receipt->update(['cash_movement_id' => $movement->id]);
+                $payment = CashReceiptPayment::query()->create([
+                    'cash_receipt_id' => $receipt->id,
+                    'cash_session_id' => $lockedSession->id,
+                    'cash_movement_id' => $movement->id,
+                    'recorded_by' => $user->id,
+                    'payment_type' => 'initial',
+                    'amount' => MoneyAmount::fromCents($initialPaymentCents),
+                    'idempotency_key' => $data['idempotency_key'],
+                    'paid_at' => now(),
+                ]);
 
                 $this->audit->record('recibo_comercial_confirmado', $receipt, metadata: [
                     'code' => $identifier->code,
@@ -118,7 +139,15 @@ class CashReceiptService
                     'cash_session_id' => $lockedSession->id,
                     'cash_movement_id' => $movement->id,
                     'currency_code' => $receipt->currency_code,
-                    'cancelled_total' => $receipt->cancelled_total,
+                    'initial_payment_amount' => MoneyAmount::fromCents($initialPaymentCents),
+                    'remaining_amount' => MoneyAmount::fromCents($subtotalCents - $initialPaymentCents),
+                ]);
+                $this->audit->record('recibo_pago_registrado', $payment, metadata: [
+                    'cash_receipt_id' => $receipt->id,
+                    'cash_session_id' => $lockedSession->id,
+                    'cash_movement_id' => $movement->id,
+                    'payment_type' => 'initial',
+                    'amount' => $payment->amount,
                 ]);
 
                 return $receipt->load(['identifier', 'cashMovement']);
@@ -131,7 +160,7 @@ class CashReceiptService
 
             $existing = CashReceipt::query()->where('idempotency_key', $data['idempotency_key'])->first();
             if ($existing) {
-                $this->assertSameRequest($existing, $session, $user, $data, $weight, $price, $purity, $cancelledCents);
+                $this->assertSameRequest($existing, $session, $user, $data, $weight, $price, $purity, $initialPaymentCents);
 
                 return $existing->load(['identifier', 'cashMovement']);
             }
@@ -167,8 +196,12 @@ class CashReceiptService
         string $weight,
         string $price,
         string $purity,
-        int $cancelledCents,
+        int $initialPaymentCents,
     ): void {
+        $initialPaymentAmount = $receipt->payments()->where('payment_type', 'initial')->value('amount');
+        $savedInitialPaymentCents = $initialPaymentAmount !== null
+            ? MoneyAmount::toCents($initialPaymentAmount)
+            : MoneyAmount::toCents($receipt->cancelled_total);
         $same = (int) $receipt->cash_session_id === (int) $session->id
             && (int) $receipt->recorded_by === (int) $user->id
             && $receipt->operation_type === $data['operation_type']
@@ -176,7 +209,7 @@ class CashReceiptService
             && $receipt->weight_total === $weight
             && $receipt->price_per_gram === $price
             && $receipt->gold_purity === $purity
-            && MoneyAmount::toCents($receipt->cancelled_total) === $cancelledCents
+            && $savedInitialPaymentCents === $initialPaymentCents
             && $receipt->customer_name === trim($data['customer_name'])
             && $receipt->origin === trim($data['origin']);
 

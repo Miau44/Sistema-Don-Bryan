@@ -5,9 +5,9 @@
 - La operación nueva es una compra de oro en BOB. Los campos de operación y moneda se fijan también en el backend.
 - El subtotal se calcula con multiplicación decimal exacta y redondeo a centavos: peso × precio por gramo. La ley se conserva como dato informativo y no se aplica otra vez.
 - Cliente, procedencia, peso, ley y precio se guardan en el recibo; código, fecha, sucursal, responsable, jornada y movimiento de caja se asignan desde el servidor.
-- Un anticipo mayor a cero queda bloqueado hasta implementar un pago previo conciliable. El total pagado ahora es subtotal menos anticipo reconocido; hoy el anticipo permitido es cero.
+- El recibo puede registrarse con pago completo o con un anticipo. Cada pago se guarda en `cash_receipt_payments` y se vincula a un movimiento de egreso, una jornada, un responsable, una fecha y una clave idempotente. `cancelled_total` conserva el total efectivamente pagado; el saldo pendiente es subtotal menos pagos registrados. Los abonos posteriores salen de una jornada abierta de la misma caja.
 - Confirmación de compra, identificador único, recibo y egreso vinculado se guardan en transacción. Reintentos usan idempotencia; imprimir o abrir el recibo no escribe registros financieros.
-- Ventas y registros USD/PEN históricos no se borran. En los reportes aparecen en una sección de auditoría separada y fuera de los acumulados operativos actuales. Los nuevos movimientos manuales también se validan como BOB en el servidor.
+- El sistema opera exclusivamente en BOB. Los reportes y cierres no incluyen monedas extranjeras; las ventas historicas en BOB quedan separadas de las compras del dia.
 
 ## Impresión térmica
 
@@ -37,8 +37,21 @@ El cierre suma cantidades enteras de billetes Bs 10, 20, 50, 100 y 200, y moneda
 
 ## Migración y verificación
 
-Los cambios de esquema están en migraciones aditivas para datos de recibos, apertura, arqueo, umbrales y declaraciones de traslado. Las dos migraciones se aplicaron a `sistema_oro_dev` y se comprobó que los conteos de usuarios, jornadas, recibos y movimientos no cambiaron. Usa `migrate`, nunca `migrate:fresh`, en cada entorno.
+Las migraciones se aplicaron a `sistema_oro_dev`; se preservaron los registros BOB y se retiraron las monedas que dejaron de usarse. Usa `migrate`, nunca `migrate:fresh`, en cada entorno.
 
-Históricos de ventas y USD/PEN se consultan en la sección **Operaciones históricas fuera de la política actual · solo auditoría** del Reporte Diario y sus exportaciones. Los cierres antiguos conservan sus importes originales.
+Las ventas historicas en BOB se consultan en una seccion separada del acumulado de compras del Reporte Diario y sus exportaciones.
 
 El corte automático, calidad de impresión, controlador y tamaño de rollo requieren verificación física con la ZKP8008 conectada. El HTML se puede comprobar por HTTP y las dos copias se generan antes de imprimir; eso no demuestra el resultado físico ni el cortador.
+
+
+## Estado de pago y resumen de ley
+
+- El reporte muestra el estado Pendiente, Parcial o Pagado según pagos acumulados frente al subtotal, y el saldo pendiente del recibo.
+- La fila de totales calcula el promedio de ley ponderado por gramos: suma de peso por ley dividida entre gramos comprados. Se muestra en la columna Ley.
+- El total pagado del día suma movimientos de pago registrados en esa jornada; el acumulado por recibo muestra lo pagado hasta la fecha.
+
+## Diseño de impresión del recibo
+
+- La salida térmica y el PDF usan una composición monocromática tipo recibo: encabezado, fecha y cliente, tabla de peso/ley/precio/subtotal y resumen de subtotal, anticipo, pagos, saldo y estado.
+- La impresión térmica conserva las copias cliente y archivo; el código interno continúa en la copia de archivo. El diseño cambia la presentación, no los datos ni los cálculos.
+- El peso se presenta con al menos dos decimales y conserva hasta seis. No se muestra una columna de onzas porque el recibo no guarda ese dato ni tiene una conversión aprobada.

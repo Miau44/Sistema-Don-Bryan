@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CashReceipt;
 use App\Models\CashSession;
 use App\Services\CashReceiptService;
+use App\Services\CashReceiptPaymentService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,13 +37,12 @@ class CashReceiptController extends Controller
             'weight_total' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
+            'initial_payment_amount' => ['nullable', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'advance_amount' => ['nullable', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
         $data['operation_type'] = 'purchase';
         $data['currency_code'] = 'BOB';
-        $data['advance_amount'] = $data['advance_amount'] ?? '0.00';
-
         $receipt = $receipts->create($cashSession, $request->user(), $data);
 
         return redirect()->route('cash-receipts.show', [$cashSession, $receipt])->with('status', 'Recibo interno confirmado y registrado en caja.');
@@ -51,17 +51,40 @@ class CashReceiptController extends Controller
     public function show(CashSession $cashSession, CashReceipt $cashReceipt): View
     {
         $this->authorizeReceipt($cashSession, $cashReceipt);
+        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'payments.cashSession', 'payments.recordedBy', 'payments.cashMovement']);
+        $paymentSession = CashSession::query()
+            ->where('cash_drawer_id', $cashSession->cash_drawer_id)
+            ->where('user_id', auth()->id())
+            ->where('status', 'open')
+            ->first();
 
         return view('cash-receipts.show', [
             'session' => $cashSession,
-            'receipt' => $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement']),
+            'receipt' => $cashReceipt,
+            'paymentSession' => $paymentSession,
+            'paymentIdempotencyKey' => (string) Str::uuid(),
         ]);
+    }
+
+    public function storeInstallment(Request $request, CashSession $cashSession, CashReceipt $cashReceipt, CashReceiptPaymentService $payments): RedirectResponse
+    {
+        Gate::authorize('operate', $cashSession);
+        abort_unless($cashSession->status === 'open', 404);
+        $data = $request->validate([
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'idempotency_key' => ['required', 'uuid'],
+        ]);
+
+        $payments->recordInstallment($cashReceipt, $cashSession, $request->user(), $data['amount'], $data['idempotency_key']);
+        $receiptSession = $cashReceipt->cashSession()->firstOrFail();
+
+        return redirect()->route('cash-receipts.show', [$receiptSession, $cashReceipt])->with('status', 'Abono registrado en la caja y jornada abiertas.');
     }
 
     public function pdf(CashSession $cashSession, CashReceipt $cashReceipt)
     {
         $this->authorizeReceipt($cashSession, $cashReceipt);
-        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'cashSession.cashDrawer.branch']);
+        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'payments', 'cashSession.cashDrawer.branch']);
 
         return Pdf::loadView('cash-receipts.pdf', ['receipt' => $cashReceipt])
             ->setPaper('a5', 'portrait')

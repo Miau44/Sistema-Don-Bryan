@@ -15,7 +15,6 @@
     <form method="post" action="{{ route('cash-receipts.store', $session) }}" class="mt-5 grid gap-5 md:grid-cols-2">
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
-        <input type="hidden" name="advance_amount" value="0.00">
         <label class="field-label">Cliente
             <input class="field-input" name="customer_name" maxlength="160" value="{{ old('customer_name') }}" required>
         </label>
@@ -23,21 +22,24 @@
             <input class="field-input" name="origin" maxlength="160" value="{{ old('origin') }}" required>
         </label>
         <label class="field-label">Peso (gramos)
-            <input class="field-input" id="weight" type="number" name="weight_total" min="0.000001" step="0.000001" value="{{ old('weight_total') }}" required>
+            <input class="field-input" id="weight" type="text" inputmode="decimal" data-format-number="6" name="weight_total" value="{{ old('weight_total') }}" required>
         </label>
         <label class="field-label">Ley de máquina (%)
-            <input class="field-input" type="number" name="gold_purity" min="0" max="100" step="0.000001" value="{{ old('gold_purity') }}" required>
+            <input class="field-input" type="text" inputmode="decimal" data-format-number="6" name="gold_purity" value="{{ old('gold_purity') }}" required>
         </label>
         <label class="field-label">Precio por gramo (Bs)
-            <input class="field-input" id="price" type="number" name="price_per_gram" min="0.000001" step="0.000001" value="{{ old('price_per_gram') }}" required>
+            <input class="field-input" id="price" type="text" inputmode="decimal" data-format-number="6" name="price_per_gram" value="{{ old('price_per_gram') }}" required>
+        </label>
+        <label class="field-label">Pago inicial o anticipo (Bs)
+            <input class="field-input" id="initial-payment" type="text" inputmode="decimal" data-format-number="2" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}">
+            <span class="field-help">Si pagas todo ahora, déjalo vacío. Para pagar en cuotas, escribe cuánto entregas hoy.</span>
         </label>
         <div class="rounded-xl bg-amber-50 p-4">
             <p class="text-sm text-stone-600">Subtotal calculado · Bs</p>
             <p id="subtotal-preview" class="text-2xl font-semibold">0,00</p>
-            <p class="mt-2 text-sm">Anticipo: Bs 0,00</p>
-            <p class="font-semibold">Total por pagar: Bs <span id="total-preview">0,00</span></p>
+            <p class="mt-2 text-sm">Pago inicial: Bs <span id="initial-preview">0,00</span></p>
+            <p class="font-semibold">Saldo pendiente: Bs <span id="remaining-preview">0,00</span></p>
         </div>
-        <p class="field-help md:col-span-2">El anticipo solo se habilitará cuando exista un pago previo registrado y conciliable; por ahora no se aceptan anticipos.</p>
         <div class="md:col-span-2 flex flex-wrap gap-3">
             <button class="button-primary" type="submit">Confirmar compra y registrar egreso</button>
             <a class="button-secondary" href="{{ route('cash-sessions.show', $session) }}">Cancelar</a>
@@ -47,16 +49,32 @@
 <script>
     const weight = document.getElementById('weight');
     const price = document.getElementById('price');
+    const initialPayment = document.getElementById('initial-payment');
     const subtotal = document.getElementById('subtotal-preview');
-    const total = document.getElementById('total-preview');
+    const initialPreview = document.getElementById('initial-preview');
+    const remainingPreview = document.getElementById('remaining-preview');
+    const parseNumber = (value) => {
+        const normalized = value.trim().includes(',')
+            ? value.trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.')
+            : value.trim().replace(/\s/g, '');
+        return /^\d*(?:\.\d*)?$/.test(normalized) ? normalized : '';
+    };
     const updatePreview = () => {
-        const amount = (Number(weight.value) || 0) * (Number(price.value) || 0);
+        const weightValue = parseNumber(weight.value);
+        const priceValue = parseNumber(price.value);
+        const amount = (Number(weightValue) || 0) * (Number(priceValue) || 0);
         const formatted = new Intl.NumberFormat('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(amount);
+        const enteredPayment = parseNumber(initialPayment.value);
+        const paymentAmount = enteredPayment === '' ? amount : Math.max(0, Number(enteredPayment) || 0);
+        const formattedPayment = new Intl.NumberFormat('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(paymentAmount);
+        const formattedRemaining = new Intl.NumberFormat('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(Math.max(0, amount - paymentAmount));
         subtotal.textContent = formatted;
-        total.textContent = formatted;
+        initialPreview.textContent = formattedPayment;
+        remainingPreview.textContent = formattedRemaining;
     };
     weight.addEventListener('input', updatePreview);
     price.addEventListener('input', updatePreview);
+    initialPayment.addEventListener('input', updatePreview);
     updatePreview();
 </script>
 @endsection
