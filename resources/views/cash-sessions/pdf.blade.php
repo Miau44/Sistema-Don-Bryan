@@ -3,43 +3,198 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { margin: 10mm 9mm; }
-        body { color: #292524; font-family: DejaVu Sans, sans-serif; font-size: 8px; }
-        h1 { margin: 3px 0; font-size: 17px; }
-        h2 { margin: 0 0 7px; font-size: 11px; }
-        p { margin: 3px 0; }
-        .report-heading { display: table; width: 100%; border-bottom: 2px solid #d6d3d1; padding-bottom: 8px; }
-        .report-heading > div { display: table-cell; vertical-align: top; }
-        .report-date { text-align: right; }
-        .report-date span { display: block; margin-top: 3px; }
-        .report-kicker { color: #92400e; font-size: 9px; text-transform: uppercase; }
-        .report-section { margin-top: 12px; page-break-inside: avoid; }
-        .currency-grid { display: table; width: 100%; table-layout: fixed; }
-        .currency-card { display: table-cell; border: 1px solid #d6d3d1; padding: 6px; }
-        .currency-card > span, .currency-card > strong, .currency-card > small { display: block; }
-        .currency-card > strong { font-size: 13px; margin: 4px 0; }
-        .summary-line { margin-top: 3px; }
-        .summary-total { border-top: 1px solid #a8a29e; padding-top: 3px; font-weight: bold; }
-        .summary-line span { display: inline-block; width: 56%; }
-        .pending-note { border: 1px solid #fcd34d; background: #fffbeb; padding: 7px; }
-        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        thead { display: table-header-group; }
-        tr { page-break-inside: avoid; }
-        th, td { border: 1px solid #d6d3d1; padding: 4px 3px; vertical-align: top; overflow-wrap: break-word; }
-        th { background: #f5f5f4; font-weight: bold; }
-        .cash-movement-table { font-size: 8px; table-layout: fixed; }
-        .cash-movement-table th { font-size: 7px; padding: 3px 2px; overflow-wrap: anywhere; }
-        .cash-movement-table td { padding: 3px 2px; overflow-wrap: anywhere; }
-        .empty-cell { text-align: center; color: #78716c; padding: 9px; }
-        .difference { font-weight: bold; }
-        .signature-grid { display: table; width: 100%; table-layout: fixed; }
-        .signature-block { display: table-cell; padding: 22px 28px 0; text-align: center; }
-        .signature-block strong, .signature-block span { display: block; }
-        .signature-line { height: 22px; border-bottom: 1px solid #78716c; margin-bottom: 4px; }
+        @page { size: A3 landscape; margin: 9mm 13mm; }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 0; color: #223247; background: #f3f6f9; font-family: DejaVu Sans, sans-serif; font-size: 8pt; line-height: 1.25; }
+        h1, h2, h3, p { margin: 0; }
+        .masthead { width: 100%; border-collapse: collapse; border-top: 1.4mm solid #008b83; color: #fff; background: #176B47; }
+        .masthead td { padding: 3.3mm 4mm; vertical-align: middle; }
+        .mast-left { width: 70%; border-left: 1.2mm solid #008b83; padding-left: 5mm !important; }
+        .mast-right { width: 30%; text-align: right; }
+        .kicker { font-size: 7pt; letter-spacing: .7pt; text-transform: uppercase; opacity: .92; }
+        .title { margin-top: 1mm; font-size: 19pt; font-weight: bold; }
+        .branch { margin-top: 1mm; font-size: 9pt; color: #d7e2ec; }
+        .head-meta { font-size: 8pt; line-height: 1.55; }
+        .head-date { font-size: 11pt; font-weight: bold; }
+        .meta-bar { width: 100%; margin-top: 2mm; border-collapse: collapse; background: #fff; }
+        .meta-bar td { padding: 1.5mm 3mm; border: .2mm solid #d8e0e7; color: #34475e; font-size: 7pt; }
+        .meta-bar td + td { border-left-color: #e4e9ee; }
+        .kpis { width: 100%; margin-top: 3mm; border-spacing: 2mm 0; table-layout: fixed; }
+        .kpis td { width: 25%; border: .3mm solid #d9e1e8; border-radius: 2.6mm; padding: 2.5mm 2.5mm; vertical-align: top; background: #fff; }
+        .kpis td:nth-child(1) { border-left: 1.2mm solid #263b51; }
+        .kpis td:nth-child(2) { border-left: 1.2mm solid #c49a5a; }
+        .kpis td:nth-child(3), .kpis td:nth-child(4) { border-left: 1.2mm solid #008b83; }
+        .label { color: #5f6964; font-size: 6.8pt; text-transform: uppercase; letter-spacing: .25pt; }
+        .value { display: block; margin: 1.2mm 0 .7mm; font-size: 13pt; font-weight: bold; }
+        .subvalue { color: #68716c; font-size: 6.5pt; }
+        .section { margin-top: 2.3mm; }
+        .section-title { padding: 0 0 1.2mm 2.3mm; border-bottom: .25mm solid #d4dfe7; border-left: 1.3mm solid #008b83; color: #243a52; font-size: 9pt; font-weight: bold; text-transform: uppercase; letter-spacing: .25pt; }
+        .section-title .number { display: inline-block; min-width: 6mm; color: #243a52; }
+        .section-note { margin-top: 1mm; color: #68716c; font-size: 6.5pt; }
+        table.data { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
+        .data th, .data td { border: .2mm solid #d7dcd9; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
+        .data th { background: #eaf0f5; color: #344a62; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
+        .data td { font-size: 7.3pt; }
+        .data tfoot th { background: #f6f7f6; }
+        .num { text-align: right; white-space: nowrap; }
+        .center { text-align: center; }
+        .muted { color: #737d77; }
+        .empty { padding: 2mm !important; text-align: center; color: #737d77; }
+        .columns { display: table; width: 100%; table-layout: fixed; border-spacing: 3mm 0; margin: 2mm -3mm 0; }
+        .column { display: table-cell; vertical-align: top; }
+        .summary-col { width: 35%; }
+        .count-col { width: 31%; }
+        .audit-col { width: 34%; }
+        .summary-grid { width: 100%; margin-top: 1mm; border-collapse: collapse; table-layout: fixed; }
+        .summary-grid td { width: 33.33%; padding: 1.25mm 1.2mm; border-bottom: .2mm solid #e0e6eb; vertical-align: top; background: #fff; }
+        .summary-grid .slabel { display: block; color: #68716c; font-size: 6.2pt; }
+        .summary-grid strong { display: block; margin-top: .4mm; font-size: 7.5pt; }
+        .summary-difference { background: #e8f6f3 !important; color: #007b73; font-weight: bold; }
+        .compact th, .compact td { padding: .8mm 1mm; }
+        .audit-receipt { margin-top: 1mm; }
+        .closure { display: table; width: 100%; margin-top: 2mm; border-top: .35mm solid #bdc6c0; padding-top: 1.5mm; table-layout: fixed; page-break-inside: avoid; }
+        .closure-left, .closure-right { display: table-cell; vertical-align: top; }
+        .closure-left { width: 63%; padding-right: 4mm; }
+        .closure-right { width: 37%; text-align: right; }
+        .closure-title { font-size: 8pt; font-weight: bold; text-transform: uppercase; }
+        .closure p { margin-top: 1mm; }
+        .signatures { display: table; width: 100%; table-layout: fixed; margin-top: 3mm; page-break-inside: avoid; }
+        .signature { display: table-cell; width: 33.33%; padding: 0 10mm; text-align: center; vertical-align: bottom; }
+        .signature-line { height: 12mm; border-bottom: .25mm solid #59635d; margin-bottom: 1mm; }
+        .signature strong, .signature span { display: block; }
+        .signature span { color: #68716c; font-size: 6.4pt; margin-top: .5mm; }
+        .closure { background: #fff; padding: 1.7mm 2.5mm 1.5mm; border: .2mm solid #d8e0e7; border-left: 1.3mm solid #008b83; }
+        .closure-title { color: #243a52; }
+        .summary-col, .count-col, .audit-col { background: transparent; }
+        .data tr:nth-child(even) td { background: #f7f9fb; }
+        .report-table { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
+        .report-table th, .report-table td { border: .2mm solid #d7dcd9; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
+        .report-table th { background: #eaf0f5; color: #344a62; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
+        .report-table td { font-size: 7.3pt; }
+        .warning { color: #805b13; }
     </style>
 </head>
 <body>
-    @php($isPdf = true)
-    @include('cash-sessions._report-content')
+    @php
+        $bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
+        $bobCount = $session->counts->firstWhere('currency_code', 'BOB');
+        $denominations = [
+            '10' => ['Billetes de Bs 10', 1000], '20' => ['Billetes de Bs 20', 2000],
+            '50' => ['Billetes de Bs 50', 5000], '100' => ['Billetes de Bs 100', 10000],
+            '200' => ['Billetes de Bs 200', 20000], '0_5' => ['Monedas de Bs 0,50', 50],
+            '1' => ['Monedas de Bs 1', 100], '2' => ['Monedas de Bs 2', 200], '5' => ['Monedas de Bs 5', 500],
+        ];
+    @endphp
+
+    <table class="masthead"><tr>
+        <td class="mast-left">
+            <div class="kicker">Control operativo / Bolivianos (BOB)</div>
+            <div class="title">Reporte diario de caja</div>
+            <div class="branch">{{ $session->branch_name_snapshot }}</div>
+        </td>
+        <td class="mast-right">
+            <div class="head-date">{{ $session->work_date->format('d/m/Y') }}</div>
+            <div class="head-meta">Hora del registro: {{ $session->opened_at->format('H:i') }} · America/La_Paz</div>
+            <div class="head-meta"><strong>{{ $session->status === 'open' ? 'JORNADA ABIERTA' : 'JORNADA CERRADA' }}</strong></div>
+        </td>
+    </tr></table>
+    <table class="meta-bar"><tr><td><strong>{{ $session->branch_code_snapshot }}</strong></td><td>{{ $session->cash_drawer_name_snapshot }}</td><td>Responsable: {{ $session->user->name }}</td><td style="text-align:right">Cifras expresadas en bolivianos (Bs)</td></tr></table>
+
+    <table class="kpis"><tr>
+        <td><span class="label">Saldo inicial declarado</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong><span class="subvalue">{{ $session->balances->firstWhere('currency_code', 'BOB')?->inherited_amount !== null ? 'Saldo heredado y diferencia declarada' : 'Declarado por trabajador · sin saldo demo' }}</span></td>
+        <td><span class="label">Compras pagadas hoy</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong><span class="subvalue">{{ $bob_receipts->count() }} recibo(s) · {{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</span></td>
+        <td><span class="label">Efectivo disponible</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong><span class="subvalue">Saldo actual de caja</span></td>
+        <td><span class="label">Diferencia de arqueo</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</strong><span class="subvalue">{{ $bobCount ? 'Teórico y contado registrados' : 'Pendiente de cierre y conteo' }}</span></td>
+    </tr></table>
+
+    <section class="section">
+        <div class="section-title"><span class="number">01</span>Operaciones y recibos <span style="float:right" class="muted">Totales del día: {{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g · Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</span></div>
+        <table class="data">
+            <colgroup><col style="width:12%"><col style="width:9%"><col style="width:10%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:5%"><col style="width:9%"><col style="width:10%"><col style="width:6%"><col style="width:8%"></colgroup>
+            <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acum. (g)</th><th>Pago acum. (Bs)</th><th>Ley (%)</th><th>Estado</th></tr></thead>
+            <tbody>
+                @forelse($bob_receipts as $receipt)
+                    <tr><td>{{ $receipt->identifier->code }}</td><td>{{ $receipt->customer_name ?? 'Histórico' }}</td><td>{{ $receipt->origin ?? '—' }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td><td class="center">{{ $receipt->created_at->format('d/m/Y') }}</td><td class="center">{{ $receipt->created_at->format('H:i') }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>@if($receipt_running[$receipt->id]['payment_status'] === 'Pagado')Pagado @elseif($receipt_running[$receipt->id]['payment_status'] === 'Pendiente')Pendiente @else Parcial @endif</td></tr>
+                @empty
+                    <tr><td colspan="12" class="empty">Sin recibos registrados en esta jornada.</td></tr>
+                @endforelse
+            </tbody>
+            @if($bob_receipts->isNotEmpty())<tfoot><tr><th colspan="3">Totales del día</th><th class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th class="num">{{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</th><th colspan="4"></th><th class="num">{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
+        </table>
+    </section>
+
+    <section class="section">
+        <div class="section-title"><span class="number">02</span>Gastos y movimientos de caja</div>
+        <table class="report-table cash-movement-table">
+            <colgroup><col style="width:11%"><col style="width:11%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>
+            <thead><tr><th>Código</th><th>Fecha y hora</th><th>Detalle</th><th>Ingreso</th><th>Egreso</th><th>Saldo en caja</th><th>Recibido de sucursal</th><th>Enviado a sucursal</th><th>Observaciones</th></tr></thead>
+            <tbody>
+                @forelse($movement_history as $entry)
+                    <tr><td>{{ $entry['code'] }}</td><td class="center">{{ $entry['occurred_at']->format('d/m/Y H:i') }}</td><td>{{ $entry['detail'] }}</td><td class="num">{{ $entry['income'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['income']) : '—' }}</td><td class="num">{{ $entry['expense'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['expense']) : '—' }}</td><td class="num">Bs {{ \App\Services\MoneyAmount::localized($entry['balance']) }}</td><td>{{ $entry['received_branch'] ?? '—' }}</td><td>{{ $entry['sent_branch'] ?? '—' }}</td><td>{{ $entry['observations'] ?? '—' }}</td></tr>
+                @empty
+                    <tr><td colspan="9" class="empty">Sin gastos ni movimientos de caja.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </section>
+
+    <div class="columns">
+        <section class="column summary-col">
+            <div class="section-title"><span class="number">03</span>Resumen específico del día</div>
+            <table class="summary-grid"><tbody>
+                <tr><td><span class="slabel">Saldo inicial</span><strong>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></td><td><span class="slabel">Compras pagadas</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></td><td><span class="slabel">Otros ingresos</span><strong>Bs {{ \App\Services\MoneyAmount::localized($manual_totals['income']) }}</strong></td></tr>
+                <tr><td><span class="slabel">Otros egresos / gastos</span><strong>Bs {{ \App\Services\MoneyAmount::localized($manual_totals['expense']) }}</strong></td><td><span class="slabel">Recibido de sucursales</span><strong>Bs {{ \App\Services\MoneyAmount::localized($transfer_totals['received']) }}</strong></td><td><span class="slabel">Enviado a sucursales</span><strong>Bs {{ \App\Services\MoneyAmount::localized($transfer_totals['sent']) }}</strong></td></tr>
+                <tr><td><span class="slabel">Gramos comprados</span><strong>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</strong></td><td><span class="slabel">Saldo teórico actual</span><strong>Bs {{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong></td><td><span class="slabel">Efectivo contado</span><strong>{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->counted_amount) : 'Pendiente' }}</strong></td></tr>
+                <tr><td colspan="3" class="summary-difference"><span class="slabel">Diferencia del arqueo</span><strong>{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->difference_amount) : 'Pendiente' }}</strong></td></tr>
+            </tbody></table>
+        </section>
+
+        <section class="column count-col">
+            <div class="section-title"><span class="number">04</span>Conteo de efectivo en Bs</div>
+            <table class="data compact"><thead><tr><th>Denominación</th><th class="num">Cant.</th><th class="num">Importe (Bs)</th></tr></thead><tbody>
+                @foreach($denominations as $key => [$label, $cents])
+                    @php($quantity = $bobCount?->denomination_counts[$key] ?? null)
+                    <tr><td>{{ $label }}</td><td class="num">{{ $quantity !== null ? \App\Services\MoneyAmount::localizedInteger($quantity) : '—' }}</td><td class="num">{{ $quantity !== null ? \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($cents * $quantity)) : '—' }}</td></tr>
+                @endforeach
+                <tr><th colspan="2">Total contado</th><th class="num">{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->counted_amount) : '—' }}</th></tr>
+            </tbody></table>
+        </section>
+
+        <section class="column audit-col">
+            <div class="section-title"><span class="number">05</span>Histórico y auditoría</div>
+            @if($legacy_receipts->isNotEmpty())
+                <div class="section-note">Ventas históricas en bolivianos</div>
+                <table class="data compact audit-receipt"><thead><tr><th>Operación y fecha</th><th class="num">Peso</th><th class="num">Importe (Bs)</th></tr></thead><tbody>
+                    @foreach($legacy_receipts as $receipt)
+                        <tr><td>{{ $receipt->identifier->code }} · Venta · {{ $receipt->created_at->format('d/m/Y H:i') }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }}</td></tr>
+                    @endforeach
+                </tbody></table>
+            @else
+                <p class="section-note">Sin operaciones históricas fuera de la política actual.</p>
+            @endif
+        </section>
+    </div>
+
+    <section class="closure">
+        <div class="closure-left">
+            <div class="closure-title">Cierre y trazabilidad</div>
+            @if($session->status === 'closed')
+                <p>Jornada cerrada el {{ $session->closed_at?->format('d/m/Y H:i') }} · Confirmada por {{ $session->closedBy?->name ?? '—' }}.</p>
+                @if($session->close_observations)<p class="section-note"><strong>Observaciones:</strong> {{ $session->close_observations }}</p>@endif
+            @else
+                <p class="warning">Jornada abierta · El cierre, arqueo y observaciones están pendientes.</p>
+            @endif
+        </div>
+        <div class="closure-right">
+            <p><strong>ENTREGA:</strong> {{ $bobCount?->handed_by_name ?? 'Pendiente' }} · CI: {{ $bobCount?->handed_by_document ?? '—' }}</p>
+            <p><strong>RECEPCIÓN:</strong> {{ $bobCount?->received_by_name ?? 'Pendiente' }} · CI: {{ $bobCount?->received_by_document ?? '—' }}</p>
+        </div>
+    </section>
+
+    <section class="signatures">
+        <div class="signature"><div class="signature-line"></div><strong>{{ $bobCount?->handed_by_name ?? $session->user->name }}</strong><span>Entrega · responsable de caja</span></div>
+        <div class="signature"><div class="signature-line"></div><strong>{{ $bobCount?->received_by_name ?? 'Pendiente de recepción' }}</strong><span>Recepción y revisión</span></div>
+        <div class="signature"><div class="signature-line"></div><strong>Sello</strong><span>Comercializadora</span></div>
+    </section>
 </body>
 </html>

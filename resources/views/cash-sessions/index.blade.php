@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('content')
 <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-    <div><p class="eyebrow">Caja y trabajadores</p><h1 class="page-title">Reporte diario</h1><p class="mt-2 text-sm text-stone-600">Las jornadas nuevas operan en bolivianos; los registros históricos conservan su moneda.</p></div>
+    <div><p class="eyebrow">Caja y trabajadores</p><h1 class="page-title">Reporte diario</h1><p class="mt-2 text-sm text-stone-600">Las jornadas y movimientos operan en BOB.</p></div>
     <span class="status-pill status-active">{{ now()->format('d/m/Y') }} · America/La_Paz</span>
 </div>
 @if($availableDrawers->isNotEmpty())
@@ -16,7 +16,7 @@
                     <p class="font-medium">{{ $drawer->branch->code }} · {{ $drawer->branch->name }}</p>
                     <p class="mt-1 text-sm text-stone-500">{{ $drawer->name }} · BOB</p>
                     <label class="field-label mt-3">Saldo inicial declarado (Bs)
-                        <input class="field-input" type="number" name="opening_amount" min="0" max="9999999999999999.99" step="0.01" value="{{ old('opening_amount', $openingSuggestions[$drawer->id]) }}" required>
+                        <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="opening_amount" value="{{ old('opening_amount', $openingSuggestions[$drawer->id]) }}" required>
                     </label>
                     @if($openingSuggestions[$drawer->id] !== '0.00')<p class="mt-2 text-xs text-stone-500">Monto contado del cierre anterior.</p>@endif
                     <label class="field-label mt-3">Justificación de la diferencia (si corresponde)

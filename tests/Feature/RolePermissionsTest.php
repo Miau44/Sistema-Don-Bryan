@@ -123,7 +123,7 @@ class RolePermissionsTest extends TestCase
             'branch_id' => $branch->id,
             'code' => 'CAJA-TEST',
             'name' => 'Caja de prueba',
-            'currencies' => ['BOB', 'USD'],
+            'currencies' => ['BOB'],
         ])->assertRedirect(route('cash-drawers.index'));
 
         $this->post(route('roles.store'), [

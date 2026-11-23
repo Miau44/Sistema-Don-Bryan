@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\CashSession;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Support\Carbon;
 
 class CashReportService
@@ -16,11 +18,11 @@ class CashReportService
             'cashDrawer.branch',
             'user',
             'closedBy',
-            'balances.currency',
-            'balances.previousSession.counts.currency',
-            'counts.currency',
-            'movements' => fn ($query) => $query->with(['currency', 'createdBy', 'receipt.identifier'])->orderBy('occurred_at')->orderBy('id'),
-            'receipts' => fn ($query) => $query->with(['identifier', 'recordedBy', 'currency', 'cashMovement'])->orderBy('created_at')->orderBy('id'),
+            'balances' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
+            'balances.previousSession.counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
+            'counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
+            'movements' => fn ($query) => $query->where('currency_code', 'BOB')->with(['currency', 'createdBy', 'receipt.identifier'])->orderBy('occurred_at')->orderBy('id'),
+            'receipts' => fn ($query) => $query->where('currency_code', 'BOB')->with(['identifier', 'recordedBy', 'currency', 'cashMovement'])->orderBy('created_at')->orderBy('id'),
             'transferRequests' => fn ($query) => $query->with(['counterpartyBranch', 'creator', 'reviewer', 'pairedRequest'])->orderBy('created_at')->orderBy('id'),
         ]);
 
@@ -67,18 +69,32 @@ class CashReportService
 
         $receiptRunning = [];
         $weightTotal = '0.000000';
-        $paidCents = 0;
+        $receiptPaidCents = 0;
+        $weightedPurityTotal = BigDecimal::of('0');
+        $weightForAverage = BigDecimal::of('0');
         $bobReceipts = $session->receipts->filter(fn ($receipt) => $receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')->values();
-        $legacyReceipts = $session->receipts->reject(fn ($receipt) => $receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')->values();
-        $legacyMovements = $session->movements->where('currency_code', '!=', 'BOB')->where('source_type', '!=', 'receipt')->values();
+        $legacyReceipts = $session->receipts
+            ->filter(fn ($receipt) => $receipt->currency_code === 'BOB' && $receipt->operation_type !== 'purchase')
+            ->values();
         foreach ($bobReceipts as $receipt) {
             $weightTotal = MoneyAmount::addDecimals($weightTotal, $receipt->weight_total);
-            $paidCents += MoneyAmount::toCents($receipt->cancelled_total);
+            $receiptPaidCents += MoneyAmount::toCents($receipt->cancelled_total);
+            $receiptWeight = BigDecimal::of($receipt->weight_total);
+            $weightForAverage = $weightForAverage->plus($receiptWeight);
+            $weightedPurityTotal = $weightedPurityTotal->plus($receiptWeight->multipliedBy($receipt->gold_purity));
             $receiptRunning[$receipt->id] = [
                 'weight' => $weightTotal,
-                'paid' => MoneyAmount::fromCents($paidCents),
+                'paid' => MoneyAmount::fromCents($receiptPaidCents),
+                'payment_status' => $receipt->payment_status,
             ];
         }
+        $paidCents = 0;
+        foreach ($session->movements->where('currency_code', 'BOB')->whereIn('source_type', ['receipt', 'receipt_payment']) as $paymentMovement) {
+            $paidCents += MoneyAmount::toCents($paymentMovement->amount);
+        }
+        $averagePurity = $weightForAverage->isZero()
+            ? null
+            : (string) $weightedPurityTotal->dividedBy($weightForAverage, 6, RoundingMode::HalfUp)->toScale(6, RoundingMode::HalfUp);
         $bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
         $branch = $session->cashDrawer->branch;
         $availableCents = MoneyAmount::signedCents($bob['theoretical']);
@@ -88,7 +104,7 @@ class CashReportService
         $manualCents = ['income' => 0, 'expense' => 0];
         $transferCents = ['income' => 0, 'expense' => 0];
         foreach ($session->movements->where('currency_code', 'BOB') as $movement) {
-            if ($movement->source_type === 'receipt') {
+            if (in_array($movement->source_type, ['receipt', 'receipt_payment'], true)) {
                 continue;
             }
             if ($movement->source_type === 'internal_transfer') {
@@ -107,13 +123,12 @@ class CashReportService
             'movement_balances' => $movementBalances,
             'movement_history' => $movementHistory,
             'cash_movements' => $session->movements->where('currency_code', 'BOB')->where('source_type', '!=', 'receipt')->values(),
-            'legacy_movements' => $legacyMovements,
             'receipts' => $session->receipts,
             'bob_receipts' => $bobReceipts,
             'legacy_receipts' => $legacyReceipts,
             'transfer_requests' => $session->transferRequests,
             'receipt_running' => $receiptRunning,
-            'receipt_totals' => ['weight' => $weightTotal, 'paid' => MoneyAmount::fromCents($paidCents)],
+            'receipt_totals' => ['weight' => $weightTotal, 'paid' => MoneyAmount::fromCents($paidCents), 'average_purity' => $averagePurity],
             'cash_status' => $cashStatus,
             'cash_thresholds' => ['critical' => MoneyAmount::fromCents($criticalCents), 'warning' => MoneyAmount::fromCents($warningCents)],
             'manual_totals' => ['income' => MoneyAmount::fromCents($manualCents['income']), 'expense' => MoneyAmount::fromCents($manualCents['expense'])],
@@ -156,7 +171,18 @@ class CashReportService
         });
 
         $balanceCents = MoneyAmount::toCents($openingAmount);
-        $rows = [];
+        $rows = [[
+            'code' => 'APERTURA',
+            'occurred_at' => $session->opened_at,
+            'detail' => 'Saldo inicial de la jornada',
+            'income' => null,
+            'expense' => null,
+            'balance' => $openingAmount,
+            'received_branch' => null,
+            'sent_branch' => null,
+            'observations' => null,
+            'status' => 'confirmed',
+        ]];
         foreach ($events as $event) {
             if ($event['kind'] === 'movement') {
                 $movement = $event['item'];
@@ -166,12 +192,16 @@ class CashReportService
                 $rows[] = [
                     'code' => $receipt?->identifier?->code ?? 'MOV-'.str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT),
                     'occurred_at' => $movement->occurred_at,
-                    'detail' => $receipt ? 'Compra de oro · '.($receipt->customer_name ?? 'Cliente') : $movement->concept,
+                    'detail' => $receipt
+                        ? 'Compra de oro · '.($receipt->customer_name ?? 'Cliente')
+                        : ($movement->income_source === 'external'
+                            ? 'Ingreso externo · '.$movement->external_income_name.' · '.$movement->concept
+                            : $movement->concept),
                     'income' => $movement->direction === 'income' ? $movement->amount : null,
                     'expense' => $movement->direction === 'expense' ? $movement->amount : null,
                     'balance' => MoneyAmount::fromCents($balanceCents),
-                    'received_branch' => null,
-                    'sent_branch' => null,
+                    'received_branch' => $movement->received_branch_name,
+                    'sent_branch' => $movement->sent_branch_name,
                     'observations' => $movement->observations,
                     'status' => 'confirmed',
                 ];

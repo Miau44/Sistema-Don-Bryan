@@ -24,8 +24,6 @@ class DatabaseSeeder extends Seeder
 
         $currencies = [
             ['code' => 'BOB', 'name' => 'Bolivianos'],
-            ['code' => 'USD', 'name' => 'Dólares estadounidenses'],
-            ['code' => 'PEN', 'name' => 'Soles peruanos'],
         ];
         foreach ($currencies as $currency) {
             Currency::query()->updateOrCreate(['code' => $currency['code']], [...$currency, 'is_active' => true]);
@@ -40,11 +38,11 @@ class DatabaseSeeder extends Seeder
         foreach (range(1, 6) as $number) {
             $branch = Branch::query()->updateOrCreate(
                 ['code' => sprintf('SUC-%02d', $number)],
-                ['name' => sprintf('Sucursal Demo %02d', $number), 'address' => 'Dirección ficticia de demostración', 'is_active' => true],
+                ['name' => match ($number) { 1 => 'Oficina Kollasuyo', 2 => 'Oficina Garita', default => sprintf('Sucursal Demo %02d', $number) }, 'address' => 'Dirección ficticia de demostración', 'is_active' => true],
             );
             $worker = User::query()->withTrashed()->updateOrCreate(
                 ['email' => sprintf('trabajador%02d@demo.local', $number)],
-                ['name' => sprintf('Trabajador Demo %02d', $number), 'role' => 'trabajador', 'password' => Hash::make('Demo1234!'), 'is_active' => true, 'deleted_at' => null],
+                ['name' => match ($number) { 1 => 'July', 2 => 'Dana', default => sprintf('Trabajador Demo %02d', $number) }, 'role' => 'trabajador', 'password' => Hash::make('Demo1234!'), 'is_active' => true, 'deleted_at' => null],
             );
             $worker->restore();
 

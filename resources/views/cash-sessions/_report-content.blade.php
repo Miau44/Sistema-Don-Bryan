@@ -21,7 +21,7 @@
 <section class="report-section">
     <h2>Operaciones y recibos</h2>
     <div class="overflow-x-auto"><table class="report-table">
-        <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Ley (%)</th></tr></thead>
+        <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Ley (%)</th><th>Estado</th></tr></thead>
         <tbody>
             @forelse($bob_receipts as $receipt)
                 <tr>
@@ -34,20 +34,26 @@
                     <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td>
                     <td>{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid']) }}</td>
                     <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td>
+                    <td>
+                        @if($receipt_running[$receipt->id]['payment_status'] === 'Pagado')
+                            Pagado
+                        @elseif($receipt_running[$receipt->id]['payment_status'] === 'Pendiente')
+                            Pendiente
+                        @else
+                            Parcial
+                        @endif
+                    </td>
                 </tr>
             @empty
-                <tr><td colspan="11" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
+                <tr><td colspan="12" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
             @endforelse
         </tbody>
-        @if(count($bob_receipts))<tfoot><tr><th colspan="3">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</th><th colspan="5"></th></tr></tfoot>@endif
+        @if(count($bob_receipts))<tfoot><tr><th colspan="3">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</th><th colspan="4"></th><th>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
     </table></div>
 </section>
 
 @if($legacy_receipts->isNotEmpty())
-<section class="report-section"><h2>Operaciones históricas fuera de la política actual · solo auditoría</h2><p class="mb-2 text-sm">Se conservan compras en otras monedas y ventas registradas anteriormente; no se mezclan con los acumulados operativos actuales.</p><div class="overflow-x-auto"><table class="report-table"><thead><tr><th>Código</th><th>Tipo</th><th>Fecha/hora</th><th>Peso (g)</th><th>Importe</th><th>Moneda</th></tr></thead><tbody>@foreach($legacy_receipts as $receipt)<tr><td><a href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td><td>{{ $receipt->operation_type === 'sale' ? 'Venta histórica' : 'Compra histórica' }}</td><td>{{ $receipt->created_at->format('d/m/Y H:i') }}</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }}</td><td>{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }}</td><td>{{ $receipt->currency_code }}</td></tr>@endforeach</tbody></table></div></section>
-@endif
-@if($legacy_movements->isNotEmpty())
-<section class="report-section"><h2>Movimientos históricos en otras monedas · solo auditoría</h2><div class="overflow-x-auto"><table class="report-table"><thead><tr><th>Fecha/hora</th><th>Concepto</th><th>Dirección</th><th>Importe</th><th>Moneda</th><th>Responsable</th><th>Referencia</th></tr></thead><tbody>@foreach($legacy_movements as $movement)<tr><td>{{ $movement->occurred_at->format('d/m/Y H:i') }}</td><td>{{ $movement->concept }}</td><td>{{ $movement->direction === 'income' ? 'Ingreso' : 'Egreso' }}</td><td>{{ \App\Services\MoneyAmount::localized($movement->amount) }}</td><td>{{ $movement->currency_code }}</td><td>{{ $movement->createdBy->name }}</td><td>{{ $movement->reference ?? '—' }}</td></tr>@endforeach</tbody></table></div></section>
+<section class="report-section"><h2>Ventas históricas en bolivianos · solo auditoría</h2><p class="mb-2 text-sm">Se conservan separadas del acumulado de compras del día.</p><div class="overflow-x-auto"><table class="report-table"><thead><tr><th>Código</th><th>Tipo</th><th>Fecha/hora</th><th>Peso (g)</th><th>Importe (Bs)</th></tr></thead><tbody>@foreach($legacy_receipts as $receipt)<tr><td><a href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td><td>Venta histórica</td><td>{{ $receipt->created_at->format('d/m/Y H:i') }}</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }}</td><td>{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }}</td></tr>@endforeach</tbody></table></div></section>
 @endif
 
 <section class="report-section">
@@ -79,35 +85,71 @@
     @can('operate', $session)
         <section class="report-section rounded-xl border border-stone-200 bg-white p-5">
     <h2>Registrar movimiento de caja</h2>
-    <p class="mt-1 text-sm text-stone-600">Los ingresos y egresos autorizados actualizan esta caja al guardarse. Si escribes una sucursal, el registro será una declaración hasta su conciliación y autorización.</p>
+    <p class="mt-1 text-sm text-stone-600">El importe se registra como ingreso o egreso al guardar. Si corresponde, escribe la sucursal en el campo recibido o enviado; su nombre aparecerá en la columna correspondiente.</p>
     <form class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4" method="post" action="{{ route('cash-sessions.movements.store', $session) }}">
         @csrf<input type="hidden" name="idempotency_key" value="{{ $movementIdempotencyKey }}">
         <label class="field-label">Tipo de movimiento<select class="field-input" name="movement_type" id="movement_type" required>
-            <option value="income" @selected(old('movement_type', old('direction')) === 'income')>Otro ingreso</option>
-            <option value="expense" @selected(old('movement_type', old('direction')) === 'expense')>Gasto / otro egreso</option>
-            <option value="transfer_receive" @selected(old('movement_type') === 'transfer_receive')>Dinero recibido de otra sucursal</option>
-            <option value="transfer_send" @selected(old('movement_type') === 'transfer_send')>Dinero enviado a otra sucursal</option>
+            <option value="income" @selected(old('movement_type', old('direction')) === 'income')>Ingreso</option>
+            <option value="expense" @selected(old('movement_type', old('direction')) === 'expense')>Egreso</option>
         </select></label>
-        <label class="field-label">Importe (Bs)<input class="field-input" type="number" name="amount" min="0.01" step="0.01" value="{{ old('amount') }}" required></label>
+        <label class="field-label">Importe (Bs)<input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" value="{{ old('amount') }}" required><span class="field-help">El punto de miles aparece mientras escribes; usa coma para los centavos.</span></label>
         <input type="hidden" name="currency_code" value="BOB">
         <label class="field-label">Detalle<input class="field-input" name="concept" maxlength="255" value="{{ old('concept') }}" required></label>
         <label class="field-label">Referencia (opcional)<input class="field-input" name="reference" maxlength="100" value="{{ old('reference') }}"></label>
-        <label class="field-label">Dinero recibido de otra sucursal<input class="field-input" type="text" name="received_branch_name" maxlength="120" value="{{ old('received_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off"></label>
-        <label class="field-label">Dinero enviado a otra sucursal<input class="field-input" type="text" name="sent_branch_name" maxlength="120" value="{{ old('sent_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off"></label>
+        <label class="field-label" data-income-source-wrapper>Origen del ingreso
+            <select class="field-input" name="income_source" id="income_source" required>
+                <option value="other" @selected(old('income_source', 'branch') === 'other')>Otro ingreso</option>
+                <option value="branch" @selected(old('income_source', 'branch') === 'branch')>Otra sucursal</option>
+                <option value="external" @selected(old('income_source') === 'external')>Persona externa (familia o apoyo)</option>
+            </select>
+        </label>
+        <label class="field-label" data-received-branch-wrapper hidden>Dinero recibido de otra sucursal
+            <input class="field-input" type="text" name="received_branch_name" maxlength="120" value="{{ old('received_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off">
+        </label>
+        <label class="field-label" data-external-income-wrapper hidden>Nombre de quien entregó el ingreso
+            <input class="field-input" type="text" name="external_income_name" maxlength="160" value="{{ old('external_income_name') }}" placeholder="Escribe el nombre de la persona" autocomplete="off">
+        </label>
+        <label class="field-label" data-sent-branch-wrapper hidden>Dinero enviado a otra sucursal
+            <input class="field-input" type="text" name="sent_branch_name" maxlength="120" value="{{ old('sent_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off">
+        </label>
         <label class="field-label md:col-span-2">Observaciones<textarea class="field-input" name="observations" rows="2" maxlength="1000">{{ old('observations') }}</textarea></label>
         <div class="md:col-span-2 xl:col-span-4"><button class="button-primary" type="submit">Guardar movimiento</button></div>
     </form>
     <script>
         (() => {
             const type = document.getElementById('movement_type');
+            const source = document.getElementById('income_source');
+            const sourceWrapper = document.querySelector('[data-income-source-wrapper]');
+            const receivedWrapper = document.querySelector('[data-received-branch-wrapper]');
             const received = document.querySelector('[name="received_branch_name"]');
+            const externalWrapper = document.querySelector('[data-external-income-wrapper]');
+            const externalName = document.querySelector('[name="external_income_name"]');
+            const sentWrapper = document.querySelector('[data-sent-branch-wrapper]');
             const sent = document.querySelector('[name="sent_branch_name"]');
-            const updateRequiredField = () => {
-                received.required = type.value === 'transfer_receive';
-                sent.required = type.value === 'transfer_send';
+
+            const updateMovementFields = () => {
+                const isIncome = type.value === 'income';
+                sourceWrapper.hidden = !isIncome;
+                source.disabled = !isIncome;
+
+                const isBranchIncome = isIncome && source.value === 'branch';
+                receivedWrapper.hidden = !isBranchIncome;
+                received.disabled = !isBranchIncome;
+                received.required = isBranchIncome;
+
+                const isExternalIncome = isIncome && source.value === 'external';
+                externalWrapper.hidden = !isExternalIncome;
+                externalName.disabled = !isExternalIncome;
+                externalName.required = isExternalIncome;
+
+                sentWrapper.hidden = isIncome;
+                sent.disabled = isIncome;
+                sent.required = false;
             };
-            type.addEventListener('change', updateRequiredField);
-            updateRequiredField();
+
+            type.addEventListener('change', updateMovementFields);
+            source.addEventListener('change', updateMovementFields);
+            updateMovementFields();
         })();
     </script>
 </section>
@@ -126,7 +168,7 @@
     @if($session->status === 'closed')
         <div class="overflow-x-auto"><table class="report-table"><thead><tr><th>Denominación</th><th>Cantidad</th><th>Importe (Bs)</th></tr></thead><tbody>
             @foreach(['Billetes de Bs 10' => '10', 'Billetes de Bs 20' => '20', 'Billetes de Bs 50' => '50', 'Billetes de Bs 100' => '100', 'Billetes de Bs 200' => '200', 'Monedas de Bs 0,50' => '0_5', 'Monedas de Bs 1' => '1', 'Monedas de Bs 2' => '2', 'Monedas de Bs 5' => '5'] as $label => $key)
-                <tr><td>{{ $label }}</td><td>{{ $bobCount?->denomination_counts[$key] ?? '—' }}</td><td>{{ $bobCount?->denomination_counts ? \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents((['10'=>1000,'20'=>2000,'50'=>5000,'100'=>10000,'200'=>20000,'0_5'=>50,'1'=>100,'2'=>200,'5'=>500][$key]) * $bobCount->denomination_counts[$key])) : '—' }}</td></tr>
+                <tr><td>{{ $label }}</td><td>{{ $bobCount?->denomination_counts ? \App\Services\MoneyAmount::localizedInteger($bobCount->denomination_counts[$key] ?? 0) : '—' }}</td><td>{{ $bobCount?->denomination_counts ? \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents((['10'=>1000,'20'=>2000,'50'=>5000,'100'=>10000,'200'=>20000,'0_5'=>50,'1'=>100,'2'=>200,'5'=>500][$key]) * $bobCount->denomination_counts[$key])) : '—' }}</td></tr>
             @endforeach
         </tbody></table></div>
         <p class="mt-3 text-sm">Total contado: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->counted_amount ?? '0.00') }} · Diferencia: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</p>
@@ -137,7 +179,7 @@
                 <p class="mb-3 text-sm text-stone-600">Teórico actual: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong>. El total se obtiene del conteo y su diferencia se conserva para revisión.</p>
                 <div class="grid gap-3 sm:grid-cols-3">
                     @foreach(['10'=>'Billetes Bs 10','20'=>'Billetes Bs 20','50'=>'Billetes Bs 50','100'=>'Billetes Bs 100','200'=>'Billetes Bs 200','0_5'=>'Monedas Bs 0,50','1'=>'Monedas Bs 1','2'=>'Monedas Bs 2','5'=>'Monedas Bs 5'] as $key => $label)
-                        <label class="field-label">{{ $label }}<input class="field-input denomination" type="number" name="denominations[{{ $key }}]" data-denomination="{{ $key }}" min="0" max="1000000" step="1" value="{{ old('denominations.'.$key, 0) }}" required></label>
+                        <label class="field-label">{{ $label }}<input class="field-input denomination" type="text" inputmode="numeric" data-format-number="0" name="denominations[{{ $key }}]" data-denomination="{{ $key }}" value="{{ old('denominations.'.$key, 0) }}" required></label>
                     @endforeach
                 </div>
                 <p class="mt-3 rounded-lg bg-stone-50 p-3">Subtotal billetes: Bs <strong id="notes-total">0,00</strong> · Subtotal monedas: Bs <strong id="coins-total">0,00</strong> · Total contado: Bs <strong id="cash-total">0,00</strong></p>
@@ -172,7 +214,6 @@
 
 @if($session->status === 'closed')
     <section class="report-section"><h2>Cierre y trazabilidad</h2><p><strong>Entrega:</strong> {{ $bobCount?->handed_by_name }} · CI {{ $bobCount?->handed_by_document }} · <strong>Recepción:</strong> {{ $bobCount?->received_by_name }} · CI {{ $bobCount?->received_by_document }}</p><p class="mt-2 text-sm">Jornada cerrada {{ $session->closed_at?->format('d/m/Y H:i') }} · Confirmada por {{ $session->closedBy?->name }}.</p>@if($session->close_observations)<p class="mt-2 text-sm"><strong>Observaciones:</strong> {{ $session->close_observations }}</p>@endif
-        @if($session->counts->where('currency_code', '!=', 'BOB')->isNotEmpty())<div class="mt-4"><h3 class="font-semibold">Cierres históricos en otras monedas · auditoría</h3><table class="report-table"><thead><tr><th>Moneda</th><th>Teórico</th><th>Contado</th><th>Diferencia</th></tr></thead><tbody>@foreach($session->counts->where('currency_code', '!=', 'BOB') as $historicCount)<tr><td>{{ $historicCount->currency_code }}</td><td>{{ \App\Services\MoneyAmount::localized($historicCount->theoretical_amount) }}</td><td>{{ \App\Services\MoneyAmount::localized($historicCount->counted_amount) }}</td><td>{{ \App\Services\MoneyAmount::localized($historicCount->difference_amount) }}</td></tr>@endforeach</tbody></table></div>@endif
     </section>
 @endif
 

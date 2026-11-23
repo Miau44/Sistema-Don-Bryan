@@ -59,7 +59,7 @@ Abre <http://127.0.0.1:8000/ingresar>. Para la demostración local, las cuentas 
 
 ## Reportes e impresora
 
-El PDF y XLSX se generan desde la misma representación de movimientos de `CashReportService` que usa la pantalla y reproducen sus nueve columnas. El PDF usa orientación apaisada A3 para facilitar su lectura. Ventas y operaciones USD/PEN antiguas se conservan y se muestran aparte para auditoría; no se incluyen en los acumulados operativos nuevos.
+El PDF y XLSX se generan desde la misma representacion de movimientos de `CashReportService` que usa la pantalla y reproducen sus nueve columnas. El PDF usa orientacion apaisada A3. El sistema opera y reporta unicamente en bolivianos (BOB); las ventas historicas en BOB se muestran separadas del total diario.
 
 La impresión térmica usa HTML de 72 mm útiles sobre rollo de 80 mm y el controlador Windows. Configura el tamaño del papel y prueba el avance, los márgenes y la densidad con la ZKTeco ZKP8008. El cortador automático no se declara probado hasta verificarlo físicamente. Consulta [docs/RECIBOS_Y_REPORTE_AUTOMATICO.md](docs/RECIBOS_Y_REPORTE_AUTOMATICO.md).
 

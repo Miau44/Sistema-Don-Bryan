@@ -6,7 +6,6 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\CashReceipt;
 use App\Models\CashSession;
-use App\Models\CashSessionBalance;
 use App\Models\CashSessionCount;
 use App\Models\User;
 use App\Services\CashBalanceService;
@@ -105,17 +104,13 @@ class CashSessionFlowTest extends TestCase
         $this->assertSame('-50.00', $next->balances()->where('currency_code', 'BOB')->value('opening_difference'));
     }
 
-    public function test_legacy_open_session_with_empty_foreign_currency_balances_can_close_without_new_foreign_counts(): void
+    public function test_closed_session_counts_and_persists_bolivianos_only(): void
     {
         [$worker, $drawer, $session] = $this->openedSession('1000.00');
-        foreach (['USD', 'PEN'] as $currency) {
-            CashSessionBalance::query()->create(['cash_session_id' => $session->id, 'currency_code' => $currency, 'opening_amount' => '0.00', 'opening_source' => 'legacy']);
-        }
         $denominations = ['10' => 0, '20' => 0, '50' => 0, '100' => 10, '200' => 0, '0_5' => 0, '1' => 0, '2' => 0, '5' => 0];
         app(CashClosureService::class)->close($session, $worker, [], null, (string) Str::uuid(), null, $denominations, $worker->name, '11', 'Admin', '22');
-        $this->assertSame(3, $session->counts()->count());
-        $this->assertSame('0.00', $session->counts()->where('currency_code', 'USD')->value('counted_amount'));
-        $this->assertSame('0.00', $session->counts()->where('currency_code', 'PEN')->value('counted_amount'));
+        $this->assertSame(1, $session->counts()->count());
+        $this->assertSame('1000.00', $session->counts()->where('currency_code', 'BOB')->value('counted_amount'));
     }
 
     public function test_http_open_and_close_use_declared_balance_and_counted_denominations(): void
@@ -163,227 +158,136 @@ class CashSessionFlowTest extends TestCase
         $this->post(route('cash-sessions.movements.store', $session), ['direction' => 'income', 'amount' => '1.00', 'currency_code' => 'BOB', 'concept' => 'Acceso cruzado', 'idempotency_key' => (string) Str::uuid()])->assertForbidden();
     }
 
-    public function test_unified_movement_form_posts_income_and_expense_once_with_optional_reference(): void
+    public function test_movement_form_posts_income_and_expense_with_branch_labels_and_updates_cash_once(): void
     {
         [$worker, $drawer, $session] = $this->openedSession('1000.00');
+        $branchName = Branch::query()->findOrFail($drawer->branch_id)->name;
         $form = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk();
-        $form->assertSee('Otro ingreso')->assertSee('Gasto / otro egreso')
-            ->assertSee('Dinero recibido de otra sucursal')->assertSee('Dinero enviado a otra sucursal')
+        $html = $form->getContent();
+        $this->assertSame(1, preg_match('/<select[^>]*name="movement_type"[^>]*>(.*?)<\/select>/s', $html, $typeSelect));
+        $this->assertSame(2, preg_match_all('/<option\b/', $typeSelect[1]));
+        $this->assertStringContainsString('value="income"', $typeSelect[1]);
+        $this->assertStringContainsString('value="expense"', $typeSelect[1]);
+        $this->assertStringNotContainsString('transfer_receive', $typeSelect[1]);
+        $this->assertStringNotContainsString('transfer_send', $typeSelect[1]);
+        $form->assertSee('Dinero recibido de otra sucursal')->assertSee('Dinero enviado a otra sucursal')
             ->assertSee('type="text" name="received_branch_name"', false)
             ->assertSee('type="text" name="sent_branch_name"', false)
+            ->assertSee('value="external"', false)
+            ->assertSee('name="external_income_name"', false)
             ->assertSee('name="observations"', false)
+            ->assertSee('data-income-source-wrapper', false)
+            ->assertSee('const isIncome = type.value === \'income\';', false)
             ->assertDontSee('name="counterparty_branch_id"', false)
             ->assertDontSee('cash-sessions.transfers.store', false);
 
-        $income = ['movement_type' => 'income', 'amount' => '20.00', 'concept' => 'Aporte de caja', 'reference' => 'ING-20', 'observations' => 'Entrega del administrador', 'idempotency_key' => (string) Str::uuid()];
+        $income = ['movement_type' => 'income', 'amount' => '20.00', 'concept' => 'Aporte de caja', 'reference' => 'ING-20', 'observations' => 'Entrega del administrador', 'received_branch_name' => $branchName, 'idempotency_key' => (string) Str::uuid()];
         $this->post(route('cash-sessions.movements.store', $session), $income)->assertRedirect();
         $this->post(route('cash-sessions.movements.store', $session), $income)->assertRedirect();
-        $this->post(route('cash-sessions.movements.store', $session), [
-            'movement_type' => 'expense', 'amount' => '5.00', 'concept' => 'Compra de bolsas', 'observations' => 'Para empaque', 'idempotency_key' => (string) Str::uuid(),
-        ])->assertRedirect();
+        $expense = ['movement_type' => 'expense', 'amount' => '5.00', 'concept' => 'Compra de bolsas', 'observations' => 'Para empaque', 'sent_branch_name' => $branchName, 'idempotency_key' => (string) Str::uuid()];
+        $this->post(route('cash-sessions.movements.store', $session), $expense)->assertRedirect();
 
         $this->assertSame(2, $session->movements()->count());
         $this->assertSame('1015.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $this->assertSame('20.00', $session->movements()->where('direction', 'income')->value('amount'));
         $this->assertSame('5.00', $session->movements()->where('direction', 'expense')->value('amount'));
-        $this->assertSame('Entrega del administrador', $session->movements()->where('direction', 'income')->value('observations'));
+        $this->assertSame($branchName, $session->movements()->where('direction', 'income')->value('received_branch_name'));
+        $this->assertSame($branchName, $session->movements()->where('direction', 'expense')->value('sent_branch_name'));
+        $this->assertSame(0, $session->transferRequests()->count());
+
+        $report = app(CashReportService::class)->forSession($session);
+        $incomeRow = collect($report['movement_history'])->firstWhere('detail', 'Aporte de caja');
+        $expenseRow = collect($report['movement_history'])->firstWhere('detail', 'Compra de bolsas');
+        $this->assertSame('20.00', $incomeRow['income']);
+        $this->assertNull($incomeRow['expense']);
+        $this->assertSame($branchName, $incomeRow['received_branch']);
+        $this->assertNull($incomeRow['sent_branch']);
+        $this->assertNull($expenseRow['income']);
+        $this->assertSame('5.00', $expenseRow['expense']);
+        $this->assertSame($branchName, $expenseRow['sent_branch']);
+        $this->assertSame('0.00', $report['transfer_totals']['received']);
+        $this->assertSame('0.00', $report['transfer_totals']['sent']);
+        $this->assertSame('20.00', $report['manual_totals']['income']);
+        $this->assertSame('5.00', $report['manual_totals']['expense']);
+
         $page = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk();
         $table = $this->movementTableFromHtml($page->getContent());
-        $this->assertSame(['CÓDIGO', 'FECHA Y HORA', 'DETALLE', 'INGRESO', 'EGRESO', 'SALDO EN CAJA', 'DINERO RECIBIDO DE OTRA SUCURSAL', 'DINERO ENVIADO A OTRA SUCURSAL', 'OBSERVACIONES'], $table['headers']);
+        $this->assertSame('INGRESO', $table['headers'][3]);
+        $this->assertSame('EGRESO', $table['headers'][4]);
+        $incomeTableRow = collect($table['rows'])->first(fn (array $row): bool => $row[2] === 'Aporte de caja');
+        $expenseTableRow = collect($table['rows'])->first(fn (array $row): bool => $row[2] === 'Compra de bolsas');
+        $this->assertSame('Bs 20,00', $incomeTableRow[3]);
+        $this->assertSame('—', $incomeTableRow[4]);
+        $this->assertSame($branchName, $incomeTableRow[6]);
+        $this->assertSame('—', $incomeTableRow[7]);
+        $this->assertSame('—', $expenseTableRow[3]);
+        $this->assertSame('Bs 5,00', $expenseTableRow[4]);
+        $this->assertSame('—', $expenseTableRow[6]);
+        $this->assertSame($branchName, $expenseTableRow[7]);
         $page->assertSee('Entrega del administrador')->assertSee('Para empaque')->assertSee('Bs 1.015,00');
         $this->post(route('cash-sessions.movements.store', $session), [
-            'movement_type' => 'income', 'amount' => '1.00', 'concept' => 'No duplicar sucursal',
-            'received_branch_name' => 'Sucursal Origen', 'sent_branch_name' => 'Sucursal Destino',
+            'movement_type' => 'income', 'amount' => '1.00', 'concept' => 'Doble sucursal',
+            'received_branch_name' => 'Sucursal origen', 'sent_branch_name' => 'Sucursal destino',
             'idempotency_key' => (string) Str::uuid(),
         ])->assertRedirect()->assertSessionHasErrors(['received_branch_name', 'sent_branch_name']);
+        $this->post(route('cash-sessions.movements.store', $session), [
+            'movement_type' => 'transfer_receive', 'amount' => '1.00', 'concept' => 'Tipo anterior',
+            'idempotency_key' => (string) Str::uuid(),
+        ])->assertRedirect()->assertSessionHasErrors('movement_type');
         $this->assertSame(2, $session->movements()->count());
         $this->assertSame('1015.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $incomeAudit = AuditLog::query()->where('action', 'movimiento_caja_registrado')->get()->first(fn (AuditLog $entry): bool => ($entry->metadata['concept'] ?? null) === 'Aporte de caja');
         $this->assertSame('ING-20', $incomeAudit?->metadata['reference']);
         $this->assertSame('Entrega del administrador', $incomeAudit?->metadata['observations']);
+        $this->assertSame($branchName, $incomeAudit?->metadata['received_branch_name']);
     }
 
-    public function test_typed_transfer_declarations_are_auditable_and_do_not_change_cash_until_admin_confirms(): void
+    public function test_external_income_is_recorded_with_its_origin_and_directional_fields(): void
     {
-        [$workerA, $drawerA, $sessionA] = $this->openedSession('500.00');
-        $workerB = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
-        $drawerB = $workerB->assignedCashDrawers()->firstOrFail();
-        $sessionB = app(CashSessionService::class)->open($workerB, $drawerB->id, (string) Str::uuid(), '300.00');
-        $branchA = Branch::query()->findOrFail($drawerA->branch_id);
-        $branchB = Branch::query()->findOrFail($drawerB->branch_id);
+        [$worker, $drawer, $session] = $this->openedSession('500.00');
+        $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
+            ->assertSee('Persona externa (familia o apoyo)')
+            ->assertSee('Nombre de quien entregó el ingreso');
 
-        $send = ['movement_type' => 'transfer_send', 'amount' => '100.00', 'sent_branch_name' => $branchB->name, 'concept' => 'Traslado de efectivo', 'reference' => 'TR-100', 'observations' => 'Dinero enviado por Don Bryan', 'idempotency_key' => (string) Str::uuid()];
-        $this->post(route('cash-sessions.movements.store', $sessionA), $send)->assertRedirect();
-        $this->post(route('cash-sessions.movements.store', $sessionA), $send)->assertRedirect();
-        $this->post(route('cash-sessions.movements.store', $sessionA), [...$send, 'amount' => '101.00'])->assertRedirect()->assertSessionHasErrors('idempotency_key');
-        $sendRequest = $sessionA->transferRequests()->firstOrFail();
-        $this->assertSame($branchB->name, $sendRequest->counterparty_branch_name);
-        $this->assertSame('Traslado de efectivo', $sendRequest->concept);
-        $this->assertSame('Dinero enviado por Don Bryan', $sendRequest->observations);
-        $this->assertSame('pending', $sendRequest->status);
-        $this->assertSame(1, $sessionA->transferRequests()->count());
-
-        $receive = ['movement_type' => 'transfer_receive', 'amount' => '100.00', 'received_branch_name' => $branchA->name, 'concept' => 'Recepción de efectivo', 'reference' => 'TR-100', 'observations' => 'Dinero pedido por July', 'idempotency_key' => (string) Str::uuid()];
-        $this->actingAs($workerB)->post(route('cash-sessions.movements.store', $sessionB), $receive)->assertRedirect();
-        $receiveRequest = $sessionB->transferRequests()->firstOrFail();
-        $sendRequest->refresh();
-        $this->assertSame($branchA->name, $receiveRequest->counterparty_branch_name);
-        $this->assertSame('matched', $sendRequest->status);
-        $this->assertSame('matched', $receiveRequest->status);
-        $this->assertSame(0, $sessionA->movements()->count());
-        $this->assertSame(0, $sessionB->movements()->count());
-        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
-        $this->assertSame('300.00', app(CashBalanceService::class)->forSession($sessionB)['BOB']['theoretical']);
-
-        $reportPage = $this->actingAs($workerA)->get(route('cash-sessions.show', $sessionA))->assertOk();
-        $reportPage->assertSee($branchB->name)->assertSee('Traslado de efectivo')->assertSee('Conciliado');
-        $this->actingAs($workerB)->get(route('cash-sessions.show', $sessionB))->assertOk()->assertSee($branchA->name)->assertSee('Recepción de efectivo');
-        $pdfVariables = app(CashReportService::class)->forSession($sessionA);
-        $pdfVariables['isPdf'] = true;
-        $pdfHtml = view('cash-sessions.pdf', $pdfVariables)->render();
-        $pdfTable = $this->movementTableFromHtml($pdfHtml);
-        $this->assertCount(9, $pdfTable['headers']);
-        $this->assertStringContainsString($branchB->name, $pdfHtml);
-        $this->assertStringContainsString('Traslado de efectivo', $pdfHtml);
-        $this->actingAs($workerA)->get(route('cash-sessions.pdf', $sessionA))->assertOk()->assertSee('%PDF', false);
-
-        $declarationAudit = AuditLog::query()->where('action', 'traslado_sucursal_declarado')->get()->first(fn (AuditLog $entry): bool => ($entry->metadata['counterparty_branch_name'] ?? null) === $branchB->name);
-        $this->assertSame('Traslado de efectivo', $declarationAudit?->metadata['concept']);
-        $this->assertSame('TR-100', $declarationAudit?->metadata['reference']);
-        $this->assertSame('Dinero enviado por Don Bryan', $declarationAudit?->metadata['observations']);
-        $this->actingAs($workerA)->post(route('cash-transfers.approve', $sendRequest))->assertForbidden();
-        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
-
-        $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
-        $this->actingAs($admin)->get(route('cash-transfers.index'))->assertOk()->assertSee($branchB->name)->assertSee('Traslado de efectivo');
-        $this->post(route('cash-transfers.approve', $sendRequest))->assertRedirect();
-        $this->assertSame('confirmed', $sendRequest->fresh()->status);
-        $this->assertSame('400.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
-        $this->assertSame('400.00', app(CashBalanceService::class)->forSession($sessionB)['BOB']['theoretical']);
-        $this->assertSame(1, $sessionA->movements()->where('source_type', 'internal_transfer')->count());
-        $this->assertSame(1, $sessionB->movements()->where('source_type', 'internal_transfer')->count());
-        $this->assertStringContainsString($branchB->name, $sessionA->movements()->where('source_type', 'internal_transfer')->firstOrFail()->concept);
-
-        $download = $this->get(route('cash-sessions.excel', $sessionA))->assertOk()->assertDownload();
-        $path = tempnam(sys_get_temp_dir(), 'cash-transfer-report-');
-        try {
-            file_put_contents($path, $download->streamedContent());
-            $rows = IOFactory::load($path)->getActiveSheet()->toArray();
-            $export = implode("\n", array_map(fn (array $row): string => implode(' | ', array_map('strval', $row)), $rows));
-            $this->assertStringContainsString($branchB->name, $export);
-            $this->assertStringContainsString('Traslado de efectivo', $export);
-            $header = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === 'CÓDIGO' && ($row[2] ?? null) === 'DETALLE');
-            $this->assertSame(['CÓDIGO', 'FECHA Y HORA', 'DETALLE', 'INGRESO', 'EGRESO', 'SALDO EN CAJA', 'DINERO RECIBIDO DE OTRA SUCURSAL', 'DINERO ENVIADO A OTRA SUCURSAL', 'OBSERVACIONES'], array_slice($header ?? [], 0, 9));
-            $transferCode = 'TRF-'.str_pad((string) $sendRequest->id, 8, '0', STR_PAD_LEFT);
-            $transferRow = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === $transferCode);
-            $this->assertNotNull($transferRow);
-            $this->assertSame('—', $transferRow[3]);
-            $this->assertSame('Bs 100,00', $transferRow[4]);
-            $this->assertStringContainsString($branchB->name.' · Confirmado', $transferRow[7]);
-            $this->assertSame('Dinero enviado por Don Bryan', $transferRow[8]);
-            $this->assertSame(1, substr_count($export, $transferCode));
-            $this->assertStringContainsString('Dinero enviado por Don Bryan', $export);
-        } finally {
-            @unlink($path);
-        }
-
-        $confirmationAudit = AuditLog::query()->where('action', 'traslado_sucursal_confirmado')->firstOrFail();
-        $this->assertSame($branchB->name, $confirmationAudit->metadata['destination_branch']);
-        $this->assertSame('TR-100', $confirmationAudit->metadata['reference']);
-        $this->assertSame($branchA->name, $confirmationAudit->metadata['origin_branch']);
-        $this->get(route('audit.index'))->assertOk()->assertSee($branchB->name)->assertSee('Traslado de efectivo');
-    }
-
-    public function test_unknown_typed_branch_stays_pending_until_admin_identifies_and_confirms_once(): void
-    {
-        [$workerA, $drawerA, $sessionA] = $this->openedSession('500.00');
-        $workerB = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
-        $drawerB = $workerB->assignedCashDrawers()->firstOrFail();
-        $sessionB = app(CashSessionService::class)->open($workerB, $drawerB->id, (string) Str::uuid(), '300.00');
-        $branchA = Branch::query()->findOrFail($drawerA->branch_id);
-        $branchB = Branch::query()->findOrFail($drawerB->branch_id);
-        $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
-
-        $this->actingAs($workerA)->post(route('cash-sessions.movements.store', $sessionA), [
-            'movement_type' => 'transfer_send', 'amount' => '100.00', 'sent_branch_name' => 'Oficina Ceja',
-            'concept' => 'Dinero pedido por July', 'observations' => 'Entregado en oficina', 'reference' => 'CEJA-100',
+        $this->post(route('cash-sessions.movements.store', $session), [
+            'movement_type' => 'income', 'income_source' => 'external', 'amount' => '60.00',
+            'concept' => 'Apoyo para la caja', 'external_income_name' => '',
             'idempotency_key' => (string) Str::uuid(),
-        ])->assertRedirect();
-        $declaration = $sessionA->transferRequests()->firstOrFail();
-        $this->assertSame('pending_identification', $declaration->status);
-        $this->assertNull($declaration->counterparty_branch_id);
-        $this->assertSame('Oficina Ceja', $declaration->counterparty_branch_name);
-        $this->assertSame('Entregado en oficina', $declaration->observations);
-        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
+        ])->assertRedirect()->assertSessionHasErrors('external_income_name');
+        $this->assertSame(0, $session->movements()->count());
 
-        $pendingPage = $this->actingAs($workerA)->get(route('cash-sessions.show', $sessionA))->assertOk()
-            ->assertSee('Oficina Ceja')->assertSee('Pendiente de identificación')->assertSee('Bs 100,00')->assertSee('Entregado en oficina');
-        $pendingTable = $this->movementTableFromHtml($pendingPage->getContent());
-        $this->assertSame(9, count($pendingTable['headers']));
-        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
-
-        $this->actingAs($workerA)->post(route('cash-transfers.identify', $declaration), ['counterparty_branch_id' => $branchB->id])->assertForbidden();
-        $this->actingAs($admin)->post(route('cash-transfers.identify', $declaration), ['counterparty_branch_id' => $branchB->id])->assertRedirect();
-        $this->assertSame('pending', $declaration->fresh()->status);
-        $this->assertSame((int) $branchB->id, (int) $declaration->fresh()->counterparty_branch_id);
-        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
-
-        $this->actingAs($workerB)->post(route('cash-sessions.movements.store', $sessionB), [
-            'movement_type' => 'transfer_receive', 'amount' => '100.00', 'received_branch_name' => $branchA->name,
-            'concept' => 'Dinero pedido por July', 'observations' => 'Recepción conforme', 'reference' => 'CEJA-100',
+        $this->post(route('cash-sessions.movements.store', $session), [
+            'movement_type' => 'income', 'income_source' => 'external', 'amount' => '60.00',
+            'concept' => 'Apoyo para la caja', 'external_income_name' => 'Dana',
             'idempotency_key' => (string) Str::uuid(),
-        ])->assertRedirect();
-        $declaration->refresh();
-        $this->assertSame('matched', $declaration->status);
-        $pendingReceiveRow = app(CashReportService::class)->forSession($sessionB)['movement_history'][0];
-        $this->assertSame($branchA->name.' · Conciliado · pendiente de autorización · Bs 100,00', $pendingReceiveRow['received_branch']);
-        $this->assertNull($pendingReceiveRow['income']);
-        $this->assertNull($pendingReceiveRow['expense']);
-        $this->assertSame('300.00', $pendingReceiveRow['balance']);
-        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->actingAs($admin)->post(route('cash-transfers.approve', $declaration))->assertRedirect();
-        $this->assertSame('confirmed', $declaration->fresh()->status);
-        $this->assertSame('400.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
-        $this->assertSame('400.00', app(CashBalanceService::class)->forSession($sessionB)['BOB']['theoretical']);
-        $this->assertSame(1, $sessionA->movements()->where('source_type', 'internal_transfer')->count());
-        $confirmedReceiveRow = app(CashReportService::class)->forSession($sessionB)['movement_history'][0];
-        $this->assertSame($branchA->name.' · Confirmado', $confirmedReceiveRow['received_branch']);
-        $this->assertSame('100.00', $confirmedReceiveRow['income']);
-        $this->assertNull($confirmedReceiveRow['expense']);
-        $this->assertSame('400.00', $confirmedReceiveRow['balance']);
-        $confirmedPage = $this->actingAs($workerA)->get(route('cash-sessions.show', $sessionA))->assertOk();
-        $code = 'TRF-'.str_pad((string) $declaration->id, 8, '0', STR_PAD_LEFT);
-        $confirmedPage->assertSee('Confirmado');
-        $this->assertSame(1, substr_count($confirmedPage->getContent(), $code));
-        $this->assertSame(1, substr_count($confirmedPage->getContent(), 'Oficina Ceja'));
-        $this->assertSame('400.00', app(CashBalanceService::class)->forSession($sessionA)['BOB']['theoretical']);
+        $movement = $session->movements()->firstOrFail();
+        $this->assertSame('income', $movement->direction);
+        $this->assertSame('60.00', $movement->amount);
+        $this->assertSame('external', $movement->income_source);
+        $this->assertSame('Dana', $movement->external_income_name);
+        $this->assertNull($movement->received_branch_name);
+        $this->assertNull($movement->sent_branch_name);
+        $this->assertSame('560.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
 
-        $excelResponse = $this->actingAs($workerA)->get(route('cash-sessions.excel', $sessionA))->assertOk()->assertDownload();
-        $path = tempnam(sys_get_temp_dir(), 'cash-unified-report-');
-        try {
-            file_put_contents($path, $excelResponse->streamedContent());
-            $rows = IOFactory::load($path)->getActiveSheet()->toArray();
-            $header = collect($rows)->first(fn (array $row): bool => ($row[0] ?? null) === 'CÓDIGO' && ($row[2] ?? null) === 'DETALLE');
-            $this->assertSame(['CÓDIGO', 'FECHA Y HORA', 'DETALLE', 'INGRESO', 'EGRESO', 'SALDO EN CAJA', 'DINERO RECIBIDO DE OTRA SUCURSAL', 'DINERO ENVIADO A OTRA SUCURSAL', 'OBSERVACIONES'], array_slice($header ?? [], 0, 9));
-            $excelText = implode("\n", array_map(fn (array $row): string => implode(' | ', array_map('strval', $row)), $rows));
-            $this->assertSame(1, substr_count($excelText, $code));
-            $this->assertStringContainsString('Oficina Ceja', $excelText);
-            $this->assertStringContainsString('Confirmado', $excelText);
-            $this->assertStringContainsString('Entregado en oficina', $excelText);
-        } finally {
-            @unlink($path);
-        }
+        $report = app(CashReportService::class)->forSession($session);
+        $openingRow = $report['movement_history'][0];
+        $externalRow = collect($report['movement_history'])->first(fn (array $row): bool => str_contains($row['detail'], 'Ingreso externo'));
+        $this->assertSame('APERTURA', $openingRow['code']);
+        $this->assertSame('500.00', $openingRow['balance']);
+        $this->assertSame('Ingreso externo · Dana · Apoyo para la caja', $externalRow['detail']);
+        $this->assertSame('60.00', $externalRow['income']);
+        $this->assertNull($externalRow['expense']);
+        $this->assertSame('60.00', $report['manual_totals']['income']);
 
-        $pdfVariables = app(CashReportService::class)->forSession($sessionA);
-        $pdfVariables['isPdf'] = true;
-        $pdfHtml = view('cash-sessions.pdf', $pdfVariables)->render();
-        $pdfTable = $this->movementTableFromHtml($pdfHtml);
-        $this->assertSame(9, count($pdfTable['headers']));
-        $this->assertSame(1, substr_count($pdfHtml, $code));
-        $this->assertStringContainsString('Oficina Ceja', $pdfHtml);
-        $this->assertStringContainsString('Confirmado', $pdfHtml);
-        $this->assertStringContainsString('Entregado en oficina', $pdfHtml);
+        $page = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk();
+        $table = $this->movementTableFromHtml($page->getContent());
+        $openingTableRow = collect($table['rows'])->first(fn (array $row): bool => $row[0] === 'APERTURA');
+        $externalTableRow = collect($table['rows'])->first(fn (array $row): bool => str_contains($row[2], 'Ingreso externo'));
+        $this->assertSame('Bs 500,00', $openingTableRow[5]);
+        $this->assertSame('Bs 60,00', $externalTableRow[3]);
+        $this->assertSame('Ingreso externo · Dana · Apoyo para la caja', $externalTableRow[2]);
     }
 
     public function test_cross_branch_transfer_waits_for_matching_declarations_and_admin_confirmation(): void
@@ -471,9 +375,16 @@ class CashSessionFlowTest extends TestCase
         $this->assertNotEmpty($tableMatches, 'No se encontró la tabla unificada de movimientos.');
         preg_match('/<thead>(.*?)<\/thead>/s', $tableMatches[1], $theadMatches);
         preg_match_all('/<th[^>]*>(.*?)<\/th>/s', $theadMatches[1] ?? '', $headerMatches);
+        preg_match_all('/<tr class="movement-status-[^"]+">(.*?)<\/tr>/s', $tableMatches[1], $rowMatches);
+        $rows = array_map(function (string $rowHtml): array {
+            preg_match_all('/<td[^>]*>(.*?)<\/td>/s', $rowHtml, $cellMatches);
+
+            return array_map(fn (string $cell): string => trim(html_entity_decode(strip_tags($cell), ENT_QUOTES | ENT_HTML5, 'UTF-8')), $cellMatches[1] ?? []);
+        }, $rowMatches[1] ?? []);
 
         return [
             'headers' => array_map(fn (string $header): string => trim(html_entity_decode(strip_tags($header), ENT_QUOTES | ENT_HTML5, 'UTF-8')), $headerMatches[1] ?? []),
+            'rows' => $rows,
             'html' => $tableMatches[1],
         ];
     }

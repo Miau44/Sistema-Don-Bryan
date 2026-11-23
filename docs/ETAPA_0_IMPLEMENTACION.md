@@ -9,9 +9,9 @@ Auditoría técnica: 18/11/2026. Aplicación local, zona `America/La_Paz`. Datos
 | D01 | Hecho | Sucursales con UUID/código únicos, estados, consulta y motivo de activación. `/sucursales` | Verificación de aislamiento al listar/abrir rutas |
 | D02 | Hecho | Login con sesión, sin registro público, baja lógica, asignaciones con períodos; administración puede crear cargos adicionales. Solo autoridad administradora puede crear, cambiar o desactivar cuentas administradoras. | Pruebas de sesión, asignaciones y protección de administrador |
 | D03 | Hecho | Permisos configurables, políticas, gates y middleware; se filtran sucursales y cajas asignadas en servidor y Livewire. Los permisos delegados no permiten elevar cuentas a administrador. | `BranchIsolationTest`, `RolePermissionsTest` |
-| D04 | Hecho | Cajas por sucursal, BOB/USD/PEN, responsable, inicio/fin de período. | Migraciones + seed demo; prueba de caja asignada |
+| D04 | Hecho | Cajas por sucursal, unicamente BOB, responsable, inicio/fin de periodo. | Migraciones + seed demo; prueba de caja asignada |
 | D05 | Pendiente | Saldos por sucursal/caja, etapa 1. | Fuera del alcance autorizado |
-| D06 | Pendiente | Consolidado de saldos por moneda, etapa 1. | Fuera del alcance autorizado |
+| D06 | Implementado | Consolidado de saldos por sucursal, unicamente BOB. |
 | D07 | Pendiente | Gerencia avanzada, etapa 9. | Fuera del alcance autorizado |
 | D08 | Pendiente | Gerencia avanzada, etapa 9. | Fuera del alcance autorizado |
 | D09 | Hecho | Bitácora append-only con actor, hora, entidad, motivo y contexto; `/auditoria`. | Acciones administrativas y sesiones registradas |
@@ -24,8 +24,8 @@ Auditoría técnica: 18/11/2026. Aplicación local, zona `America/La_Paz`. Datos
 | T03 | Pendiente | Egreso por compra, etapa 2 |
 | T04 | Pendiente | Libro de movimientos, etapa 1 |
 | T05 | Pendiente | Traslados, etapa 5 |
-| T06 | Pendiente | Divisas, etapa 5 |
-| T07 | Pendiente | Divisas BOB/USD/PEN, etapa 5 |
+| T06 | Fuera de alcance | No se habilitan monedas distintas de BOB. |
+| T07 | Fuera de alcance | No se habilitan monedas distintas de BOB. |
 | T08 | Pendiente | Arqueo y foto privada, etapa 1 |
 | T09 | Pendiente | Cierre de jornada, etapa 1 |
 | T10 | Pendiente | Cierre de sucursal, etapa 1 |

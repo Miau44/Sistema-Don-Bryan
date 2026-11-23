@@ -34,7 +34,9 @@ class OwnerDemonstrationSeederTest extends TestCase
         $report = app(CashReportService::class)->forSession($sessionOne);
         $this->assertSame('8.100000', $report['receipt_totals']['weight']);
         $this->assertSame('11113.00', $report['receipt_totals']['paid']);
-        $this->assertSame(5, count($report['movement_history']));
+        $this->assertSame(6, count($report['movement_history']));
+        $this->assertSame('APERTURA', $report['movement_history'][0]['code']);
+        $this->assertSame('20000.00', $report['movement_history'][0]['balance']);
         $this->assertSame('9087.00', $report['balances']['BOB']['theoretical']);
 
         $closed = CashSession::query()->where('status', 'closed')->firstOrFail();

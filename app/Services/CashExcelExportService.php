@@ -32,19 +32,19 @@ class CashExcelExportService
         $session = $report['session'];
         $sheet = (new Spreadsheet)->getActiveSheet();
         $sheet->setTitle('Reporte Diario');
-        foreach (['A' => 30, 'B' => 22, 'C' => 22, 'D' => 14, 'E' => 18, 'F' => 18, 'G' => 28, 'H' => 28, 'I' => 32, 'J' => 20, 'K' => 14] as $column => $width) {
+        foreach (['A' => 30, 'B' => 22, 'C' => 22, 'D' => 14, 'E' => 18, 'F' => 18, 'G' => 28, 'H' => 28, 'I' => 32, 'J' => 20, 'K' => 14, 'L' => 26] as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
         }
         $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
-        $sheet->mergeCells('A1:K1');
+        $sheet->mergeCells('A1:L1');
         $this->text($sheet, 'A1', 'REPORTE DIARIO · '.$session->branch_name_snapshot.' · BOLIVIANOS');
-        $sheet->mergeCells('A2:K2');
+        $sheet->mergeCells('A2:L2');
         $this->text($sheet, 'A2', 'Sucursal '.$session->branch_code_snapshot.' · Caja '.$session->cash_drawer_code_snapshot.' · Fecha '.$session->work_date->format('d/m/Y').' · '.$session->user->name);
-        $sheet->mergeCells('A3:K3');
+        $sheet->mergeCells('A3:L3');
         $this->text($sheet, 'A3', 'Saldo inicial Bs '.MoneyAmount::localized($report['balances']['BOB']['opening'] ?? '0.00').' · Saldo teórico Bs '.MoneyAmount::localized($report['balances']['BOB']['theoretical'] ?? '0.00').' · Estado '.($session->status === 'open' ? 'Abierta' : 'Cerrada'));
-        $sheet->mergeCells('A5:K5');
+        $sheet->mergeCells('A5:L5');
         $this->text($sheet, 'A5', 'COMPRAS DE ORO Y RECIBOS');
-        $headers = ['Código (recibo)', 'Cliente', 'Procedencia', 'Peso (g)', 'Precio / g (Bs)', 'Subtotal (Bs)', 'Fecha', 'Hora', 'Acumulado gramos', 'Acumulado pagado (Bs)', 'Ley (%)'];
+        $headers = ['Código (recibo)', 'Cliente', 'Procedencia', 'Peso (g)', 'Precio / g (Bs)', 'Subtotal (Bs)', 'Fecha', 'Hora', 'Acumulado gramos', 'Acumulado pagado (Bs)', 'Ley (%)', 'Estado'];
         foreach ($headers as $index => $header) {
             $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).'6', $header);
         }
@@ -53,14 +53,18 @@ class CashExcelExportService
             $codeCell = 'A'.$row;
             $this->text($sheet, $codeCell, $receipt->identifier->code);
             $sheet->getCell($codeCell)->getHyperlink()->setUrl(route('cash-receipts.show', [$session, $receipt]));
-            $values = [$receipt->customer_name ?? 'Histórico', $receipt->origin ?? '—', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2), MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($report['receipt_running'][$receipt->id]['weight']), MoneyAmount::localized($report['receipt_running'][$receipt->id]['paid']), MoneyAmount::localizedDecimal($receipt->gold_purity)];
+            $payment = $report['receipt_running'][$receipt->id];
+            $paymentStatus = $payment['payment_status'] === 'Pagado'
+                ? 'Pagado'
+                : ($payment['payment_status'] === 'Pendiente' ? 'Pendiente' : 'Parcial');
+            $values = [$receipt->customer_name ?? 'Histórico', $receipt->origin ?? '—', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2), MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($payment['weight']), MoneyAmount::localized($payment['paid']), MoneyAmount::localizedDecimal($receipt->gold_purity), $paymentStatus];
             foreach ($values as $index => $value) {
                 $this->text($sheet, Coordinate::stringFromColumnIndex($index + 2).$row, (string) $value);
             }
             $row++;
         }
         if ($row === 7) {
-            $sheet->mergeCells('A7:K7');
+            $sheet->mergeCells('A7:L7');
             $this->text($sheet, 'A7', 'Sin compras de oro registradas.');
             $row++;
         }
@@ -68,6 +72,7 @@ class CashExcelExportService
         $this->text($sheet, 'A'.$row, 'TOTALES DEL DÍA');
         $this->text($sheet, 'D'.$row, MoneyAmount::localizedDecimal($report['receipt_totals']['weight']).' g');
         $this->text($sheet, 'F'.$row, MoneyAmount::localized($report['receipt_totals']['paid']));
+        $this->text($sheet, 'K'.$row, $report['receipt_totals']['average_purity'] !== null ? MoneyAmount::localizedDecimal($report['receipt_totals']['average_purity']).' %' : '—');
         $row += 2;
         $sheet->mergeCells('A'.$row.':I'.$row);
         $this->text($sheet, 'A'.$row, 'GASTOS Y MOVIMIENTOS DE CAJA · Bs');
@@ -149,19 +154,6 @@ class CashExcelExportService
                 $row++;
             }
         }
-        $historicCounts = $session->counts->where('currency_code', '!=', 'BOB');
-        if ($historicCounts->isNotEmpty()) {
-            $row += 1;
-            $this->text($sheet, 'A'.$row, 'CIERRES HISTÓRICOS EN OTRAS MONEDAS · AUDITORÍA');
-            $row++;
-            foreach ($historicCounts as $historicCount) {
-                $this->text($sheet, 'A'.$row, $historicCount->currency_code);
-                $this->text($sheet, 'B'.$row, 'Teórico '.MoneyAmount::localized($historicCount->theoretical_amount));
-                $this->text($sheet, 'C'.$row, 'Contado '.MoneyAmount::localized($historicCount->counted_amount));
-                $this->text($sheet, 'D'.$row, 'Diferencia '.MoneyAmount::localized($historicCount->difference_amount));
-                $row++;
-            }
-        }
         if ($report['legacy_receipts']->isNotEmpty()) {
             $row += 1;
             $sheet->mergeCells('A'.$row.':F'.$row);
@@ -187,11 +179,11 @@ class CashExcelExportService
                 $row++;
             }
         }
-        $sheet->getStyle('A1:K1')->applyFromArray(['font' => ['bold' => true, 'size' => 15, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '292524']], 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER]]);
-        foreach ([6 => 'K', $movementHeader => 'I'] as $headerRow => $lastColumn) {
+        $sheet->getStyle('A1:L1')->applyFromArray(['font' => ['bold' => true, 'size' => 15, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '292524']], 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER]]);
+        foreach ([6 => 'L', $movementHeader => 'I'] as $headerRow => $lastColumn) {
             $sheet->getStyle('A'.$headerRow.':'.$lastColumn.$headerRow)->applyFromArray(['font' => ['bold' => true], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E7E5E4']], 'alignment' => ['wrapText' => true], 'borders' => ['bottom' => ['borderStyle' => Border::BORDER_THIN]]]);
         }
-        $sheet->getStyle('A1:K'.$row)->getAlignment()->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
+        $sheet->getStyle('A1:L'.$row)->getAlignment()->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
         $sheet->freezePane('A7');
         $sheet->getParent()->getProperties()->setCreator('Sistema Don Bryan')->setTitle('Reporte Diario '.$session->work_date->format('d/m/Y'));
 
