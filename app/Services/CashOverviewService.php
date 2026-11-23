@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Branch;
 use App\Models\CashDrawer;
 use App\Models\CashSession;
-use App\Models\Currency;
 use DomainException;
 
 class CashOverviewService
@@ -15,7 +14,7 @@ class CashOverviewService
     /** @return array{currencies: array<int, string>, branches: array<int, array<string, mixed>>, totals: array<string, array{current: string, last_close: string}>} */
     public function forManagement(): array
     {
-        $currencyCodes = Currency::query()->whereIn('code', ['BOB', 'USD', 'PEN'])->orderBy('code')->pluck('code')->all();
+        $currencyCodes = ['BOB'];
         $branches = Branch::query()
             ->with(['cashDrawers' => fn ($query) => $query->with([
                 'sessions' => fn ($sessions) => $sessions->with('counts')->orderByDesc('work_date'),

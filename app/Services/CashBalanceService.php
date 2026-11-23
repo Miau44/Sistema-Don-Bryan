@@ -13,6 +13,10 @@ class CashBalanceService
         $balances = [];
 
         foreach ($session->balances()->with('currency')->orderBy('currency_code')->get() as $opening) {
+            if ($opening->currency_code !== 'BOB') {
+                throw new DomainException('Las jornadas solo admiten saldos en bolivianos.');
+            }
+
             $balances[$opening->currency_code] = [
                 'opening_cents' => MoneyAmount::toCents($opening->opening_amount),
                 'income_cents' => 0,
@@ -21,6 +25,10 @@ class CashBalanceService
         }
 
         foreach ($session->movements()->orderBy('id')->cursor() as $movement) {
+            if ($movement->currency_code !== 'BOB') {
+                throw new DomainException('Las jornadas solo admiten movimientos en bolivianos.');
+            }
+
             if (! isset($balances[$movement->currency_code])) {
                 throw new DomainException('El movimiento usa una moneda que no está en el saldo de apertura.');
             }

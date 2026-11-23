@@ -57,7 +57,9 @@ class InternalCodeGenerator
                     $sequence->current_number++;
                     $sequence->save();
 
-                    $code = sprintf('INT-%s-%s-%04d-%06d', strtoupper($type->code), $scopeToken, $year, $sequence->current_number);
+                    $code = $type->code === 'RECIBO'
+                        ? sprintf('recibo-%02d-%02d-%03d', (int) now()->month, $year % 100, $sequence->current_number)
+                        : sprintf('INT-%s-%s-%04d-%06d', strtoupper($type->code), $scopeToken, $year, $sequence->current_number);
 
                     return InternalIdentifier::query()->create([
                         'operation_type_id' => $type->id,

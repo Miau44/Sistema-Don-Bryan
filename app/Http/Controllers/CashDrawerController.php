@@ -126,8 +126,8 @@ class CashDrawerController extends Controller
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
             'code' => ['required', 'string', 'max:32', 'regex:/^[A-Za-z0-9-]+$/', Rule::unique('cash_drawers', 'code')->where('branch_id', $request->input('branch_id'))->ignore($drawer?->id)],
             'name' => ['required', 'string', 'max:100'],
-            'currencies' => ['required', 'array', 'min:1'],
-            'currencies.*' => ['required', 'distinct', Rule::exists('currencies', 'code')->where('is_active', true)],
+            'currencies' => ['required', 'array', 'size:1'],
+            'currencies.*' => ['required', 'distinct', Rule::in(['BOB']), Rule::exists('currencies', 'code')->where('is_active', true)],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
     }

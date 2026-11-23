@@ -44,6 +44,15 @@ final class MoneyAmount
         return ($negative ? '-' : '').$whole.','.$fraction;
     }
 
+    public static function localizedInteger(string|int $value): string
+    {
+        $negative = str_starts_with((string) $value, '-');
+        $absolute = $negative ? substr((string) $value, 1) : (string) $value;
+        $whole = preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $absolute);
+
+        return ($negative ? '-' : '').$whole;
+    }
+
     public static function signedCents(string $amount): int
     {
         return str_starts_with($amount, '-')

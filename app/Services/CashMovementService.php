@@ -28,6 +28,10 @@ class CashMovementService
         string $sourceType = 'manual',
         ?string $sourceId = null,
         ?string $observations = null,
+        ?string $receivedBranchName = null,
+        ?string $sentBranchName = null,
+        ?string $incomeSource = null,
+        ?string $externalIncomeName = null,
     ): CashMovement {
         $amountCents = MoneyAmount::toCents($amount);
         if ($amountCents <= 0) {
@@ -43,11 +47,11 @@ class CashMovementService
         }
 
         try {
-            return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey, $sourceType, $sourceId, $observations): CashMovement {
+            return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName): CashMovement {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
-                    if (! $this->matches($existing, $lockedSession, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations)) {
+                    if (! $this->matches($existing, $lockedSession, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName)) {
                         throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para otro movimiento.']);
                     }
 
@@ -79,6 +83,10 @@ class CashMovementService
                     'concept' => $concept,
                     'observations' => $observations,
                     'reference' => $reference,
+                    'received_branch_name' => $receivedBranchName,
+                    'sent_branch_name' => $sentBranchName,
+                    'income_source' => $incomeSource,
+                    'external_income_name' => $externalIncomeName,
                     'idempotency_key' => $idempotencyKey,
                     'occurred_at' => now(),
                     'created_by' => $user->id,
@@ -94,6 +102,10 @@ class CashMovementService
                     'concept' => $movement->concept,
                     'observations' => $movement->observations,
                     'reference' => $movement->reference,
+                    'received_branch_name' => $movement->received_branch_name,
+                    'sent_branch_name' => $movement->sent_branch_name,
+                    'income_source' => $movement->income_source,
+                    'external_income_name' => $movement->external_income_name,
                 ]);
 
                 return $movement;
@@ -105,7 +117,7 @@ class CashMovementService
             }
 
             $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
-            if ($existing && $this->matches($existing, $session, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations)) {
+            if ($existing && $this->matches($existing, $session, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName)) {
                 return $existing;
             }
 
@@ -133,6 +145,10 @@ class CashMovementService
         string $sourceType,
         ?string $sourceId,
         ?string $observations,
+        ?string $receivedBranchName,
+        ?string $sentBranchName,
+        ?string $incomeSource,
+        ?string $externalIncomeName,
     ): bool {
         return (int) $movement->cash_session_id === (int) $session->id
             && $movement->direction === $direction
@@ -143,6 +159,10 @@ class CashMovementService
             && (int) $movement->created_by === (int) $user->id
             && $movement->source_type === $sourceType
             && $movement->source_id === $sourceId
-            && $movement->observations === $observations;
+            && $movement->observations === $observations
+            && $movement->received_branch_name === $receivedBranchName
+            && $movement->sent_branch_name === $sentBranchName
+            && $movement->income_source === $incomeSource
+            && $movement->external_income_name === $externalIncomeName;
     }
 }

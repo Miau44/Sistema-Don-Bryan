@@ -108,17 +108,6 @@ class CashClosureService
                 }
 
                 $theoreticalBalances = $this->balances->forSession($lockedSession);
-                if ($denominations !== null) {
-                    foreach ($theoreticalBalances as $currencyCode => $amounts) {
-                        if ($currencyCode === 'BOB') {
-                            continue;
-                        }
-                        if (MoneyAmount::signedCents($amounts['theoretical']) !== 0) {
-                            throw ValidationException::withMessages(['cash_session' => 'Esta jornada histórica tiene efectivo pendiente en otra moneda. Solicita una conciliación administrativa antes del cierre.']);
-                        }
-                        $countedAmounts[$currencyCode] = '0.00';
-                    }
-                }
                 $currencyCodes = array_keys($theoreticalBalances);
                 if (array_diff($currencyCodes, array_keys($countedAmounts)) || array_diff(array_keys($countedAmounts), $currencyCodes)) {
                     throw ValidationException::withMessages(['counted_amounts' => 'Ingresa un conteo para cada moneda de la caja y ninguna otra.']);
