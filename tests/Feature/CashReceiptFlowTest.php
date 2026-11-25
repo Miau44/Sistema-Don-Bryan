@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CashReceipt;
 use App\Models\CashReceiptPayment;
+use App\Models\Branch;
 use App\Models\CashSession;
 use App\Models\InternalIdentifier;
 use App\Models\User;
@@ -58,7 +59,8 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('6.100000', $report['receipt_running'][$first->id]['weight']);
         $this->assertSame('8113.00', $report['receipt_running'][$first->id]['paid']);
         $this->assertSame('8.100000', $report['receipt_running'][$second->id]['weight']);
-        $this->assertSame('11113.00', $report['receipt_running'][$second->id]['paid']);
+        $this->assertSame('3000.00', $report['receipt_running'][$second->id]['paid']);
+        $this->assertSame('11113.00', $report['receipt_running'][$second->id]['paid_cumulative']);
         $this->assertSame('11113.00', $report['balances']['BOB']['expense']);
         $this->assertSame('8887.00', $report['balances']['BOB']['theoretical']);
     }
@@ -116,19 +118,217 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('10.00', $receipt->cancelled_total);
         $this->assertSame('10.00', $receipt->advance_amount);
         $this->assertSame('90.00', $receipt->remaining_amount);
-        $this->assertSame('Parcial', $receipt->payment_status);
+        $this->assertSame('Pendiente', $receipt->payment_status);
         $this->assertSame(1, CashReceiptPayment::query()->where('cash_receipt_id', $receipt->id)->count());
         $this->assertSame('initial', $receipt->payments()->firstOrFail()->payment_type);
         $this->assertSame('10.00', $receipt->payments()->firstOrFail()->amount);
         $this->assertSame('9990.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $report = app(CashReportService::class)->forSession($session);
         $this->assertSame('10.00', $report['receipt_totals']['paid']);
-        $this->assertSame('Parcial', $report['receipt_running'][$receipt->id]['payment_status']);
+        $this->assertSame('Pendiente', $report['receipt_running'][$receipt->id]['payment_status']);
         $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
-            ->assertSee('<th>Estado</th>', false)->assertSee('Parcial');
+            ->assertSee('<th>Estado</th>', false)->assertSee('Pendiente')->assertDontSee('Parcial');
 
         $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()
-            ->assertSee('Parcial')->assertSee('90,00')->assertSee('Guardar abono');
+            ->assertSee('Pendiente')->assertSee('90,00')->assertSee('Guardar abono')->assertDontSee('Parcial');
+    }
+
+    public function test_full_purchase_with_limited_cash_tracks_pending_and_later_replenishment_payment_without_rewriting_monday(): void
+    {
+        [$worker, $mondaySession] = $this->openSession('5000.00');
+        $drawer = $worker->assignedCashDrawers()->firstOrFail();
+        $otherWorker = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
+        $otherDrawer = $otherWorker->assignedCashDrawers()->firstOrFail();
+        $otherSession = app(CashSessionService::class)->open($otherWorker, $otherDrawer->id, (string) Str::uuid(), '5000.00');
+
+        $receipt = $this->receipt($mondaySession, $worker, [
+            'customer_name' => 'Cliente pendiente E2E',
+            'weight_total' => '1.000000',
+            'price_per_gram' => '10000.000000',
+            'initial_payment_amount' => '5000.00',
+        ]);
+
+        $this->assertSame('10000.00', $receipt->subtotal);
+        $this->assertSame('5000.00', $receipt->paid_amount);
+        $this->assertSame('5000.00', $receipt->remaining_amount);
+        $this->assertSame('Pendiente', $receipt->payment_status);
+        $this->assertSame('confirmed', $receipt->status);
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($mondaySession)['BOB']['theoretical']);
+
+        $thermal = $this->get(route('cash-receipts.print', [$mondaySession, $receipt]))->assertOk()->getContent();
+        $this->assertStringContainsString('COPIA CLIENTE', $thermal);
+        $this->assertStringContainsString('COPIA REGISTRO / ARCHIVO', $thermal);
+        $this->assertStringContainsString('10.000,00', $thermal);
+        $this->assertStringContainsString('5.000,00', $thermal);
+        $this->assertStringContainsString('Pendiente', $thermal);
+        $this->assertStringNotContainsString('Pagado', $thermal);
+        $this->assertStringNotContainsString('Parcial', $thermal);
+        $recordCode = $receipt->identifier->code;
+        $recordCopyStart = strpos($thermal, 'COPIA REGISTRO / ARCHIVO');
+        $this->assertNotFalse($recordCopyStart);
+        $this->assertStringNotContainsString($recordCode, substr($thermal, 0, $recordCopyStart));
+        $this->assertStringContainsString($recordCode, substr($thermal, $recordCopyStart));
+        $this->get(route('cash-receipts.pdf', [$mondaySession, $receipt]))->assertOk()->assertSee('%PDF', false);
+
+        $monday = app(CashReportService::class)->forSession($mondaySession);
+        $this->assertSame('10000.00', $monday['receipt_totals']['purchase_value']);
+        $this->assertSame('5000.00', $monday['receipt_totals']['paid']);
+        $this->assertSame('5000.00', $monday['receipt_totals']['pending']);
+        $this->assertSame('5000.00', $monday['pending_totals']['amount']);
+        $this->assertSame(1, $monday['pending_totals']['count']);
+        $this->assertSame('5000.00', $monday['pending_totals']['paid_accumulated']);
+        $this->assertSame('0.00', $monday['cash_real']);
+        $this->assertSame('-5000.00', $monday['cash_projected']);
+        $pdfReportHtml = view('cash-sessions.pdf', [...$monday, 'isPdf' => true])->render();
+        $this->assertStringContainsString('Control de pendientes al corte', $pdfReportHtml);
+        $this->assertStringContainsString('Pagos acumulados reales al corte', $pdfReportHtml);
+        $this->assertStringContainsString('10.000,00', $pdfReportHtml);
+        $this->assertStringContainsString('5.000,00', $pdfReportHtml);
+        $this->assertStringNotContainsString('Parcial', $pdfReportHtml);
+
+        $pendingExcel = $this->get(route('cash-sessions.excel', $mondaySession))->assertOk()->assertDownload();
+        $pendingExcelPath = tempnam(sys_get_temp_dir(), 'cash-pending-');
+        try {
+            file_put_contents($pendingExcelPath, $pendingExcel->streamedContent());
+            $pendingSheet = IOFactory::load($pendingExcelPath)->getSheetByName('Reporte Diario');
+            $pendingRow = null;
+            for ($row = 1; $row <= $pendingSheet->getHighestRow(); $row++) {
+                if ($pendingSheet->getCell('A'.$row)->getValue() === $receipt->identifier->code
+                    && $pendingSheet->getCell('H'.$row)->getValue() === 'Pendiente') {
+                    $pendingRow = $row;
+                }
+            }
+            $this->assertNotNull($pendingRow);
+            $this->assertSame('10.000,00', $pendingSheet->getCell('E'.$pendingRow)->getValue());
+            $this->assertSame('5.000,00', $pendingSheet->getCell('F'.$pendingRow)->getValue());
+            $this->assertSame('5.000,00', $pendingSheet->getCell('G'.$pendingRow)->getValue());
+            $this->assertSame('Pendiente', $pendingSheet->getCell('H'.$pendingRow)->getValue());
+            $this->assertSame('Abrir recibo / registrar abono', $pendingSheet->getCell('J'.$pendingRow)->getValue());
+            $this->assertSame(route('cash-receipts.show', [$mondaySession, $receipt]), $pendingSheet->getCell('J'.$pendingRow)->getHyperlink()->getUrl());
+        } finally {
+            @unlink($pendingExcelPath);
+        }
+
+        $manager = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        $branch = $drawer->branch;
+        $this->actingAs($manager)->get(route('cash-receipts.pending'))->assertOk()
+            ->assertSee('Cliente pendiente E2E')->assertSee('5.000,00');
+        $this->get(route('cash-receipts.pending', ['branch_id' => $otherDrawer->branch_id]))
+            ->assertOk()->assertDontSee('Cliente pendiente E2E');
+        $this->actingAs($worker)->get(route('cash-receipts.pending'))->assertForbidden();
+
+        app(CashClosureService::class)->close($mondaySession, $worker, ['BOB' => '0.00'], 'Cierre lunes', (string) Str::uuid(), null);
+        app(CashClosureService::class)->close($otherSession, $otherWorker, ['BOB' => '5000.00'], 'Cierre lunes', (string) Str::uuid(), null);
+        $this->assertSame('0.00', $mondaySession->counts()->where('currency_code', 'BOB')->value('counted_amount'));
+
+        $this->travelTo(now()->addDay()->startOfDay()->addHours(9));
+        $tuesdaySession = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '0.00');
+        $otherTuesdaySession = app(CashSessionService::class)->open($otherWorker, $otherDrawer->id, (string) Str::uuid(), '5000.00');
+        $otherBranch = $otherDrawer->branch;
+
+        $receive = [
+            'direction' => 'receive', 'counterparty_branch_name' => $otherBranch->name,
+            'amount' => '5000.00', 'reference' => 'REPO-5000-E2E', 'concept' => 'Reposición para compra pendiente',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+        $send = [
+            'direction' => 'send', 'counterparty_branch_name' => $branch->name,
+            'amount' => '5000.00', 'reference' => 'REPO-5000-E2E', 'concept' => 'Reposición para compra pendiente',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+        $this->actingAs($worker)->post(route('cash-sessions.transfers.store', $tuesdaySession), $receive)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('cash-sessions.transfers.store', $tuesdaySession), $receive)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($tuesdaySession)['BOB']['theoretical']);
+        $this->actingAs($otherWorker)->post(route('cash-sessions.transfers.store', $otherTuesdaySession), $send)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('cash-sessions.transfers.store', $otherTuesdaySession), $send)->assertRedirect()->assertSessionHasNoErrors();
+
+        $requests = \App\Models\CashTransferRequest::query()->where('reference', 'REPO-5000-E2E')->get();
+        $this->assertCount(2, $requests);
+        $this->assertSame(['matched'], $requests->pluck('status')->unique()->values()->all());
+        $this->assertSame(0, $tuesdaySession->movements()->count());
+        $this->actingAs($worker)->post(route('cash-transfers.approve', $requests->first()))->assertForbidden();
+        $this->actingAs($manager)->post(route('cash-transfers.approve', $requests->first()))->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($manager)->post(route('cash-transfers.approve', $requests->first()))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $requests->first()->fresh()->status);
+        $this->assertSame(1, $tuesdaySession->movements()->where('source_type', 'internal_transfer')->count());
+        $this->assertSame(1, $otherTuesdaySession->movements()->where('source_type', 'internal_transfer')->count());
+        $this->assertSame('5000.00', app(CashBalanceService::class)->forSession($tuesdaySession)['BOB']['theoretical']);
+        $receipt->refresh();
+        $this->assertSame('5000.00', $receipt->paid_amount);
+        $this->assertSame('5000.00', $receipt->remaining_amount);
+        $this->assertSame('Pendiente', $receipt->payment_status);
+        $this->assertSame(1, $receipt->payments()->count());
+        $afterReplenishment = app(CashReportService::class)->forSession($tuesdaySession);
+        $this->assertSame('0.00', $afterReplenishment['receipt_totals']['paid']);
+        $this->assertSame('5000.00', $afterReplenishment['pending_totals']['amount']);
+        $this->assertSame('5000.00', $afterReplenishment['pending_totals']['paid_accumulated']);
+        $this->assertSame('5000.00', $afterReplenishment['cash_real']);
+        $this->assertSame('0.00', $afterReplenishment['cash_projected']);
+
+        $paymentKey = (string) Str::uuid();
+        $this->actingAs($worker)->post(route('cash-receipts.installments.store', [$tuesdaySession, $receipt]), [
+            'amount' => '5000.00', 'idempotency_key' => $paymentKey,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('cash-receipts.installments.store', [$tuesdaySession, $receipt]), [
+            'amount' => '5000.00', 'idempotency_key' => $paymentKey,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $receipt->refresh();
+        $this->assertSame('Pagado', $receipt->payment_status);
+        $this->assertSame('0.00', $receipt->remaining_amount);
+        $this->assertSame('10000.00', $receipt->paid_amount);
+        $this->assertSame(2, $receipt->payments()->count());
+        $installment = $receipt->payments()->where('payment_type', 'installment')->firstOrFail();
+        $this->assertSame($worker->id, $installment->recorded_by);
+        $this->assertSame($tuesdaySession->id, $installment->cash_session_id);
+        $this->assertSame($installment->cash_movement_id, $installment->cashMovement->id);
+        $this->assertNotNull($installment->paid_at);
+        $this->assertSame(1, $tuesdaySession->movements()->where('source_type', 'receipt_payment')->count());
+        $this->assertSame('5000.00', $tuesdaySession->movements()->where('source_type', 'receipt_payment')->value('amount'));
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($tuesdaySession)['BOB']['theoretical']);
+        $this->assertSame(0, app(\App\Services\CashReceiptPendingService::class)->currentForDrawer($drawer->id)['count']);
+
+        $mondayAfterTuesday = app(CashReportService::class)->forSession($mondaySession->fresh());
+        $this->assertSame('5000.00', $mondayAfterTuesday['receipt_totals']['paid']);
+        $this->assertSame('5000.00', $mondayAfterTuesday['receipt_totals']['pending']);
+        $this->assertSame('5000.00', $mondayAfterTuesday['pending_totals']['paid_accumulated']);
+        $this->assertSame('Pendiente', $mondayAfterTuesday['receipt_running'][$receipt->id]['payment_status']);
+        $this->assertSame('0.00', $mondayAfterTuesday['cash_real']);
+        $this->assertSame('-5000.00', $mondayAfterTuesday['cash_projected']);
+        $this->assertSame(0, $tuesdaySession->counts()->count());
+
+        $tuesday = app(CashReportService::class)->forSession($tuesdaySession->fresh());
+        $this->assertSame('0.00', $tuesday['receipt_totals']['purchase_value']);
+        $this->assertSame('5000.00', $tuesday['receipt_totals']['paid']);
+        $this->assertSame('0.00', $tuesday['receipt_totals']['pending']);
+        $this->assertSame('10000.00', $tuesday['pending_totals']['paid_accumulated']);
+    }
+
+    public function test_purchase_can_be_confirmed_without_a_cash_payment_and_overpayment_never_creates_money(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $withoutInitialPayment = $this->receipt($session, $worker, ['initial_payment_amount' => '0.00']);
+        $this->assertSame('confirmed', $withoutInitialPayment->status);
+        $this->assertSame('0.00', $withoutInitialPayment->paid_amount);
+        $this->assertSame('100.00', $withoutInitialPayment->remaining_amount);
+        $this->assertSame('Pendiente', $withoutInitialPayment->payment_status);
+        $this->assertNull($withoutInitialPayment->cash_movement_id);
+        $this->assertSame(0, $withoutInitialPayment->payments()->count());
+        $this->assertSame(0, $session->movements()->count());
+
+        try {
+            $this->receipt($session, $worker, [
+                'weight_total' => '1.000000', 'price_per_gram' => '2000.000000', 'initial_payment_amount' => '2000.00',
+            ]);
+            $this->fail('No debe registrar un pago inicial mayor al efectivo real disponible.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('amount', $exception->errors());
+        }
+
+        $this->assertSame(1, CashReceipt::query()->count());
+        $this->assertSame(0, $session->movements()->count());
+        $this->assertSame('1000.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
     }
 
     public function test_installment_on_a_later_day_is_audited_and_idempotent(): void
@@ -203,6 +403,13 @@ class CashReceiptFlowTest extends TestCase
         $receipt = $this->receipt($session, $worker);
         $other = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
         $this->actingAs($other)->get(route('cash-receipts.show', [$session, $receipt]))->assertForbidden();
+        $otherDrawer = $other->assignedCashDrawers()->firstOrFail();
+        $otherSession = app(CashSessionService::class)->open($other, $otherDrawer->id, (string) Str::uuid(), '1000.00');
+        $this->post(route('cash-receipts.installments.store', [$otherSession, $receipt]), [
+            'amount' => '1.00', 'idempotency_key' => (string) Str::uuid(),
+        ])->assertRedirect()->assertSessionHasErrors('cash_session');
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(0, $otherSession->movements()->count());
     }
 
     public function test_pdf_and_xlsx_are_generated_from_the_persisted_report(): void
@@ -227,10 +434,18 @@ class CashReceiptFlowTest extends TestCase
             $this->assertSame('6,1', $sheet->getCell('D7')->getValue());
             $this->assertSame('8,1', $sheet->getCell('I8')->getValue());
             $this->assertSame('11.113,00', $sheet->getCell('J8')->getValue());
-            $this->assertSame('94,91358 %', $sheet->getCell('K9')->getValue());
-            $this->assertSame('Pagado', $sheet->getCell('L7')->getValue());
-            $this->assertSame('APERTURA', $sheet->getCell('A13')->getValue());
-            $this->assertSame('Bs 20.000,00', $sheet->getCell('F13')->getValue());
+            $this->assertSame('3.000,00', $sheet->getCell('K8')->getValue());
+            $this->assertSame('94,91358 %', $sheet->getCell('M9')->getValue());
+            $this->assertSame('Pagado', $sheet->getCell('N7')->getValue());
+            $openingRow = null;
+            for ($row = 1; $row <= $sheet->getHighestRow(); $row++) {
+                if ($sheet->getCell('A'.$row)->getValue() === 'APERTURA') {
+                    $openingRow = $row;
+                    break;
+                }
+            }
+            $this->assertNotNull($openingRow);
+            $this->assertSame('Bs 20.000,00', $sheet->getCell('F'.$openingRow)->getValue());
         } finally {
             @unlink($path);
         }
