@@ -56,9 +56,6 @@ class CashReceiptService
         if ($subtotalCents <= 0) {
             throw ValidationException::withMessages(['weight_total' => 'El subtotal debe ser mayor que cero.']);
         }
-        if ($initialPaymentCents <= 0) {
-            throw ValidationException::withMessages(['initial_payment_amount' => 'El pago inicial debe ser mayor que cero.']);
-        }
         if ($initialPaymentCents > $subtotalCents) {
             throw ValidationException::withMessages(['initial_payment_amount' => 'El pago inicial no puede superar el subtotal del recibo.']);
         }
@@ -109,46 +106,51 @@ class CashReceiptService
                     'status' => 'confirmed',
                 ]);
 
-                $movement = $this->movements->record(
-                    $lockedSession,
-                    $user,
-                    'expense',
-                    MoneyAmount::fromCents($initialPaymentCents),
-                    $data['currency_code'],
-                    ucfirst($data['operation_type']).' · recibo '.$identifier->code,
-                    $identifier->code,
-                    $data['idempotency_key'],
-                    'receipt',
-                    (string) $receipt->id,
-                );
-                $receipt->update(['cash_movement_id' => $movement->id]);
-                $payment = CashReceiptPayment::query()->create([
-                    'cash_receipt_id' => $receipt->id,
-                    'cash_session_id' => $lockedSession->id,
-                    'cash_movement_id' => $movement->id,
-                    'recorded_by' => $user->id,
-                    'payment_type' => 'initial',
-                    'amount' => MoneyAmount::fromCents($initialPaymentCents),
-                    'idempotency_key' => $data['idempotency_key'],
-                    'paid_at' => now(),
-                ]);
+                $movement = null;
+                if ($initialPaymentCents > 0) {
+                    $movement = $this->movements->record(
+                        $lockedSession,
+                        $user,
+                        'expense',
+                        MoneyAmount::fromCents($initialPaymentCents),
+                        $data['currency_code'],
+                        ucfirst($data['operation_type']).' · recibo '.$identifier->code,
+                        $identifier->code,
+                        $data['idempotency_key'],
+                        'receipt',
+                        (string) $receipt->id,
+                    );
+                    $receipt->update(['cash_movement_id' => $movement->id]);
+                    $payment = CashReceiptPayment::query()->create([
+                        'cash_receipt_id' => $receipt->id,
+                        'cash_session_id' => $lockedSession->id,
+                        'cash_movement_id' => $movement->id,
+                        'recorded_by' => $user->id,
+                        'payment_type' => 'initial',
+                        'amount' => MoneyAmount::fromCents($initialPaymentCents),
+                        'idempotency_key' => $data['idempotency_key'],
+                        'paid_at' => now(),
+                    ]);
+                }
 
                 $this->audit->record('recibo_comercial_confirmado', $receipt, metadata: [
                     'code' => $identifier->code,
                     'operation_type' => $receipt->operation_type,
                     'cash_session_id' => $lockedSession->id,
-                    'cash_movement_id' => $movement->id,
+                    'cash_movement_id' => $movement?->id,
                     'currency_code' => $receipt->currency_code,
                     'initial_payment_amount' => MoneyAmount::fromCents($initialPaymentCents),
                     'remaining_amount' => MoneyAmount::fromCents($subtotalCents - $initialPaymentCents),
                 ]);
-                $this->audit->record('recibo_pago_registrado', $payment, metadata: [
-                    'cash_receipt_id' => $receipt->id,
-                    'cash_session_id' => $lockedSession->id,
-                    'cash_movement_id' => $movement->id,
-                    'payment_type' => 'initial',
-                    'amount' => $payment->amount,
-                ]);
+                if (isset($payment)) {
+                    $this->audit->record('recibo_pago_registrado', $payment, metadata: [
+                        'cash_receipt_id' => $receipt->id,
+                        'cash_session_id' => $lockedSession->id,
+                        'cash_movement_id' => $movement?->id,
+                        'payment_type' => 'initial',
+                        'amount' => $payment->amount,
+                    ]);
+                }
 
                 return $receipt->load(['identifier', 'cashMovement']);
             }, 5);

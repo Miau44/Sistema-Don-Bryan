@@ -63,9 +63,9 @@
             <tr><td>SUBTOTAL:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
             <tr><td>ANTICIPO:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->advance_amount ?? '0.00') }} {{ $receipt->currency_code }}</td></tr>
             <tr class="total"><td>TOTAL:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
-            <tr class="paid"><td>PAGADO HASTA AHORA:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
+            <tr class="paid"><td>PAGADO HASTA AHORA:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }} {{ $receipt->currency_code }}</td></tr>
             <tr><td>SALDO PENDIENTE:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }} {{ $receipt->currency_code }}</td></tr>
-            <tr><td>ESTADO:</td><td class="amount">{{ $receipt->payment_status }}</td></tr>
+            <tr><td>ESTADO DEL PAGO:</td><td class="amount">{{ $receipt->payment_status }}</td></tr>
         </tbody>
     </table>
     <p class="session-date">Jornada: {{ $receipt->cashSession->work_date->format('d/m/Y') }}</p>

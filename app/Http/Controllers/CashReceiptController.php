@@ -45,7 +45,7 @@ class CashReceiptController extends Controller
         $data['currency_code'] = 'BOB';
         $receipt = $receipts->create($cashSession, $request->user(), $data);
 
-        return redirect()->route('cash-receipts.show', [$cashSession, $receipt])->with('status', 'Recibo interno confirmado y registrado en caja.');
+        return redirect()->route('cash-receipts.show', [$cashSession, $receipt])->with('status', 'Recibo confirmado; solo se registró como pagado el efectivo realmente entregado.');
     }
 
     public function show(CashSession $cashSession, CashReceipt $cashReceipt): View
@@ -78,7 +78,7 @@ class CashReceiptController extends Controller
         $payments->recordInstallment($cashReceipt, $cashSession, $request->user(), $data['amount'], $data['idempotency_key']);
         $receiptSession = $cashReceipt->cashSession()->firstOrFail();
 
-        return redirect()->route('cash-receipts.show', [$receiptSession, $cashReceipt])->with('status', 'Abono registrado en la caja y jornada abiertas.');
+        return redirect()->route('cash-receipts.show', [$receiptSession, $cashReceipt])->with('status', 'Abono registrado en la jornada abierta; saldo y estado actualizados.');
     }
 
     public function pdf(CashSession $cashSession, CashReceipt $cashReceipt)

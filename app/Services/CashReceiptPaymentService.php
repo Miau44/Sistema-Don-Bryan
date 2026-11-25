@@ -44,7 +44,10 @@ class CashReceiptPaymentService
 
                 $this->assertCanPay($lockedReceipt, $lockedSession, $user);
                 $subtotalCents = MoneyAmount::toCents($lockedReceipt->subtotal ?? $lockedReceipt->cancelled_total);
-                $paidCents = MoneyAmount::toCents($lockedReceipt->cancelled_total);
+                $paidCents = 0;
+                foreach ($lockedReceipt->payments()->lockForUpdate()->get(['amount']) as $savedPayment) {
+                    $paidCents += MoneyAmount::toCents($savedPayment->amount);
+                }
                 $remainingCents = $subtotalCents - $paidCents;
                 if ($remainingCents <= 0) {
                     throw ValidationException::withMessages(['cash_receipt' => 'Este recibo ya está pagado por completo.']);
@@ -66,7 +69,7 @@ class CashReceiptPaymentService
                     $idempotencyKey,
                     'receipt_payment',
                     $idempotencyKey,
-                    'Pago parcial de compra de oro',
+                    'Abono de compra de oro',
                 );
 
                 $payment = $lockedReceipt->payments()->create([

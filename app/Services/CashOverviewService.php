@@ -9,7 +9,10 @@ use DomainException;
 
 class CashOverviewService
 {
-    public function __construct(private readonly CashBalanceService $balances) {}
+    public function __construct(
+        private readonly CashBalanceService $balances,
+        private readonly CashReceiptPendingService $pendingReceipts,
+    ) {}
 
     /** @return array{currencies: array<int, string>, branches: array<int, array<string, mixed>>, totals: array<string, array{current: string, last_close: string}>} */
     public function forManagement(): array
@@ -25,9 +28,13 @@ class CashOverviewService
         $result = [];
         $totalCents = [];
         $closedTotalCents = [];
+        $pendingTotalCents = [];
+        $projectedTotalCents = [];
         foreach ($currencyCodes as $code) {
             $totalCents[$code] = 0;
             $closedTotalCents[$code] = 0;
+            $pendingTotalCents[$code] = 0;
+            $projectedTotalCents[$code] = 0;
         }
 
         foreach ($branches as $branch) {
@@ -42,14 +49,21 @@ class CashOverviewService
                 $this->addDrawerLastClose($drawer, $currencyCodes, $lastCloseCents, $lastClosedAt);
             }
 
+            $pending = $this->pendingReceipts->currentForBranch((int) $branch->id);
+            $pendingCents = MoneyAmount::toCents($pending['amount']);
+            $projectedCents = $currentCents['BOB'] - $pendingCents;
+
             $current = [];
             $lastClose = [];
             foreach ($currencyCodes as $code) {
-                if (abs($currentCents[$code]) > MoneyAmount::MAX_CENTS || abs($lastCloseCents[$code]) > MoneyAmount::MAX_CENTS) {
+                $branchProjectedCents = $code === 'BOB' ? $projectedCents : $currentCents[$code];
+                if (abs($currentCents[$code]) > MoneyAmount::MAX_CENTS || abs($lastCloseCents[$code]) > MoneyAmount::MAX_CENTS || abs($branchProjectedCents) > MoneyAmount::MAX_CENTS) {
                     throw new DomainException('El consolidado supera el límite decimal admitido.');
                 }
                 $current[$code] = MoneyAmount::fromCents($currentCents[$code]);
                 $lastClose[$code] = MoneyAmount::fromCents($lastCloseCents[$code]);
+                $pendingTotalCents[$code] += $code === 'BOB' ? $pendingCents : 0;
+                $projectedTotalCents[$code] += $code === 'BOB' ? $projectedCents : $currentCents[$code];
                 $totalCents[$code] += $currentCents[$code];
                 $closedTotalCents[$code] += $lastCloseCents[$code];
             }
@@ -58,6 +72,9 @@ class CashOverviewService
                 'branch' => $branch,
                 'current' => $current,
                 'last_close' => $lastClose,
+                'pending' => MoneyAmount::fromCents($pendingCents),
+                'pending_count' => $pending['count'],
+                'projected' => ['BOB' => MoneyAmount::fromCents($projectedCents)],
                 'has_open_session' => $hasOpenSession,
                 'has_any_session' => $hasAnySession,
                 'last_closed_at' => $lastClosedAt,
@@ -69,6 +86,8 @@ class CashOverviewService
             $totals[$code] = [
                 'current' => MoneyAmount::fromCents($totalCents[$code]),
                 'last_close' => MoneyAmount::fromCents($closedTotalCents[$code]),
+                'pending' => MoneyAmount::fromCents($pendingTotalCents[$code]),
+                'projected' => MoneyAmount::fromCents($projectedTotalCents[$code]),
             ];
         }
 

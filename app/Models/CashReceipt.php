@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 #[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id', 'customer_name', 'origin', 'subtotal', 'advance_amount'])]
 class CashReceipt extends Model
@@ -56,18 +57,43 @@ class CashReceipt extends Model
     public function getRemainingAmountAttribute(): string
     {
         $subtotalCents = MoneyAmount::toCents($this->subtotal ?? $this->cancelled_total ?? '0.00');
-        $paidCents = MoneyAmount::toCents($this->cancelled_total ?? '0.00');
+        $paidCents = MoneyAmount::toCents($this->paid_amount);
 
         return MoneyAmount::fromCents(max(0, $subtotalCents - $paidCents));
     }
 
-    public function getPaymentStatusAttribute(): string
+    public function getPaidAmountAttribute(): string
     {
-        $paidCents = MoneyAmount::toCents($this->cancelled_total ?? '0.00');
-        if ($paidCents === 0) {
-            return 'Pendiente';
+        if ($this->operation_type !== 'purchase') {
+            return (string) ($this->cancelled_total ?? '0.00');
         }
 
-        return $this->remaining_amount === '0.00' ? 'Pagado' : 'Parcial';
+        if ($this->relationLoaded('payments')) {
+            $paidCents = $this->payments->sum(fn (CashReceiptPayment $payment): int => MoneyAmount::toCents($payment->amount));
+
+            return MoneyAmount::fromCents($paidCents);
+        }
+
+        if (array_key_exists('paid_total', $this->attributes)) {
+            return MoneyAmount::fromCents(MoneyAmount::toCents((string) ($this->attributes['paid_total'] ?? '0.00')));
+        }
+
+        return MoneyAmount::fromCents(MoneyAmount::toCents((string) ($this->payments()->sum('amount') ?: '0.00')));
+    }
+
+    public function getLastPaidAtAttribute(): ?Carbon
+    {
+        if ($this->relationLoaded('payments')) {
+            return $this->payments->last()?->paid_at;
+        }
+
+        $value = $this->attributes['last_paid_at'] ?? null;
+
+        return $value === null ? null : Carbon::parse($value);
+    }
+
+    public function getPaymentStatusAttribute(): string
+    {
+        return MoneyAmount::toCents($this->remaining_amount) === 0 ? 'Pagado' : 'Pendiente';
     }
 }

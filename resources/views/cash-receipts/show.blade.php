@@ -19,7 +19,8 @@
         <div><dt class="stat-label">Precio por gramo</dt><dd>{{ $receipt->currency_code }} {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</dd></div>
         <div><dt class="stat-label">Subtotal</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</dd></div>
         <div><dt class="stat-label">Anticipo inicial</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->advance_amount ?? '0.00') }}</dd></div>
-        <div><dt class="stat-label">Total pagado hasta ahora</dt><dd class="text-xl font-semibold">Bs {{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }}</dd></div>
+        <div><dt class="stat-label">Estado de compra</dt><dd class="font-semibold">{{ $receipt->status === 'confirmed' ? 'Confirmada' : ucfirst($receipt->status) }}</dd></div>
+        <div><dt class="stat-label">Total pagado hasta ahora</dt><dd class="text-xl font-semibold">Bs {{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }}</dd></div>
         <div><dt class="stat-label">Saldo pendiente</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}</dd></div>
         <div><dt class="stat-label">Estado del pago</dt><dd class="font-semibold">{{ $receipt->payment_status }}</dd></div>
         <div><dt class="stat-label">Movimiento de caja</dt><dd>{{ $receipt->cashMovement?->id ? 'MOV-'.str_pad((string) $receipt->cashMovement->id, 8, '0', STR_PAD_LEFT) : '—' }}</dd></div>

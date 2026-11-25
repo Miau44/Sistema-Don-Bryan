@@ -3,17 +3,22 @@
 namespace App\Services;
 
 use App\Models\CashSession;
+use App\Models\CashReceiptPayment;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Carbon;
 
 class CashReportService
 {
-    public function __construct(private readonly CashBalanceService $balances) {}
+    public function __construct(
+        private readonly CashBalanceService $balances,
+        private readonly CashReceiptPendingService $pendingReceipts,
+    ) {}
 
     /** @return array{session: CashSession, balances: array<string, array{opening: string, income: string, expense: string, theoretical: string}>, totals: array<string, array{income: string, expense: string}>, previous_differences: array<string, string>, movement_balances: array<int, string>} */
     public function forSession(CashSession $session): array
     {
+        $cutoff = $session->status === 'closed' && $session->closed_at ? $session->closed_at : now();
         $session->load([
             'cashDrawer.branch',
             'user',
@@ -22,7 +27,13 @@ class CashReportService
             'balances.previousSession.counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
             'counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
             'movements' => fn ($query) => $query->where('currency_code', 'BOB')->with(['currency', 'createdBy', 'receipt.identifier'])->orderBy('occurred_at')->orderBy('id'),
-            'receipts' => fn ($query) => $query->where('currency_code', 'BOB')->with(['identifier', 'recordedBy', 'currency', 'cashMovement'])->orderBy('created_at')->orderBy('id'),
+            'receipts' => fn ($query) => $query->where('currency_code', 'BOB')->with([
+                'identifier',
+                'recordedBy',
+                'currency',
+                'cashMovement',
+                'payments' => fn ($payments) => $payments->where('paid_at', '<=', $cutoff),
+            ])->orderBy('created_at')->orderBy('id'),
             'transferRequests' => fn ($query) => $query->with(['counterpartyBranch', 'creator', 'reviewer', 'pairedRequest'])->orderBy('created_at')->orderBy('id'),
         ]);
 
@@ -69,7 +80,9 @@ class CashReportService
 
         $receiptRunning = [];
         $weightTotal = '0.000000';
-        $receiptPaidCents = 0;
+        $receiptPaidCumulativeCents = 0;
+        $purchaseValueCents = 0;
+        $pendingForDayCents = 0;
         $weightedPurityTotal = BigDecimal::of('0');
         $weightForAverage = BigDecimal::of('0');
         $bobReceipts = $session->receipts->filter(fn ($receipt) => $receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')->values();
@@ -78,19 +91,27 @@ class CashReportService
             ->values();
         foreach ($bobReceipts as $receipt) {
             $weightTotal = MoneyAmount::addDecimals($weightTotal, $receipt->weight_total);
-            $receiptPaidCents += MoneyAmount::toCents($receipt->cancelled_total);
+            $subtotalCents = MoneyAmount::toCents($receipt->subtotal ?? $receipt->cancelled_total);
+            $paidForReceiptCents = MoneyAmount::toCents($receipt->paid_amount);
+            $remainingForReceiptCents = max(0, $subtotalCents - $paidForReceiptCents);
+            $receiptPaidCumulativeCents += $paidForReceiptCents;
+            $purchaseValueCents += $subtotalCents;
+            $pendingForDayCents += $remainingForReceiptCents;
             $receiptWeight = BigDecimal::of($receipt->weight_total);
             $weightForAverage = $weightForAverage->plus($receiptWeight);
             $weightedPurityTotal = $weightedPurityTotal->plus($receiptWeight->multipliedBy($receipt->gold_purity));
             $receiptRunning[$receipt->id] = [
                 'weight' => $weightTotal,
-                'paid' => MoneyAmount::fromCents($receiptPaidCents),
+                'paid' => MoneyAmount::fromCents($paidForReceiptCents),
+                'paid_cumulative' => MoneyAmount::fromCents($receiptPaidCumulativeCents),
+                'pending' => MoneyAmount::fromCents($remainingForReceiptCents),
                 'payment_status' => $receipt->payment_status,
+                'last_paid_at' => $receipt->payments->last()?->paid_at,
             ];
         }
         $paidCents = 0;
-        foreach ($session->movements->where('currency_code', 'BOB')->whereIn('source_type', ['receipt', 'receipt_payment']) as $paymentMovement) {
-            $paidCents += MoneyAmount::toCents($paymentMovement->amount);
+        foreach (CashReceiptPayment::query()->where('cash_session_id', $session->id)->where('paid_at', '<=', $cutoff)->orderBy('id')->cursor() as $payment) {
+            $paidCents += MoneyAmount::toCents($payment->amount);
         }
         $averagePurity = $weightForAverage->isZero()
             ? null
@@ -101,6 +122,12 @@ class CashReportService
         $criticalCents = MoneyAmount::toCents((string) ($branch->cash_critical_threshold ?? '100.00'));
         $warningCents = MoneyAmount::toCents((string) ($branch->cash_warning_threshold ?? '500.00'));
         $cashStatus = $availableCents <= $criticalCents ? 'critical' : ($availableCents <= $warningCents ? 'low' : 'sufficient');
+        $pendingSnapshot = $this->pendingReceipts->snapshotForDrawer($session, $cutoff);
+        $bobCount = $session->counts->firstWhere('currency_code', 'BOB');
+        $realCashCents = $session->status === 'closed' && $bobCount
+            ? MoneyAmount::toCents($bobCount->counted_amount)
+            : $availableCents;
+        $projectedCents = $realCashCents - MoneyAmount::toCents($pendingSnapshot['amount']);
         $manualCents = ['income' => 0, 'expense' => 0];
         $transferCents = ['income' => 0, 'expense' => 0];
         foreach ($session->movements->where('currency_code', 'BOB') as $movement) {
@@ -128,7 +155,22 @@ class CashReportService
             'legacy_receipts' => $legacyReceipts,
             'transfer_requests' => $session->transferRequests,
             'receipt_running' => $receiptRunning,
-            'receipt_totals' => ['weight' => $weightTotal, 'paid' => MoneyAmount::fromCents($paidCents), 'average_purity' => $averagePurity],
+            'receipt_totals' => [
+                'weight' => $weightTotal,
+                'purchase_value' => MoneyAmount::fromCents($purchaseValueCents),
+                'paid' => MoneyAmount::fromCents($paidCents),
+                'pending' => MoneyAmount::fromCents($pendingForDayCents),
+                'pending_count' => $bobReceipts->filter(fn ($receipt) => $receiptRunning[$receipt->id]['payment_status'] === 'Pendiente')->count(),
+                'average_purity' => $averagePurity,
+            ],
+            'pending_receipts' => $pendingSnapshot['pending_receipts'],
+            'pending_totals' => [
+                'count' => $pendingSnapshot['count'],
+                'amount' => $pendingSnapshot['amount'],
+                'paid_accumulated' => $pendingSnapshot['paid_amount'],
+            ],
+            'cash_real' => MoneyAmount::fromCents($realCashCents),
+            'cash_projected' => MoneyAmount::fromCents($projectedCents),
             'cash_status' => $cashStatus,
             'cash_thresholds' => ['critical' => MoneyAmount::fromCents($criticalCents), 'warning' => MoneyAmount::fromCents($warningCents)],
             'manual_totals' => ['income' => MoneyAmount::fromCents($manualCents['income']), 'expense' => MoneyAmount::fromCents($manualCents['expense'])],

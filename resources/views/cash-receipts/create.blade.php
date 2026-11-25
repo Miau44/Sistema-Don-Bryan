@@ -32,7 +32,7 @@
         </label>
         <label class="field-label">Pago inicial o anticipo (Bs)
             <input class="field-input" id="initial-payment" type="text" inputmode="decimal" data-format-number="2" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}">
-            <span class="field-help">Si pagas todo ahora, déjalo vacío. Para pagar en cuotas, escribe cuánto entregas hoy.</span>
+            <span class="field-help">Déjalo vacío para pagar todo ahora. Escribe 0,00 si aún no entregarás efectivo; solo se descontará de caja lo que pagues hoy.</span>
             <span id="initial-payment-error" class="mt-2 block text-sm text-rose-700" role="alert" hidden></span>
         </label>
         <div class="rounded-xl bg-amber-50 p-4">

@@ -9,6 +9,7 @@ use App\Services\CashExcelExportService;
 use App\Services\CashMovementService;
 use App\Services\CashReportService;
 use App\Services\CashSessionService;
+use App\Services\CashTransferService;
 use App\Services\MoneyAmount;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -74,6 +75,7 @@ class CashSessionController extends Controller
         return view('cash-sessions.show', [
             ...$reports->forSession($cashSession),
             'movementIdempotencyKey' => (string) Str::uuid(),
+            'transferIdempotencyKey' => (string) Str::uuid(),
             'closingIdempotencyKey' => (string) Str::uuid(),
         ]);
     }
@@ -82,12 +84,15 @@ class CashSessionController extends Controller
     {
         Gate::authorize('view', $cashSession);
         $report = $reports->forSession($cashSession);
-        $bob = $report['balances']['BOB'] ?? ['theoretical' => '0.00'];
 
         return response()->json([
-            'available' => MoneyAmount::localized($bob['theoretical']),
+            'available' => MoneyAmount::localized($report['cash_real']),
             'status' => $report['cash_status'],
-            'purchases' => MoneyAmount::localized($report['receipt_totals']['paid']),
+            'purchase_value' => MoneyAmount::localized($report['receipt_totals']['purchase_value']),
+            'paid_today' => MoneyAmount::localized($report['receipt_totals']['paid']),
+            'paid_accumulated' => MoneyAmount::localized($report['pending_totals']['paid_accumulated']),
+            'pending_amount' => MoneyAmount::localized($report['pending_totals']['amount']),
+            'projected' => MoneyAmount::localized($report['cash_projected']),
             'grams' => MoneyAmount::localizedDecimal($report['receipt_totals']['weight']),
         ])->header('Cache-Control', 'no-store, private');
     }
@@ -95,6 +100,13 @@ class CashSessionController extends Controller
     public function storeMovement(Request $request, CashSession $cashSession, CashMovementService $service): RedirectResponse
     {
         Gate::authorize('operate', $cashSession);
+        $receivedBranch = trim((string) $request->input('received_branch_name', '')) ?: null;
+        $sentBranch = trim((string) $request->input('sent_branch_name', '')) ?: null;
+        if ($request->input('income_source') === 'branch' || $receivedBranch !== null || $sentBranch !== null) {
+            throw ValidationException::withMessages([
+                'income_source' => 'Los movimientos entre sucursales deben declararse y confirmarse en Gerencia · Traslados.',
+            ]);
+        }
         if (! $request->filled('movement_type') && in_array($request->input('direction'), ['income', 'expense'], true)) {
             $request->merge(['movement_type' => $request->input('direction')]);
         }
@@ -103,9 +115,7 @@ class CashSessionController extends Controller
             'movement_type' => ['required', Rule::in(['income', 'expense'])],
             'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'currency_code' => ['sometimes', Rule::in(['BOB'])],
-            'income_source' => ['nullable', Rule::in(['other', 'branch', 'external'])],
-            'received_branch_name' => ['nullable', 'string', 'max:120'],
-            'sent_branch_name' => ['nullable', 'string', 'max:120'],
+            'income_source' => ['nullable', Rule::in(['other', 'external'])],
             'external_income_name' => ['nullable', 'string', 'max:160'],
             'concept' => ['required', 'string', 'max:255'],
             'reference' => ['nullable', 'string', 'max:100'],
@@ -113,38 +123,19 @@ class CashSessionController extends Controller
             'idempotency_key' => ['required', 'uuid'],
         ]);
 
-        $receivedBranch = trim((string) ($data['received_branch_name'] ?? '')) ?: null;
-        $sentBranch = trim((string) ($data['sent_branch_name'] ?? '')) ?: null;
         $externalIncomeName = trim((string) ($data['external_income_name'] ?? '')) ?: null;
         $incomeSource = $data['income_source'] ?? null;
-        if ($receivedBranch !== null && $sentBranch !== null) {
-            throw ValidationException::withMessages([
-                'received_branch_name' => 'Completa solo el campo de sucursal que corresponda.',
-                'sent_branch_name' => 'Completa solo el campo de sucursal que corresponda.',
-            ]);
-        }
-
-        if ($receivedBranch !== null && $data['movement_type'] !== 'income') {
-            throw ValidationException::withMessages(['received_branch_name' => 'El dinero recibido de otra sucursal debe registrarse como ingreso.']);
-        }
-
-        if ($sentBranch !== null && $data['movement_type'] !== 'expense') {
-            throw ValidationException::withMessages(['sent_branch_name' => 'El dinero enviado a otra sucursal debe registrarse como egreso.']);
-        }
 
         if ($data['movement_type'] === 'income') {
-            $incomeSource ??= $externalIncomeName !== null ? 'external' : ($receivedBranch !== null ? 'branch' : 'other');
+            $incomeSource ??= $externalIncomeName !== null ? 'external' : 'other';
 
-            if ($incomeSource === 'branch' && ($receivedBranch === null || $externalIncomeName !== null)) {
-                throw ValidationException::withMessages(['received_branch_name' => 'Indica la sucursal que entregó el dinero.']);
-            }
-            if ($incomeSource === 'external' && ($externalIncomeName === null || $receivedBranch !== null)) {
+            if ($incomeSource === 'external' && $externalIncomeName === null) {
                 throw ValidationException::withMessages(['external_income_name' => 'Indica quién entregó el ingreso externo.']);
             }
-            if ($incomeSource === 'other' && ($receivedBranch !== null || $externalIncomeName !== null)) {
+            if ($incomeSource === 'other' && $externalIncomeName !== null) {
                 throw ValidationException::withMessages(['income_source' => 'Elige si el ingreso viene de una sucursal o de una persona externa.']);
             }
-        } elseif ($incomeSource !== null || $receivedBranch !== null || $externalIncomeName !== null) {
+        } elseif ($incomeSource !== null || $externalIncomeName !== null) {
             throw ValidationException::withMessages(['income_source' => 'El origen del ingreso solo corresponde a un ingreso.']);
         }
 
@@ -158,13 +149,40 @@ class CashSessionController extends Controller
             $data['reference'] ?? null,
             $data['idempotency_key'],
             observations: $data['observations'] ?? null,
-            receivedBranchName: $receivedBranch,
-            sentBranchName: $sentBranch,
             incomeSource: $incomeSource,
             externalIncomeName: $externalIncomeName,
         );
 
         return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Movimiento confirmado.');
+    }
+
+    public function storeTransferDeclaration(Request $request, CashSession $cashSession, CashTransferService $transfers): RedirectResponse
+    {
+        Gate::authorize('operate', $cashSession);
+        abort_unless($cashSession->status === 'open', 404);
+        $data = $request->validate([
+            'direction' => ['required', Rule::in(['send', 'receive'])],
+            'counterparty_branch_name' => ['required', 'string', 'min:2', 'max:160'],
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'reference' => ['nullable', 'string', 'max:100'],
+            'concept' => ['required', 'string', 'max:255'],
+            'observations' => ['nullable', 'string', 'max:1000'],
+            'idempotency_key' => ['required', 'uuid'],
+        ]);
+
+        $transfers->declareFromTypedBranchName(
+            $cashSession,
+            $request->user(),
+            $data['direction'],
+            $data['counterparty_branch_name'],
+            $data['amount'],
+            $data['reference'] ?? null,
+            $data['idempotency_key'],
+            $data['concept'],
+            $data['observations'] ?? null,
+        );
+
+        return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Declaración registrada. El efectivo solo cambia cuando coinciden ambas sucursales y gerencia confirma el traslado.');
     }
 
     public function close(Request $request, CashSession $cashSession, CashClosureService $service): RedirectResponse

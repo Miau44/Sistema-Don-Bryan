@@ -65,9 +65,9 @@
                 <tr><td>SUBTOTAL:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
                 <tr><td>ANTICIPO:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->advance_amount ?? '0.00') }}</td></tr>
                 <tr class="total"><td>TOTAL:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
-                <tr class="paid"><td>PAGADO HASTA AHORA:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }}</td></tr>
+                <tr class="paid"><td>PAGADO HASTA AHORA:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }}</td></tr>
                 <tr><td>SALDO PENDIENTE:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}</td></tr>
-                <tr><td>ESTADO:</td><td class="amount">{{ $receipt->payment_status }}</td></tr>
+                <tr><td>ESTADO DEL PAGO:</td><td class="amount">{{ $receipt->payment_status }}</td></tr>
             </tbody>
         </table>
         <div class="signature">Firma del cliente</div>
