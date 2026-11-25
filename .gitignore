@@ -16,6 +16,8 @@
 /.zed
 /auth.json
 /node_modules
+/test-results/
+/playwright-report/
 /database/*.sqlite
 /database/*.sqlite-*
 /public/build

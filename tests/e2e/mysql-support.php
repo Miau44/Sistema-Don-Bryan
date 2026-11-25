@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+use Dotenv\Dotenv;
+
+$root = dirname(__DIR__, 2);
+require $root.'/vendor/autoload.php';
+Dotenv::createImmutable($root)->safeLoad();
+
+$readConfig = static function (string $key, string $default = ''): string {
+    $value = $_SERVER[$key] ?? $_ENV[$key] ?? getenv($key);
+
+    return $value === false || $value === null ? $default : (string) $value;
+};
+
+$dsn = sprintf(
+    'mysql:host=%s;port=%s;dbname=mysql;charset=utf8mb4',
+    $readConfig('DB_HOST', '127.0.0.1'),
+    $readConfig('DB_PORT', '3306'),
+);
+$pdo = new PDO($dsn, $readConfig('DB_USERNAME', 'root'), $readConfig('DB_PASSWORD'), [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+]);
+$pdo->exec('SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci');
+
+$command = $argv[1] ?? '';
+$database = $argv[2] ?? '';
+if (! preg_match('/^sistema_oro_e2e_[a-z0-9_]+$/i', $database)) {
+    fwrite(STDERR, "Nombre de base temporal no permitido.\n");
+    exit(2);
+}
+
+if ($command === 'create') {
+    $exists = $pdo->prepare('SELECT 1 FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ?');
+    $exists->execute([$database]);
+    if ($exists->fetchColumn()) {
+        fwrite(STDERR, "La base temporal ya existe; no se modificó.\n");
+        exit(3);
+    }
+    $pdo->exec("CREATE DATABASE `{$database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    fwrite(STDOUT, "Base temporal MySQL creada: {$database}.\n");
+    exit(0);
+}
+
+if ($command === 'drop') {
+    $pdo->exec("DROP DATABASE IF EXISTS `{$database}`");
+    fwrite(STDOUT, "Base temporal MySQL retirada: {$database}.\n");
+    exit(0);
+}
+
+if ($command === 'exists') {
+    $exists = $pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ?');
+    $exists->execute([$database]);
+    $server = $pdo->query('SELECT @@hostname AS hostname, @@port AS port, @@server_id AS server_id')->fetch();
+    fwrite(STDOUT, json_encode([
+        'exists' => (int) $exists->fetchColumn() === 1,
+        'database' => $database,
+        'hostname' => $server['hostname'],
+        'port' => $server['port'],
+        'server_id' => $server['server_id'],
+        'configured_host' => $readConfig('DB_HOST', '127.0.0.1'),
+        'configured_port' => $readConfig('DB_PORT', '3306'),
+    ], JSON_THROW_ON_ERROR)."\n");
+    exit(0);
+}
+
+$applicationDatabase = $readConfig('DB_DATABASE');
+if ($applicationDatabase !== $database) {
+    fwrite(STDERR, "La conexión de consulta no apunta a la base temporal esperada.\n");
+    exit(4);
+}
+
+$pdo->exec("USE `{$database}`");
+if ($command === 'balance') {
+    $sessionId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
+    if (! $sessionId) {
+        fwrite(STDERR, "Se requiere el identificador de la jornada.\n");
+        exit(5);
+    }
+    $query = $pdo->prepare("SELECT CAST(b.opening_amount + COALESCE(SUM(CASE WHEN m.direction = 'income' THEN m.amount ELSE -m.amount END), 0.00) AS DECIMAL(18,2)) AS balance FROM cash_session_balances AS b LEFT JOIN cash_movements AS m ON m.cash_session_id = b.cash_session_id AND m.currency_code = b.currency_code WHERE b.cash_session_id = ? AND b.currency_code = 'BOB' GROUP BY b.cash_session_id, b.opening_amount");
+    $query->execute([$sessionId]);
+    $balance = $query->fetchColumn();
+    if ($balance === false) {
+        fwrite(STDERR, "No se encontró saldo para la jornada.\n");
+        exit(6);
+    }
+    fwrite(STDOUT, json_encode(['balance' => $balance], JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'receipt') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de idempotencia válida.\n");
+        exit(7);
+    }
+    $query = $pdo->prepare("SELECT r.id, r.cash_session_id, r.weight_total, r.price_per_gram, r.gold_purity, r.subtotal, r.cancelled_total, r.advance_amount, CAST(r.subtotal - r.cancelled_total AS DECIMAL(18,2)) AS remaining_amount, p.amount AS initial_payment_amount, m.amount AS movement_amount, m.direction AS movement_direction, (SELECT COUNT(*) FROM cash_receipt_payments AS all_payments WHERE all_payments.cash_receipt_id = r.id) AS payment_count, (SELECT COUNT(*) FROM cash_movements AS all_movements WHERE all_movements.source_type = 'receipt' AND all_movements.source_id = CAST(r.id AS CHAR)) AS receipt_movement_count, (SELECT COUNT(*) FROM cash_receipts AS all_receipts WHERE all_receipts.idempotency_key = r.idempotency_key) AS receipt_count FROM cash_receipts AS r INNER JOIN cash_movements AS m ON m.id = r.cash_movement_id LEFT JOIN cash_receipt_payments AS p ON p.cash_receipt_id = r.id AND p.payment_type = 'initial' WHERE r.idempotency_key = ?");
+    $query->execute([$idempotencyKey]);
+    $receipt = $query->fetch();
+    if ($receipt === false) {
+        fwrite(STDERR, "No se encontró el recibo en MySQL.\n");
+        exit(8);
+    }
+    fwrite(STDOUT, json_encode($receipt, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+fwrite(STDERR, "Acción no reconocida.\n");
+exit(9);

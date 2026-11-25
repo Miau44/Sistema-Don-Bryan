@@ -12,7 +12,7 @@
         <p><strong>Caja:</strong> {{ $session->cash_drawer_name_snapshot }}</p>
         <p><strong>Jornada:</strong> {{ $session->work_date->format('d/m/Y') }} · {{ $session->uuid }}</p>
     </div>
-    <form method="post" action="{{ route('cash-receipts.store', $session) }}" class="mt-5 grid gap-5 md:grid-cols-2">
+    <form method="post" action="{{ route('cash-receipts.store', $session) }}" class="mt-5 grid gap-5 md:grid-cols-2" data-cash-receipt-form>
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
         <label class="field-label">Cliente
@@ -33,6 +33,7 @@
         <label class="field-label">Pago inicial o anticipo (Bs)
             <input class="field-input" id="initial-payment" type="text" inputmode="decimal" data-format-number="2" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}">
             <span class="field-help">Si pagas todo ahora, déjalo vacío. Para pagar en cuotas, escribe cuánto entregas hoy.</span>
+            <span id="initial-payment-error" class="mt-2 block text-sm text-rose-700" role="alert" hidden></span>
         </label>
         <div class="rounded-xl bg-amber-50 p-4">
             <p class="text-sm text-stone-600">Subtotal calculado · Bs</p>
@@ -46,35 +47,4 @@
         </div>
     </form>
 </section>
-<script>
-    const weight = document.getElementById('weight');
-    const price = document.getElementById('price');
-    const initialPayment = document.getElementById('initial-payment');
-    const subtotal = document.getElementById('subtotal-preview');
-    const initialPreview = document.getElementById('initial-preview');
-    const remainingPreview = document.getElementById('remaining-preview');
-    const parseNumber = (value) => {
-        const normalized = value.trim().includes(',')
-            ? value.trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.')
-            : value.trim().replace(/\s/g, '');
-        return /^\d*(?:\.\d*)?$/.test(normalized) ? normalized : '';
-    };
-    const updatePreview = () => {
-        const weightValue = parseNumber(weight.value);
-        const priceValue = parseNumber(price.value);
-        const amount = (Number(weightValue) || 0) * (Number(priceValue) || 0);
-        const formatted = new Intl.NumberFormat('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(amount);
-        const enteredPayment = parseNumber(initialPayment.value);
-        const paymentAmount = enteredPayment === '' ? amount : Math.max(0, Number(enteredPayment) || 0);
-        const formattedPayment = new Intl.NumberFormat('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(paymentAmount);
-        const formattedRemaining = new Intl.NumberFormat('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(Math.max(0, amount - paymentAmount));
-        subtotal.textContent = formatted;
-        initialPreview.textContent = formattedPayment;
-        remainingPreview.textContent = formattedRemaining;
-    };
-    weight.addEventListener('input', updatePreview);
-    price.addEventListener('input', updatePreview);
-    initialPayment.addEventListener('input', updatePreview);
-    updatePreview();
-</script>
 @endsection

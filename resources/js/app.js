@@ -1,34 +1,51 @@
-const normalizeLocalizedNumber = (value, allowDecimalPoint = false) => {
-    const trimmed = value.trim().replace(/\s/g, '');
-    if (!trimmed) return '';
+const normalizeLocalizedNumber = (value, maxFractionDigits = null) => {
+    const trimmed = String(value ?? '').trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (trimmed === '') return '';
+    if (!/^\d*[.,]?\d*(?:[.,]\d*)*$/.test(trimmed)) return null;
 
-    const hasDecimalComma = trimmed.includes(',');
-    const parts = trimmed.split('.');
-    const pastedDecimalPoint = allowDecimalPoint
-        && !hasDecimalComma
-        && parts.length === 2
-        && parts[1].length > 0
-        && parts[1].length !== 3;
-    const hasDecimal = hasDecimalComma || pastedDecimalPoint;
-    const [wholePart, fractionPart = ''] = hasDecimalComma
-        ? trimmed.split(',', 2)
-        : pastedDecimalPoint
-            ? parts
-        : [trimmed, ''];
-    const whole = wholePart.replace(/\D/g, '');
-    const fraction = fractionPart.replace(/\D/g, '');
-    if (!whole && !fraction) return null;
+    let whole = '';
+    let fraction = '';
+    let hasDecimal = false;
 
-    return (whole || '0') + (hasDecimal ? `.${fraction}` : '');
+    if (trimmed.includes(',')) {
+        if ((trimmed.match(/,/g) ?? []).length !== 1) return null;
+        const [wholePart, fractionPart] = trimmed.split(',');
+        const isGrouped = /^\d{1,3}(?:\.\d{3})+$/.test(wholePart);
+        if (wholePart !== '' && !/^\d+$/.test(wholePart) && !isGrouped) return null;
+        if (!/^\d*$/.test(fractionPart)) return null;
+
+        whole = wholePart.replace(/\./g, '') || '0';
+        fraction = fractionPart;
+        hasDecimal = true;
+    } else if (trimmed.includes('.')) {
+        const isGrouped = /^\d{1,3}(?:\.\d{3})+$/.test(trimmed);
+        if (isGrouped) {
+            whole = trimmed.replace(/\./g, '');
+        } else {
+            if ((trimmed.match(/\./g) ?? []).length !== 1) return null;
+            const [wholePart, fractionPart] = trimmed.split('.');
+            if (!/^\d*$/.test(wholePart) || !/^\d*$/.test(fractionPart)) return null;
+            whole = wholePart || '0';
+            fraction = fractionPart;
+            hasDecimal = true;
+        }
+    } else {
+        if (!/^\d+$/.test(trimmed)) return null;
+        whole = trimmed;
+    }
+
+    if (maxFractionDigits !== null && fraction.length > maxFractionDigits) return null;
+
+    return whole + (hasDecimal ? `.${fraction}` : '');
 };
 
-const displayLocalizedNumber = (canonical, scale, keepDecimal = false) => {
+const displayLocalizedNumber = (canonical, keepDecimal = false) => {
     if (canonical === '') return '';
 
     let [whole, fraction = ''] = canonical.split('.');
     whole = (whole || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-    return whole + (fraction || keepDecimal ? `,${fraction}` : '');
+    return whole + (fraction !== '' || keepDecimal ? `,${fraction}` : '');
 };
 
 const cursorAfterDigits = (value, digitCount, decimalWasBeforeCursor) => {
@@ -53,25 +70,18 @@ const cursorAfterDigits = (value, digitCount, decimalWasBeforeCursor) => {
 
 const formatWhileTyping = (input, event) => {
     const scale = Number(input.dataset.formatNumber);
-    if (event.inputType === 'insertText' && event.data === '.') {
-        const cursor = input.selectionStart ?? input.value.length;
-        if (input.value[cursor - 1] === '.') {
-            input.value = input.value.slice(0, cursor - 1) + ',' + input.value.slice(cursor);
-            input.setSelectionRange(cursor, cursor);
-        }
-    }
     const oldValue = input.value;
     const oldCursor = input.selectionStart ?? oldValue.length;
     const beforeCursor = oldValue.slice(0, oldCursor);
     const digitCount = (beforeCursor.match(/\d/g) ?? []).length;
-    const decimalWasBeforeCursor = beforeCursor.includes(',');
-    const hasDecimalComma = oldValue.includes(',');
-    const hasTrailingDecimal = hasDecimalComma && /,$/.test(oldValue);
-    const canonical = normalizeLocalizedNumber(oldValue, event.inputType === 'insertFromPaste');
+    const decimalWasBeforeCursor = /[,.]/.test(beforeCursor);
+    const hasTrailingDecimal = /[,.]$/.test(oldValue);
+    const canonical = normalizeLocalizedNumber(oldValue, scale);
 
+    input.setCustomValidity('');
     if (canonical === null) return;
 
-    const formatted = displayLocalizedNumber(canonical, scale, hasTrailingDecimal);
+    const formatted = displayLocalizedNumber(canonical, hasTrailingDecimal);
     if (formatted !== oldValue) {
         input.value = formatted;
         const cursor = cursorAfterDigits(formatted, digitCount, decimalWasBeforeCursor);
@@ -79,28 +89,128 @@ const formatWhileTyping = (input, event) => {
     }
 };
 
+const canonicalServerNumber = (value, scale) => {
+    const trimmed = value.trim();
+    if (/^\d+(?:\.\d*)?$/.test(trimmed)) {
+        const [whole, fraction = ''] = trimmed.split('.');
+        if (fraction.length > scale) return null;
+        return whole + (trimmed.includes('.') ? `.${fraction}` : '');
+    }
+
+    return normalizeLocalizedNumber(trimmed, scale);
+};
+
 const initializeNumberInput = (input) => {
     const scale = Number(input.dataset.formatNumber);
     const value = input.value.trim();
-    // Blade old() values and persisted values use a dot as the decimal separator.
-    const canonical = /^\d+(?:\.\d+)?$/.test(value)
-        ? value
-        : normalizeLocalizedNumber(value);
+    const canonical = canonicalServerNumber(value, scale);
     if (canonical !== null && canonical !== '') {
-        input.value = displayLocalizedNumber(canonical, scale, value.endsWith('.') || value.endsWith(','));
+        input.value = displayLocalizedNumber(canonical, /[.,]$/.test(value));
+    }
+};
+
+const scaledInteger = (canonical, scale) => {
+    if (canonical === '') return 0n;
+    const [whole, fraction = ''] = canonical.split('.');
+    const digits = fraction.padEnd(scale, '0');
+
+    return BigInt(whole || '0') * (10n ** BigInt(scale)) + BigInt(digits || '0');
+};
+
+const formatCents = (cents) => {
+    const negative = cents < 0n;
+    const absolute = negative ? -cents : cents;
+    const whole = (absolute / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const fraction = (absolute % 100n).toString().padStart(2, '0');
+
+    return `${negative ? '-' : ''}${whole},${fraction}`;
+};
+
+const updateCashReceiptPreview = (form) => {
+    const weight = form.querySelector('#weight');
+    const price = form.querySelector('#price');
+    const initialPayment = form.querySelector('#initial-payment');
+    const subtotalPreview = form.querySelector('#subtotal-preview');
+    const initialPreview = form.querySelector('#initial-preview');
+    const remainingPreview = form.querySelector('#remaining-preview');
+    const paymentError = form.querySelector('#initial-payment-error');
+
+    if (!weight || !price || !initialPayment || !subtotalPreview || !initialPreview || !remainingPreview) return;
+
+    const weightValue = normalizeLocalizedNumber(weight.value, 6);
+    const priceValue = normalizeLocalizedNumber(price.value, 6);
+    const paymentValue = normalizeLocalizedNumber(initialPayment.value, 2);
+    const weightScaled = weightValue === null ? 0n : scaledInteger(weightValue, 6);
+    const priceScaled = priceValue === null ? 0n : scaledInteger(priceValue, 6);
+    const roundingDivisor = 10_000_000_000n;
+    const subtotalCents = (weightScaled * priceScaled + (roundingDivisor / 2n)) / roundingDivisor;
+    const paymentCents = paymentValue === ''
+        ? subtotalCents
+        : paymentValue === null
+            ? 0n
+            : scaledInteger(paymentValue, 2);
+    const exceedsSubtotal = paymentValue !== null && paymentCents > subtotalCents;
+    const invalidPayment = paymentValue === null;
+
+    subtotalPreview.textContent = formatCents(subtotalCents);
+    initialPreview.textContent = formatCents(paymentCents);
+    remainingPreview.textContent = formatCents(subtotalCents > paymentCents ? subtotalCents - paymentCents : 0n);
+
+    const message = invalidPayment
+        ? 'Escribe un importe válido: punto para miles y coma para decimales (máximo 2 decimales).'
+        : exceedsSubtotal
+            ? 'El pago inicial no puede superar el subtotal del recibo.'
+            : '';
+
+    initialPayment.setCustomValidity(message);
+    if (paymentError) {
+        paymentError.textContent = message;
+        paymentError.hidden = message === '';
     }
 };
 
 document.querySelectorAll('[data-format-number]').forEach(initializeNumberInput);
 
+const receiptForm = document.querySelector('[data-cash-receipt-form]');
+if (receiptForm) updateCashReceiptPreview(receiptForm);
+
 document.addEventListener('input', (event) => {
     const input = event.target.closest('[data-format-number]');
-    if (input) formatWhileTyping(input, event);
+    if (!input) return;
+
+    formatWhileTyping(input, event);
+    if (input.form?.matches('[data-cash-receipt-form]')) {
+        updateCashReceiptPreview(input.form);
+    }
 });
 
 document.addEventListener('submit', (event) => {
-    event.target.querySelectorAll('[data-format-number]').forEach((input) => {
-        const canonical = normalizeLocalizedNumber(input.value);
-        if (canonical !== null) input.value = canonical;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+
+    const numericInputs = [...form.querySelectorAll('[data-format-number]')];
+    const normalizedValues = numericInputs.map((input) => ({
+        input,
+        value: normalizeLocalizedNumber(input.value, Number(input.dataset.formatNumber)),
+    }));
+    const invalidInput = normalizedValues.find(({ value }) => value === null);
+
+    if (invalidInput) {
+        invalidInput.input.setCustomValidity('Usa punto para miles y coma para decimales con la precisión indicada.');
+        event.preventDefault();
+        invalidInput.input.reportValidity();
+        return;
+    }
+
+    if (form.matches('[data-cash-receipt-form]')) {
+        updateCashReceiptPreview(form);
+        if (!form.reportValidity()) {
+            event.preventDefault();
+            return;
+        }
+    }
+
+    normalizedValues.forEach(({ input, value }) => {
+        input.value = value;
     });
 }, true);
