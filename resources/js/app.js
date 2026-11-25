@@ -19,7 +19,8 @@ const normalizeLocalizedNumber = (value, maxFractionDigits = null) => {
         hasDecimal = true;
     } else if (trimmed.includes('.')) {
         const isGrouped = /^\d{1,3}(?:\.\d{3})+$/.test(trimmed);
-        if (isGrouped) {
+        const isGrowingGroupedNumber = /^\d{1,3}(?:\.\d{3})*\.\d{4,}$/.test(trimmed);
+        if (isGrouped || isGrowingGroupedNumber) {
             whole = trimmed.replace(/\./g, '');
         } else {
             if ((trimmed.match(/\./g) ?? []).length !== 1) return null;

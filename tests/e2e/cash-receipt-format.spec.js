@@ -66,6 +66,11 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
     await expect(form.locator('#remaining-preview')).toHaveText('0,00');
     await initialPayment.fill('5000');
     await expect(initialPayment).toHaveValue('5.000');
+    await initialPayment.fill('');
+    await initialPayment.pressSequentially('15000');
+    await expect(initialPayment).toHaveValue('15.000');
+    await expect(form.locator('#initial-payment-error')).toHaveText('El pago inicial no puede superar el subtotal del recibo.');
+    await initialPayment.fill('5000');
 
     await weight.fill('13');
     await price.fill('786,69');
