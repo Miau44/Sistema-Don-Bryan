@@ -45,11 +45,25 @@ class CashReceiptFlowTest extends TestCase
 
         $this->assertSame('8113.00', $receipt->subtotal);
         $this->assertSame('8113.00', $receipt->cancelled_total);
+        $this->assertMatchesRegularExpression('/^RE-'.now()->format('Y').'-\d{5}$/', $receipt->identifier->code);
         $this->assertSame('BOB', $receipt->currency_code);
         $this->assertSame('purchase', $receipt->operation_type);
         $this->assertSame('expense', $receipt->cashMovement->direction);
         $this->assertSame('11887.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $this->assertSame(1, $session->movements()->count());
+    }
+
+    public function test_receipt_code_sequence_increments_and_stays_unique(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+        $first = $this->receipt($session, $worker);
+        $second = $this->receipt($session, $worker);
+        $expectedFirst = 'RE-'.now()->format('Y').'-00001';
+        $expectedSecond = 'RE-'.now()->format('Y').'-00002';
+
+        $this->assertSame($expectedFirst, $first->identifier->code);
+        $this->assertSame($expectedSecond, $second->identifier->code);
+        $this->assertSame(2, InternalIdentifier::query()->whereHas('operationType', fn ($query) => $query->where('code', 'RECIBO'))->distinct('code')->count('code'));
     }
 
     public function test_purchase_value_can_exceed_cash_when_only_the_delivered_amount_is_paid(): void
@@ -75,11 +89,29 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(1, $session->movements()->count());
         $this->assertSame(1, $receipt->payments()->count());
 
-        $this->actingAs($worker)->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()
-            ->assertSee('35.733,00')->assertSee('20.000,00')->assertSee('15.733,00')->assertSee('Pendiente');
+        $thermalResponse = $this->actingAs($worker)->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()
+            ->assertSee('COPIA REGISTRO / ARCHIVO')
+            ->assertSee('NR')->assertSee('PESO')->assertSee('LEY %')->assertSee('PRECIO/')->assertSee('SUB-TOTA')->assertSee('ONZA')
+            ->assertSee('SUBTOTAL:')->assertSee('ANTICIPO:')->assertSee('TOTAL:')
+            ->assertSee('35.733,00')->assertSee('20.000,00')
+            ->assertDontSee('Pendiente');
+        $thermal = $thermalResponse->getContent();
+        $this->assertSame(2, substr_count($thermal, 'class="slip'));
+        $recordCode = $receipt->identifier->code;
+        $archiveStart = strpos($thermal, 'COPIA REGISTRO / ARCHIVO');
+        $this->assertNotFalse($archiveStart);
+        $this->assertStringNotContainsString($recordCode, substr($thermal, 0, $archiveStart));
+        $this->assertStringContainsString($recordCode, substr($thermal, $archiveStart));
         $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
             ->assertSee('Total comprado hoy')
-            ->assertSee('-15.733,00')->assertSee('Falta dinero para terminar de pagar las compras');
+            ->assertDontSee('Si pagamos todo lo pendiente')
+            ->assertDontSee('Falta dinero para terminar de pagar las compras');
+        $this->get(route('cash-sessions.status', $session))->assertOk()->assertJsonMissingPath('projected');
+        $pdfHtml = view('cash-sessions.pdf', [...$report, 'isPdf' => true])->render();
+        $this->assertStringNotContainsString('Si pagamos todo lo pendiente', $pdfHtml);
+        $excel = app(\App\Services\CashExcelExportService::class)->make($session)->getActiveSheet();
+        $excelValues = array_merge(...array_map('array_values', $excel->toArray()));
+        $this->assertNotContains('Si pagamos todo lo pendiente', $excelValues);
     }
 
     public function test_progressive_weight_and_paid_amount_are_correct_by_stable_receipt_order(): void
@@ -110,7 +142,7 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('BOB', $receipt->fresh()->currency_code);
 
         $html = $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
-        $this->assertStringContainsString('COPIA CLIENTE', $html);
+        $this->assertStringContainsString('RECIBO', $html);
         $this->assertStringContainsString('COPIA REGISTRO / ARCHIVO', $html);
         $this->assertStringContainsString('page-break-before: always', $html);
         $clientStart = strpos($html, '<article class="slip');
@@ -128,7 +160,7 @@ class CashReceiptFlowTest extends TestCase
         $titleStart = strpos($html, '<title>');
         $titleEnd = strpos($html, '</title>', $titleStart);
         $this->assertStringNotContainsString($receiptCode, substr($html, $titleStart, $titleEnd - $titleStart));
-        $this->assertStringContainsString('<th>PESO<br>(g)</th>', $html);
+        $this->assertStringContainsString('<th>PESO</th>', $html);
         $this->assertStringContainsString('6,10', $html);
         $this->assertStringContainsString('1.330,00', $html);
         $this->assertStringContainsString('8.113,00', $html);
@@ -196,13 +228,12 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('0.00', app(CashBalanceService::class)->forSession($mondaySession)['BOB']['theoretical']);
 
         $thermal = $this->get(route('cash-receipts.print', [$mondaySession, $receipt]))->assertOk()->getContent();
-        $this->assertStringContainsString('COPIA CLIENTE', $thermal);
         $this->assertStringContainsString('COPIA REGISTRO / ARCHIVO', $thermal);
         $this->assertStringContainsString('10.000,00', $thermal);
         $this->assertStringContainsString('5.000,00', $thermal);
-        $this->assertStringContainsString('Pendiente', $thermal);
-        $this->assertStringNotContainsString('Pagado', $thermal);
-        $this->assertStringNotContainsString('Parcial', $thermal);
+        $this->assertStringContainsString('SUBTOTAL:', $thermal);
+        $this->assertStringContainsString('ANTICIPO:', $thermal);
+        $this->assertStringContainsString('TOTAL:', $thermal);
         $recordCode = $receipt->identifier->code;
         $recordCopyStart = strpos($thermal, 'COPIA REGISTRO / ARCHIVO');
         $this->assertNotFalse($recordCopyStart);

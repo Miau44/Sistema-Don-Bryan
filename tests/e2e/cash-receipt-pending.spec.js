@@ -82,6 +82,24 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(page.locator('body')).toContainText('Bs 20.000,00');
     await expect(page.locator('body')).toContainText('Bs 15.733,00');
     await expect(page.locator('body')).toContainText('Pendiente');
+    const receiptUrl = page.url();
+    const receiptHeading = await page.getByRole('heading', { name: /^Recibo / }).innerText();
+    const receiptCode = receiptHeading.replace(/^Recibo\s+/, '').trim();
+    expect(receiptCode).toMatch(/^RE-\d{4}-\d{5}$/);
+    await page.goto(receiptUrl + '/imprimir');
+    await expect(page.locator('.slip')).toHaveCount(2);
+    await expect(page.locator('.slip').nth(0)).toContainText('RECIBO');
+    await expect(page.locator('.slip').nth(0)).not.toContainText(receiptCode);
+    await expect(page.locator('.slip').nth(1)).toContainText(receiptCode);
+    await expect(page.locator('.items thead').first()).toContainText('ONZA');
+    await expect(page.locator('.summary').first()).toContainText('ANTICIPO:');
+    mkdirSync('storage/app/testing', { recursive: true });
+    await page.setViewportSize({ width: 480, height: 900 });
+    await page.screenshot({ path: 'storage/app/testing/recibo-termico-dos-copias.png', fullPage: true });
+    await page.locator('.slip').nth(0).screenshot({ path: 'storage/app/testing/recibo-termico-copia-cliente.png' });
+    await page.locator('.slip').nth(1).screenshot({ path: 'storage/app/testing/recibo-termico-copia-registro.png' });
+    await page.setViewportSize({ width: 1800, height: 1100 });
+    await page.goto(receiptUrl);
 
     const savedBeforeTransfer = mysql('receipt', database, receiptKey);
     expect(savedBeforeTransfer.subtotal).toBe('35733.00');
@@ -100,9 +118,8 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(dashboard).toContainText('15.733,00');
     await expect(dashboard).toContainText('Dinero que falta conseguir');
     await expect(dashboard).toContainText('Total comprado hoy');
-    await expect(dashboard).toContainText('Si pagamos todo lo pendiente, quedarían: Bs -15.733,00');
-    await expect(dashboard).toContainText('Falta dinero para terminar de pagar las compras');
-    await expect(dashboard.locator('[data-cash-projection]')).toHaveClass(/bg-red-100/);
+    await expect(dashboard).not.toContainText('Si pagamos todo lo pendiente');
+    await expect(dashboard).not.toContainText('Falta dinero para terminar de pagar las compras');
     await expect(page.locator('body')).not.toContainText('Dinero solicitado a Gerencia');
     await expect(page.locator('body')).not.toContainText('Solicitar dinero a Gerencia');
     mkdirSync('storage/app/testing', { recursive: true });
@@ -324,9 +341,8 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await page.goto('/jornadas/' + sessionId + '/recibos/' + noPaymentReceiptId + '/imprimir');
     await expect(page.locator('.slip')).toHaveCount(2);
     await expect(page.locator('body')).toContainText('TOTAL:');
-    await expect(page.locator('body')).toContainText('PAGADO HASTA AHORA:');
-    await expect(page.locator('body')).toContainText('FALTA PAGAR:');
-    await expect(page.locator('body')).toContainText('Pendiente');
+    await expect(page.locator('body')).toContainText('ANTICIPO:');
+    await expect(page.locator('body')).toContainText('Bs 0,00');
 
     await managerPage.goto('/jornadas/' + sessionId + '/recibos/' + noPaymentReceiptId);
     const directPaymentForm = managerPage.locator('form').filter({
@@ -444,4 +460,25 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(page.locator('.cash-movement-table')).toContainText('Bs 2.000,00');
     await expect(page.locator('.cash-movement-table tbody tr').first().locator('td').nth(6)).toHaveText('Bs 20.000,00');
     await expect(page.locator('.cash-movement-table tbody tr').last().locator('td').nth(6)).toHaveText('Bs 3.900,00');
+    const countForm = page.locator('form[action$="/cierre"]');
+    await countForm.locator('[name="denominations[100]"]').fill('3');
+    await countForm.locator('[name="bundles[100][fajos]"]').fill('2');
+    await countForm.locator('[name="bundles[100][paquetes]"]').fill('1');
+    await expect(page.locator('#notes-total')).toHaveText('120.300,00');
+    await expect(page.locator('#cash-total')).toHaveText('120.300,00');
+    mkdirSync('storage/app/testing', { recursive: true });
+    const countSection = page.locator('.report-section').filter({ has: page.getByRole('heading', { name: 'Conteo de efectivo en bolivianos' }) });
+    await countSection.screenshot({ path: 'storage/app/testing/conteo-efectivo-fajos-paquetes.png' });
+    await countForm.locator('[name="handed_by_document"]').fill('123');
+    await countForm.locator('[name="received_by_name"]').fill('Revisora E2E');
+    await countForm.locator('[name="received_by_document"]').fill('456');
+    await countForm.getByRole('button', { name: 'Confirmar conteo y cerrar jornada' }).click();
+    await expect(page.locator('body')).toContainText('1.203');
+    await expect(page.locator('body')).toContainText('120.300,00');
+    const persistedCount = mysql('cash-count', database, String(sessionId));
+    expect(persistedCount.counted_amount).toBe('120300.00');
+    expect(JSON.parse(persistedCount.denomination_counts)['100']).toBe(1203);
+    expect(JSON.parse(persistedCount.denomination_bundles)['100']).toEqual({ fajos: 2, manual: 3, paquetes: 1 });
+    const closedCountSection = page.locator('.report-section').filter({ has: page.getByRole('heading', { name: 'Conteo de efectivo en bolivianos' }) });
+    await closedCountSection.screenshot({ path: 'storage/app/testing/conteo-efectivo-cerrado.png' });
 });

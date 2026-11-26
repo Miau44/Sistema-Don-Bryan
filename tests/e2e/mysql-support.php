@@ -90,6 +90,23 @@ if ($command === 'balance') {
     exit(0);
 }
 
+if ($command === 'cash-count') {
+    $sessionId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
+    if (! $sessionId) {
+        fwrite(STDERR, "Se requiere el identificador de la jornada.\n");
+        exit(22);
+    }
+    $query = $pdo->prepare("SELECT counted_amount, denomination_counts, denomination_bundles FROM cash_session_counts WHERE cash_session_id = ? AND currency_code = 'BOB'");
+    $query->execute([$sessionId]);
+    $count = $query->fetch();
+    if ($count === false) {
+        fwrite(STDERR, "No se encontró el conteo de efectivo en MySQL.\n");
+        exit(23);
+    }
+    fwrite(STDOUT, json_encode($count, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
 if ($command === 'cash-movement') {
     $idempotencyKey = $argv[3] ?? '';
     if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
