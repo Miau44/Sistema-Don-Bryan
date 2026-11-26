@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\CashDrawer;
-use App\Models\CashManagementFundingRequest;
 use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Models\User;
@@ -74,21 +74,19 @@ class CashSessionController extends Controller
     public function show(CashSession $cashSession, CashReportService $reports): View
     {
         Gate::authorize('view', $cashSession);
-        $fundingRequests = CashManagementFundingRequest::query()
-            ->where('cash_session_id', $cashSession->id)
-            ->with(['requestedBy', 'authorizedBy', 'cashMovements'])
-            ->orderByDesc('requested_at')
-            ->get();
+        $currentBranchId = $cashSession->cashDrawer->branch_id;
 
         return view('cash-sessions.show', [
             ...$reports->forSession($cashSession),
-            'fundingRequests' => $fundingRequests,
-            'receivableFundingRequests' => $fundingRequests->whereIn('status', ['authorized', 'partially_received']),
-            'fundingRequestIdempotencyKey' => (string) Str::uuid(),
             'movementWorkers' => User::query()
                 ->where('role', 'trabajador')
                 ->where('is_active', true)
                 ->whereHas('roleDefinition', fn ($query) => $query->where('is_active', true))
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'movementBranches' => Branch::query()
+                ->where('is_active', true)
+                ->where('id', '<>', $currentBranchId)
                 ->orderBy('name')
                 ->get(['id', 'name']),
             'movementIdempotencyKey' => (string) Str::uuid(),
@@ -139,7 +137,7 @@ class CashSessionController extends Controller
             'currency_code' => ['sometimes', Rule::in(['BOB'])],
             'counterparty_selection' => ['required', 'string', 'max:16'],
             'other_person_name' => ['nullable', 'string', 'max:160'],
-            'counterparty_branch_name' => ['nullable', 'string', 'min:2', 'max:120'],
+            'counterparty_branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'concept' => ['required', 'string', 'max:255'],
             'observations' => ['nullable', 'string', 'max:1000'],
             'idempotency_key' => ['required', 'uuid'],
@@ -173,12 +171,19 @@ class CashSessionController extends Controller
         }
 
         $isBranchMovement = in_array($data['movement_reason'], ['branch_receive', 'branch_send'], true);
-        $branchName = null;
+        $counterpartyBranch = null;
         if ($isBranchMovement) {
-            $branch = $request->validate(['counterparty_branch_name' => ['required', 'string', 'min:2', 'max:120']]);
-            $branchName = trim($branch['counterparty_branch_name']);
-        } elseif (filled($data['counterparty_branch_name'] ?? null)) {
-            throw ValidationException::withMessages(['counterparty_branch_name' => 'El campo de sucursal solo corresponde a un movimiento entre sucursales.']);
+            $branchData = $request->validate(['counterparty_branch_id' => ['required', 'integer', 'exists:branches,id']]);
+            $counterpartyBranch = Branch::query()
+                ->whereKey($branchData['counterparty_branch_id'])
+                ->where('is_active', true)
+                ->where('id', '<>', $cashSession->cashDrawer->branch_id)
+                ->first();
+            if (! $counterpartyBranch) {
+                throw ValidationException::withMessages(['counterparty_branch_id' => 'Selecciona una sucursal activa distinta de la sucursal actual.']);
+            }
+        } elseif (filled($data['counterparty_branch_id'] ?? null)) {
+            throw ValidationException::withMessages(['counterparty_branch_id' => 'La sucursal solo corresponde a un movimiento entre sucursales.']);
         }
 
         $isIncome = $data['movement_type'] === 'income';
@@ -193,13 +198,14 @@ class CashSessionController extends Controller
             idempotencyKey: $data['idempotency_key'],
             sourceType: 'manual',
             observations: blank($data['observations'] ?? null) ? null : trim($data['observations']),
-            receivedBranchName: $data['movement_reason'] === 'branch_receive' ? $branchName : null,
-            sentBranchName: $data['movement_reason'] === 'branch_send' ? $branchName : null,
+            receivedBranchName: $data['movement_reason'] === 'branch_receive' ? $counterpartyBranch?->name : null,
+            sentBranchName: $data['movement_reason'] === 'branch_send' ? $counterpartyBranch?->name : null,
             incomeSource: $isIncome && $data['movement_reason'] === 'external_person' ? 'external' : null,
             externalIncomeName: $isIncome && $data['movement_reason'] === 'external_person' ? $counterpartyName : null,
             movementReason: $data['movement_reason'],
             counterpartyUserId: $counterpartyUser?->id,
             counterpartyName: $counterpartyName,
+            counterpartyBranchId: $counterpartyBranch?->id,
         );
 
         return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Movimiento guardado; el saldo de esta caja se actualizó.');

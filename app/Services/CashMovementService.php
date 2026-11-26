@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Models\User;
@@ -35,6 +36,7 @@ class CashMovementService
         ?string $movementReason = null,
         ?int $counterpartyUserId = null,
         ?string $counterpartyName = null,
+        ?int $counterpartyBranchId = null,
     ): CashMovement {
         $amountCents = MoneyAmount::toCents($amount);
         if ($amountCents <= 0) {
@@ -50,11 +52,11 @@ class CashMovementService
         }
 
         try {
-            return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName, $movementReason, $counterpartyUserId, $counterpartyName): CashMovement {
+            return DB::transaction(function () use ($session, $user, $direction, $amountCents, $currencyCode, $concept, $reference, $idempotencyKey, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName, $movementReason, $counterpartyUserId, $counterpartyName, $counterpartyBranchId): CashMovement {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
-                    if (! $this->matches($existing, $lockedSession, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName, $movementReason, $counterpartyUserId, $counterpartyName)) {
+                    if (! $this->matches($existing, $lockedSession, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName, $movementReason, $counterpartyUserId, $counterpartyName, $counterpartyBranchId)) {
                         throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para otro movimiento.']);
                     }
 
@@ -68,6 +70,19 @@ class CashMovementService
                     ->exists();
                 if (! $currencyEnabled) {
                     throw ValidationException::withMessages(['currency_code' => 'La moneda no está habilitada para esta caja.']);
+                }
+
+                $isBranchMovement = in_array($movementReason, ['branch_receive', 'branch_send'], true);
+                if ($isBranchMovement !== ($counterpartyBranchId !== null)) {
+                    throw ValidationException::withMessages(['counterparty_branch_id' => 'Selecciona una sucursal válida para el movimiento entre sucursales.']);
+                }
+                if ($counterpartyBranchId !== null) {
+                    $counterpartyBranch = Branch::query()->whereKey($counterpartyBranchId)->lockForUpdate()->first();
+                    if (! $counterpartyBranch?->is_active || (int) $counterpartyBranch->id === (int) $lockedSession->cashDrawer->branch_id) {
+                        throw ValidationException::withMessages(['counterparty_branch_id' => 'Selecciona una sucursal activa distinta de la sucursal actual.']);
+                    }
+                    $receivedBranchName = $movementReason === 'branch_receive' ? $counterpartyBranch->name : null;
+                    $sentBranchName = $movementReason === 'branch_send' ? $counterpartyBranch->name : null;
                 }
 
                 $current = $this->balances->theoreticalCents($lockedSession, $currencyCode);
@@ -96,6 +111,7 @@ class CashMovementService
                     'movement_reason' => $movementReason,
                     'counterparty_user_id' => $counterpartyUserId,
                     'counterparty_name' => $counterpartyName,
+                    'counterparty_branch_id' => $counterpartyBranchId,
                     'idempotency_key' => $idempotencyKey,
                     'occurred_at' => now(),
                     'created_by' => $user->id,
@@ -118,6 +134,7 @@ class CashMovementService
                     'movement_reason' => $movement->movement_reason,
                     'counterparty_user_id' => $movement->counterparty_user_id,
                     'counterparty_name' => $movement->counterparty_name,
+                    'counterparty_branch_id' => $movement->counterparty_branch_id,
                     'received_by_user_id' => $user->id,
                     'received_by_name' => $user->name,
                 ]);
@@ -131,7 +148,7 @@ class CashMovementService
             }
 
             $existing = CashMovement::query()->where('idempotency_key', $idempotencyKey)->first();
-            if ($existing && $this->matches($existing, $session, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName, $movementReason, $counterpartyUserId, $counterpartyName)) {
+            if ($existing && $this->matches($existing, $session, $direction, $amountCents, $currencyCode, $concept, $reference, $user, $sourceType, $sourceId, $observations, $receivedBranchName, $sentBranchName, $incomeSource, $externalIncomeName, $movementReason, $counterpartyUserId, $counterpartyName, $counterpartyBranchId)) {
                 return $existing;
             }
 
@@ -166,6 +183,7 @@ class CashMovementService
         ?string $movementReason,
         ?int $counterpartyUserId,
         ?string $counterpartyName,
+        ?int $counterpartyBranchId,
     ): bool {
         return (int) $movement->cash_session_id === (int) $session->id
             && $movement->direction === $direction
@@ -183,6 +201,7 @@ class CashMovementService
             && $movement->external_income_name === $externalIncomeName
             && $movement->movement_reason === $movementReason
             && (int) ($movement->counterparty_user_id ?? 0) === (int) ($counterpartyUserId ?? 0)
-            && $movement->counterparty_name === $counterpartyName;
+            && $movement->counterparty_name === $counterpartyName
+            && (int) ($movement->counterparty_branch_id ?? 0) === (int) ($counterpartyBranchId ?? 0);
     }
 }

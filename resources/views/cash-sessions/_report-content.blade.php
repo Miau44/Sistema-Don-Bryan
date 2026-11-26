@@ -25,69 +25,6 @@
 </section>
 
 <section class="report-section">
-    <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div><h2>Dinero solicitado a Gerencia</h2><p class="mt-1 text-sm text-stone-600">Una autorización no cambia la caja. El dinero cuenta cuando la responsable registra que lo recibió físicamente.</p></div>
-        @if($session->status === 'open')@can('operate', $session)<a class="nav-link" href="{{ route('cash-management-funding-requests.index') }}">Seguimiento de solicitudes</a>@endcan @endif
-    </div>
-    @if($session->status === 'open')
-        @can('operate', $session)
-            <form class="form-card mb-4 grid gap-4 md:grid-cols-3" method="post" action="{{ route('cash-management-funding-requests.store', $session) }}">
-                @csrf<input type="hidden" name="idempotency_key" value="{{ $fundingRequestIdempotencyKey }}">
-                <label class="field-label">Importe adicional solicitado (Bs)
-                    <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount_requested" value="{{ old('amount_requested', \App\Services\MoneyAmount::toCents($cash_to_get) > 0 ? \App\Services\MoneyAmount::localized($cash_to_get) : '') }}" required>
-                </label>
-                <label class="field-label md:col-span-2">¿Para qué se necesita?<input class="field-input" name="reason" maxlength="255" value="{{ old('reason') }}" required></label>
-                <div class="md:col-span-3"><button class="button-secondary" type="submit">Solicitar dinero a Gerencia</button></div>
-            </form>
-        @endcan
-    @endif
-    <div class="overflow-x-auto">
-        <table class="report-table">
-            <thead><tr><th>Solicitud</th><th>Fecha</th><th>Importe solicitado (Bs)</th><th>Recibido físicamente (Bs)</th><th>Falta recibir (Bs)</th><th>Estado</th><th>Decidió</th></tr></thead>
-            <tbody>
-                @forelse($fundingRequests as $fundingRequest)
-                    <tr>
-                        <td>{{ $fundingRequest->request_code }}</td>
-                        <td>{{ $fundingRequest->requested_at->format('d/m/Y H:i') }}</td>
-                        <td>Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->amount_requested) }}</td>
-                        <td>Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->amount_received) }}</td>
-                        <td>Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->remaining_amount) }}</td>
-                        <td>{{ $fundingRequest->status_label }}</td>
-                        <td>{{ $fundingRequest->authorizedBy?->name ?? 'Pendiente' }}</td>
-                    </tr>
-                @empty
-                    <tr><td colspan="7" class="empty-cell">Aún no has solicitado fondos a Gerencia en esta jornada.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-    @if($session->status === 'open' && config('cash.management_contributions_enabled') && $receivableFundingRequests->isNotEmpty())
-        @can('operate', $session)
-            <div class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-                <h3 class="font-semibold">Registrar dinero de Gerencia recibido</h3>
-                <p class="mt-1 text-sm text-stone-600">Usa este formulario solo después de recibir físicamente el dinero autorizado. No crea una salida automática en otra caja.</p>
-                <div class="mt-3 grid gap-3">
-                    @foreach($receivableFundingRequests as $fundingRequest)
-                        <form class="grid gap-3 rounded-md bg-white p-3 md:grid-cols-4" method="post" action="{{ route('cash-management-funding-requests.receive', $session) }}">
-                            @csrf
-                            <input type="hidden" name="funding_request_id" value="{{ $fundingRequest->id }}">
-                            <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-                            <label class="field-label">Solicitud {{ $fundingRequest->request_code }} · Falta recibir Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->remaining_amount) }}
-                                <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" required>
-                            </label>
-                            <label class="field-label">Quién entregó el dinero
-                                <input class="field-input" name="external_income_name" maxlength="160" value="Gerencia" required>
-                            </label>
-                            <div class="flex items-end"><button class="button-secondary" type="submit">Confirmar recepción</button></div>
-                        </form>
-                    @endforeach
-                </div>
-            </div>
-        @endcan
-    @endif
-</section>
-
-<section class="report-section">
     <h2>Operaciones y recibos</h2>
     <div class="overflow-x-auto"><table class="report-table">
         <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley (%)</th><th>Estado</th></tr></thead>
@@ -189,7 +126,12 @@
                 </label>
                 <label class="field-label" data-counterparty-wrapper hidden>
                     <span data-branch-label>Sucursal</span>
-                    <input class="field-input" type="text" name="counterparty_branch_name" maxlength="120" value="{{ old('counterparty_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off" disabled>
+                    <select class="field-input" name="counterparty_branch_id" disabled>
+                        <option value="">Elige una sucursal</option>
+                        @foreach($movementBranches as $movementBranch)
+                            <option value="{{ $movementBranch->id }}" @selected((string)old('counterparty_branch_id') === (string)$movementBranch->id)>{{ $movementBranch->name }}</option>
+                        @endforeach
+                    </select>
                 </label>
                 <label class="field-label md:col-span-2">Detalle
                     <input class="field-input" name="concept" maxlength="255" value="{{ old('concept') }}" required>
@@ -202,7 +144,7 @@
                 @error('movement_reason')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
                 @error('counterparty_selection')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
                 @error('other_person_name')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
-                @error('counterparty_branch_name')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('counterparty_branch_id')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
             </form>
             <script>
                 (() => {
@@ -214,7 +156,7 @@
                     const otherName = form?.querySelector('[name="other_person_name"]');
                     const branchWrapper = form?.querySelector('[data-counterparty-wrapper]');
                     const branchLabel = form?.querySelector('[data-branch-label]');
-                    const branchName = form?.querySelector('[name="counterparty_branch_name"]');
+                    const branchSelect = form?.querySelector('[name="counterparty_branch_id"]');
                     const options = {
                         income: [
                             ['external_person', 'Persona externa'],
@@ -235,11 +177,11 @@
                         otherName.disabled = !isOther;
                         otherName.required = isOther;
                         branchWrapper.hidden = !isBranch;
-                        branchName.disabled = !isBranch;
-                        branchName.required = isBranch;
+                        branchSelect.disabled = !isBranch;
+                        branchSelect.required = isBranch;
                         branchLabel.textContent = reason.value === 'branch_receive'
-                            ? 'Sucursal de donde llegó el dinero'
-                            : 'Sucursal a donde se envía el dinero';
+                            ? 'Sucursal de donde recibiste dinero'
+                            : 'Sucursal a donde enviaste dinero';
                     };
 
                     const updateReasons = () => {

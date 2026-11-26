@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['cash_session_id', 'currency_code', 'direction', 'amount', 'concept', 'observations', 'reference', 'received_branch_name', 'sent_branch_name', 'income_source', 'external_income_name', 'movement_reason', 'counterparty_user_id', 'counterparty_name', 'idempotency_key', 'occurred_at', 'created_by', 'source_type', 'source_id'])]
+#[Fillable(['cash_session_id', 'currency_code', 'direction', 'amount', 'concept', 'observations', 'reference', 'received_branch_name', 'sent_branch_name', 'income_source', 'external_income_name', 'movement_reason', 'counterparty_user_id', 'counterparty_name', 'counterparty_branch_id', 'idempotency_key', 'occurred_at', 'created_by', 'source_type', 'source_id'])]
 class CashMovement extends Model
 {
     protected function casts(): array
@@ -33,6 +33,11 @@ class CashMovement extends Model
     public function counterpartyUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'counterparty_user_id');
+    }
+
+    public function counterpartyBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'counterparty_branch_id');
     }
 
     public function receipt(): HasOne
