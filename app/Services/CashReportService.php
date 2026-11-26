@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
-use App\Models\CashSession;
+use App\Models\CashMovement;
+use App\Models\CashReceipt;
 use App\Models\CashReceiptPayment;
+use App\Models\CashSession;
+use App\Models\CashTransferRequest;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Carbon;
@@ -26,7 +29,7 @@ class CashReportService
             'balances' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
             'balances.previousSession.counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
             'counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
-            'movements' => fn ($query) => $query->where('currency_code', 'BOB')->with(['currency', 'createdBy', 'receipt.identifier'])->orderBy('occurred_at')->orderBy('id'),
+            'movements' => fn ($query) => $query->where('currency_code', 'BOB')->with(['currency', 'createdBy', 'counterpartyUser', 'receipt.identifier', 'receiptPayment.receipt.identifier'])->orderBy('occurred_at')->orderBy('id'),
             'receipts' => fn ($query) => $query->where('currency_code', 'BOB')->with([
                 'identifier',
                 'recordedBy',
@@ -137,7 +140,7 @@ class CashReportService
             if (in_array($movement->source_type, ['receipt', 'receipt_payment'], true)) {
                 continue;
             }
-            if ($movement->source_type === 'internal_transfer') {
+            if ($movement->source_type === 'internal_transfer' || in_array($movement->movement_reason, ['branch_receive', 'branch_send'], true)) {
                 $transferCents[$movement->direction] += MoneyAmount::toCents($movement->amount);
             } elseif ($movement->source_type === 'management_funding_request') {
                 $managementFundingReceivedCents += MoneyAmount::toCents($movement->amount);
@@ -185,39 +188,14 @@ class CashReportService
         ];
     }
 
-    /** @return array<int, array{code: string, occurred_at: Carbon, detail: string, income: ?string, expense: ?string, balance: string, received_branch: ?string, sent_branch: ?string, observations: ?string, status: string}> */
+    /** @return array<int, array{code: string, occurred_at: Carbon, detail: string, income: ?string, expense: ?string, installment_payment: ?string, balance: string, received_branch: ?string, sent_branch: ?string, observations: ?string, counterparty_name: ?string, counterparty_user_id: ?int, movement_reason: ?string, movement: ?CashMovement, receipt_code?: ?string, status: string}> */
     private function movementHistory(CashSession $session, string $openingAmount): array
     {
-        $transferRequests = $session->transferRequests;
-        $linkedTransferIds = $transferRequests->keyBy(fn ($request): string => (string) $request->id);
-        $events = [];
-
-        foreach ($session->movements->where('currency_code', 'BOB') as $movement) {
-            if ($movement->source_type === 'internal_transfer' && $linkedTransferIds->has((string) $movement->source_id)) {
-                continue;
-            }
-            $events[] = [
-                'occurred_at' => $movement->occurred_at,
-                'id' => (int) $movement->id,
-                'kind' => 'movement',
-                'item' => $movement,
-            ];
-        }
-
-        foreach ($transferRequests as $transfer) {
-            $events[] = [
-                'occurred_at' => $transfer->status === 'confirmed' ? ($transfer->reviewed_at ?? $transfer->created_at) : $transfer->created_at,
-                'id' => (int) $transfer->id,
-                'kind' => 'transfer',
-                'item' => $transfer,
-            ];
-        }
-
-        usort($events, function (array $left, array $right): int {
-            $timeOrder = strcmp($left['occurred_at']->format('U.u'), $right['occurred_at']->format('U.u'));
-
-            return $timeOrder !== 0 ? $timeOrder : (($left['kind'] <=> $right['kind']) ?: ($left['id'] <=> $right['id']));
-        });
+        $transferRequests = $session->transferRequests->keyBy(fn ($request): string => (string) $request->id);
+        $events = $session->movements
+            ->where('currency_code', 'BOB')
+            ->sortBy(fn ($movement): string => $movement->occurred_at->format('U.u').sprintf('%012d', $movement->id))
+            ->values();
 
         $balanceCents = MoneyAmount::toCents($openingAmount);
         $rows = [[
@@ -226,72 +204,92 @@ class CashReportService
             'detail' => 'Saldo inicial de la jornada',
             'income' => null,
             'expense' => null,
+            'installment_payment' => null,
             'balance' => $openingAmount,
             'received_branch' => null,
             'sent_branch' => null,
             'observations' => null,
+            'counterparty_name' => null,
+            'counterparty_user_id' => null,
+            'movement_reason' => null,
+            'movement' => null,
             'status' => 'confirmed',
         ]];
-        foreach ($events as $event) {
-            if ($event['kind'] === 'movement') {
-                $movement = $event['item'];
-                $receipt = $movement->receipt;
-                $cents = MoneyAmount::toCents($movement->amount);
-                $balanceCents += $movement->direction === 'income' ? $cents : -$cents;
-                $rows[] = [
-                    'code' => $receipt?->identifier?->code ?? 'MOV-'.str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT),
-                    'occurred_at' => $movement->occurred_at,
-                    'detail' => $receipt
-                        ? 'Compra de oro · '.($receipt->customer_name ?? 'Cliente')
-                        : match ($movement->income_source) {
-                            'external' => 'Ingreso externo · Entregó: '.$movement->external_income_name.' · Recibió: '.$movement->createdBy?->name.' · '.$movement->concept,
-                            'owner_funds' => 'Aporte personal del propietario · Entregó: '.$movement->external_income_name.' · Recibió: '.$movement->createdBy?->name.' · '.$movement->concept,
-                            'management' => 'Aporte de Gerencia · Entregó: '.$movement->external_income_name.' · Recibió: '.$movement->createdBy?->name.' · '.$movement->concept,
-                            default => $movement->concept,
-                        },
-                    'income' => $movement->direction === 'income' ? $movement->amount : null,
-                    'expense' => $movement->direction === 'expense' ? $movement->amount : null,
-                    'balance' => MoneyAmount::fromCents($balanceCents),
-                    'received_branch' => $movement->received_branch_name,
-                    'sent_branch' => $movement->sent_branch_name,
-                    'observations' => $movement->observations,
-                    'status' => 'confirmed',
-                ];
 
-                continue;
-            }
-
-            $transfer = $event['item'];
-            $confirmed = $transfer->status === 'confirmed';
-            $counterparty = $transfer->counterparty_branch_name ?: $transfer->counterpartyBranch?->name ?: 'Sucursal pendiente de identificar';
-            $statusLabels = [
-                'pending_identification' => 'Pendiente de identificación',
-                'pending' => 'Pendiente de contraparte',
-                'matched' => 'Conciliado · pendiente de autorización',
-                'rejected' => 'Rechazado',
-            ];
-            $branchValue = $confirmed
-                ? $counterparty.' · Confirmado'
-                : $counterparty.' · '.($statusLabels[$transfer->status] ?? $transfer->status).' · Bs '.MoneyAmount::localized($transfer->amount);
-            if ($confirmed) {
-                $cents = MoneyAmount::toCents($transfer->amount);
-                $balanceCents += $transfer->direction === 'receive' ? $cents : -$cents;
-            }
+        foreach ($events as $movement) {
+            $receipt = $movement->receipt;
+            $payment = $movement->receiptPayment;
+            $transfer = $movement->source_type === 'internal_transfer'
+                ? $transferRequests->get((string) $movement->source_id)
+                : null;
+            $amountCents = MoneyAmount::toCents($movement->amount);
+            $balanceCents += $movement->direction === 'income' ? $amountCents : -$amountCents;
+            $branchName = $transfer?->counterparty_branch_name ?: $transfer?->counterpartyBranch?->name;
+            $receivedBranch = $movement->received_branch_name
+                ?? ($transfer?->direction === 'receive' ? $branchName : null);
+            $sentBranch = $movement->sent_branch_name
+                ?? ($transfer?->direction === 'send' ? $branchName : null);
+            $receiptCode = $receipt?->identifier?->code ?? $payment?->receipt?->identifier?->code;
 
             $rows[] = [
-                'code' => 'TRF-'.str_pad((string) $transfer->id, 8, '0', STR_PAD_LEFT),
-                'occurred_at' => $event['occurred_at'],
-                'detail' => $transfer->concept ?: ($transfer->direction === 'receive' ? 'Movimiento de ingreso' : 'Movimiento de egreso'),
-                'income' => $confirmed && $transfer->direction === 'receive' ? $transfer->amount : null,
-                'expense' => $confirmed && $transfer->direction === 'send' ? $transfer->amount : null,
+                'code' => $receipt && $movement->source_type === 'receipt'
+                    ? ($receipt->identifier?->code ?? 'REC-'.$receipt->id)
+                    : ($transfer ? 'TRF-'.str_pad((string) $transfer->id, 8, '0', STR_PAD_LEFT) : 'MOV-'.str_pad((string) $movement->id, 8, '0', STR_PAD_LEFT)),
+                'occurred_at' => $movement->occurred_at,
+                'detail' => $this->movementDetail($movement, $receipt, $payment, $transfer),
+                'income' => $movement->direction === 'income' ? $movement->amount : null,
+                'expense' => $movement->direction === 'expense' ? $movement->amount : null,
+                'installment_payment' => $movement->source_type === 'receipt_payment' ? $movement->amount : null,
                 'balance' => MoneyAmount::fromCents($balanceCents),
-                'received_branch' => $transfer->direction === 'receive' ? $branchValue : null,
-                'sent_branch' => $transfer->direction === 'send' ? $branchValue : null,
-                'observations' => $transfer->observations,
-                'status' => $transfer->status,
+                'received_branch' => $receivedBranch,
+                'sent_branch' => $sentBranch,
+                'observations' => $movement->observations,
+                'counterparty_name' => $movement->counterparty_name ?? $movement->external_income_name,
+                'counterparty_user_id' => $movement->counterparty_user_id,
+                'movement_reason' => $movement->movement_reason,
+                'movement' => $movement,
+                'receipt_code' => $receiptCode,
+                'status' => 'confirmed',
             ];
         }
 
         return $rows;
+    }
+
+    private function movementDetail(CashMovement $movement, ?CashReceipt $receipt, ?CashReceiptPayment $payment, ?CashTransferRequest $transfer): string
+    {
+        if ($movement->source_type === 'receipt_payment') {
+            return 'Abono a compra pendiente';
+        }
+
+        if ($movement->source_type === 'receipt' && $receipt) {
+            return 'Compra de oro';
+        }
+
+        if ($transfer) {
+            return $transfer->concept ?: 'Traslado entre sucursales';
+        }
+
+        if ($movement->source_type === 'management_funding_request') {
+            return 'Persona externa · Dinero recibido de Gerencia';
+        }
+
+        $reason = match ($movement->movement_reason) {
+            'external_person' => 'Persona externa',
+            'branch_receive' => 'Dinero recibido de otra sucursal',
+            'branch_send' => 'Dinero enviado a otra sucursal',
+            'expense' => 'Gastos',
+            default => in_array($movement->income_source, ['external', 'owner_funds', 'management'], true)
+                ? 'Persona externa'
+                : null,
+        };
+
+        if ($reason === null) {
+            return $movement->concept;
+        }
+
+        $concept = trim((string) $movement->concept);
+
+        return $concept === '' || $concept === $reason ? $reason : $reason.' · '.$concept;
     }
 }
