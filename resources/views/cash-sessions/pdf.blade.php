@@ -133,13 +133,13 @@
     <section class="section">
         <div class="section-title"><span class="number">02</span>Gastos y movimientos de caja</div>
         <table class="report-table cash-movement-table">
-            <colgroup><col style="width:11%"><col style="width:11%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>
-            <thead><tr><th>Código</th><th>Fecha y hora</th><th>Detalle</th><th>Ingreso</th><th>Egreso</th><th>Saldo en caja</th><th>Recibido de sucursal</th><th>Enviado a sucursal</th><th>Observaciones</th></tr></thead>
+            <colgroup><col style="width:9%"><col style="width:11%"><col style="width:15%"><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>
+            <thead><tr><th>Código</th><th>Fecha y hora</th><th>Detalle</th><th>Ingreso</th><th>Egreso</th><th>Abonos a compras pendientes</th><th>Saldo en caja</th><th>Dinero recibido de otra sucursal</th><th>Dinero enviado a otra sucursal</th><th>Observaciones</th></tr></thead>
             <tbody>
                 @forelse($movement_history as $entry)
-                    <tr><td>{{ $entry['code'] }}</td><td class="center">{{ $entry['occurred_at']->format('d/m/Y H:i') }}</td><td>{{ $entry['detail'] }}</td><td class="num">{{ $entry['income'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['income']) : '—' }}</td><td class="num">{{ $entry['expense'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['expense']) : '—' }}</td><td class="num">Bs {{ \App\Services\MoneyAmount::localized($entry['balance']) }}</td><td>{{ $entry['received_branch'] ?? '—' }}</td><td>{{ $entry['sent_branch'] ?? '—' }}</td><td>{{ $entry['observations'] ?? '—' }}</td></tr>
+                    <tr><td>{{ $entry['code'] }}</td><td class="center">{{ $entry['occurred_at']->format('d/m/Y H:i') }}</td><td>{{ $entry['detail'] }}</td><td class="num">{{ $entry['income'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['income']) : '—' }}</td><td class="num">{{ $entry['expense'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['expense']) : '—' }}</td><td class="num">{{ $entry['installment_payment'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['installment_payment']) : '—' }}</td><td class="num">Bs {{ \App\Services\MoneyAmount::localized($entry['balance']) }}</td><td>{{ $entry['received_branch'] ?? '—' }}</td><td>{{ $entry['sent_branch'] ?? '—' }}</td><td>{{ $entry['observations'] ?? '—' }}</td></tr>
                 @empty
-                    <tr><td colspan="9" class="empty">Sin gastos ni movimientos de caja.</td></tr>
+                    <tr><td colspan="10" class="empty">Sin gastos ni movimientos de caja.</td></tr>
                 @endforelse
             </tbody>
         </table>

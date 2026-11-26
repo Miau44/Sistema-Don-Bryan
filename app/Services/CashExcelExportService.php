@@ -114,11 +114,11 @@ class CashExcelExportService
         $this->text($sheet, 'C'.$row, 'Compras pendientes');
         $this->text($sheet, 'D'.$row, (string) $report['pending_totals']['count']);
         $row += 2;
-        $sheet->mergeCells('A'.$row.':I'.$row);
+        $sheet->mergeCells('A'.$row.':J'.$row);
         $this->text($sheet, 'A'.$row, 'GASTOS Y MOVIMIENTOS DE CAJA · Bs');
         $row++;
         $movementHeader = $row;
-        $movementHeaders = ['CÓDIGO', 'FECHA Y HORA', 'DETALLE', 'INGRESO', 'EGRESO', 'SALDO EN CAJA', 'DINERO RECIBIDO DE OTRA SUCURSAL', 'DINERO ENVIADO A OTRA SUCURSAL', 'OBSERVACIONES'];
+        $movementHeaders = ['CÓDIGO', 'FECHA Y HORA', 'DETALLE', 'INGRESO', 'EGRESO', 'ABONOS A COMPRAS PENDIENTES', 'SALDO EN CAJA', 'DINERO RECIBIDO DE OTRA SUCURSAL', 'DINERO ENVIADO A OTRA SUCURSAL', 'OBSERVACIONES'];
         foreach ($movementHeaders as $index => $header) {
             $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, $header);
         }
@@ -130,6 +130,7 @@ class CashExcelExportService
                 $entry['detail'],
                 $entry['income'] !== null ? 'Bs '.MoneyAmount::localized($entry['income']) : '—',
                 $entry['expense'] !== null ? 'Bs '.MoneyAmount::localized($entry['expense']) : '—',
+                $entry['installment_payment'] !== null ? 'Bs '.MoneyAmount::localized($entry['installment_payment']) : '—',
                 'Bs '.MoneyAmount::localized($entry['balance']),
                 $entry['received_branch'] ?? '—',
                 $entry['sent_branch'] ?? '—',
@@ -141,7 +142,7 @@ class CashExcelExportService
             $row++;
         }
         if ($row === $movementHeader + 1) {
-            $sheet->mergeCells('A'.$row.':I'.$row);
+            $sheet->mergeCells('A'.$row.':J'.$row);
             $this->text($sheet, 'A'.$row, 'Sin gastos ni movimientos de caja.');
             $row++;
         }
@@ -220,7 +221,7 @@ class CashExcelExportService
             }
         }
         $sheet->getStyle('A1:N1')->applyFromArray(['font' => ['bold' => true, 'size' => 15, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '292524']], 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER]]);
-        foreach ([6 => 'N', $pendingHeader => 'J', $movementHeader => 'I'] as $headerRow => $lastColumn) {
+        foreach ([6 => 'N', $pendingHeader => 'J', $movementHeader => 'J'] as $headerRow => $lastColumn) {
             $sheet->getStyle('A'.$headerRow.':'.$lastColumn.$headerRow)->applyFromArray(['font' => ['bold' => true], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E7E5E4']], 'alignment' => ['wrapText' => true], 'borders' => ['bottom' => ['borderStyle' => Border::BORDER_THIN]]]);
         }
         $sheet->getStyle('A1:N'.$row)->getAlignment()->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
