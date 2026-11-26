@@ -2,9 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\AuditLog;
 use App\Models\Branch;
-use App\Models\CashManagementFundingRequest;
 use App\Models\CashReceipt;
 use App\Models\CashSession;
 use App\Models\CashSessionCount;
@@ -18,6 +16,9 @@ use App\Services\CashSessionService;
 use App\Services\CashTransferService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -194,6 +195,10 @@ class CashSessionFlowTest extends TestCase
         [$worker, $drawer, $session] = $this->openedSession('0.00');
         $sonia = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
         $dana = User::query()->where('email', 'trabajador04@demo.local')->firstOrFail();
+        $garitaOne = Branch::query()->where('code', 'SUC-02')->firstOrFail();
+        $garitaTwo = Branch::query()->where('code', 'SUC-03')->firstOrFail();
+        $cementerio = Branch::query()->where('code', 'SUC-04')->firstOrFail();
+        $currentBranchId = $drawer->branch_id;
 
         $form = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk();
         $html = $form->getContent();
@@ -206,7 +211,35 @@ class CashSessionFlowTest extends TestCase
             ->assertSee('Sucursal de donde')
             ->assertSee('Sucursal a donde')
             ->assertSee('Guardar movimiento')
+            ->assertSee('Sucursal de donde recibiste dinero')
+            ->assertSee('Sucursal a donde enviaste dinero')
+            ->assertDontSee('Dinero solicitado a Gerencia')
+            ->assertDontSee('Solicitudes a Gerencia')
+            ->assertDontSee('Registrar dinero de Gerencia recibido')
             ->assertDontSee(route('cash-sessions.transfers.store', $session), false);
+        $branchSelect = '';
+        $this->assertSame(1, preg_match('/<select[^>]*name="counterparty_branch_id"[^>]*>(.*?)<\/select>/s', $html, $branchSelectMatches));
+        $branchSelect = $branchSelectMatches[1];
+        preg_match_all('/<option[^>]*value="(\d+)"/', $branchSelect, $branchOptionMatches);
+        $expectedBranchIds = Branch::query()->where('is_active', true)->where('id', '<>', $currentBranchId)->orderBy('name')->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $this->assertSame($expectedBranchIds, $branchOptionMatches[1]);
+        $this->assertNotContains((string) $currentBranchId, $branchOptionMatches[1]);
+        $inactiveBranch = Branch::query()->where('code', 'SUC-01')->firstOrFail();
+        $inactiveBranch->update(['is_active' => false]);
+        $inactiveResponse = $this->post(route('cash-sessions.movements.store', $session), [
+            'movement_type' => 'income', 'movement_reason' => 'branch_receive', 'amount' => '1.00',
+            'counterparty_selection' => (string) $sonia->id, 'counterparty_branch_id' => (string) $inactiveBranch->id,
+            'concept' => 'Sucursal inactiva', 'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $inactiveResponse->assertRedirect()->assertSessionHasErrors('counterparty_branch_id');
+        $inactiveBranch->update(['is_active' => true]);
+        foreach ([$currentBranchId, 999999] as $invalidBranchId) {
+            $this->post(route('cash-sessions.movements.store', $session), [
+                'movement_type' => 'income', 'movement_reason' => 'branch_receive', 'amount' => '1.00',
+                'counterparty_selection' => (string) $sonia->id, 'counterparty_branch_id' => (string) $invalidBranchId,
+                'concept' => 'Sucursal no permitida', 'idempotency_key' => (string) Str::uuid(),
+            ])->assertRedirect()->assertSessionHasErrors('counterparty_branch_id');
+        }
         $this->assertStringContainsString('Gabriela', $html);
         $this->assertStringContainsString('Sonia', $html);
         $this->assertStringContainsString('Yuli', $html);
@@ -215,7 +248,7 @@ class CashSessionFlowTest extends TestCase
         $incomeKey = (string) Str::uuid();
         $income = [
             'movement_type' => 'income', 'movement_reason' => 'branch_receive', 'amount' => '5000.00',
-            'counterparty_selection' => (string) $sonia->id, 'counterparty_branch_name' => 'Oficina Garita 1',
+            'counterparty_selection' => (string) $sonia->id, 'counterparty_branch_id' => (string) $garitaOne->id,
             'concept' => 'ReposiciÃ³n recibida para caja', 'observations' => 'Dinero recibido en mano',
             'idempotency_key' => $incomeKey,
         ];
@@ -228,17 +261,16 @@ class CashSessionFlowTest extends TestCase
         $this->assertSame($sonia->id, $incomeMovement->counterparty_user_id);
         $this->assertSame('Sonia', $incomeMovement->counterparty_name);
         $this->assertSame('Oficina Garita 1', $incomeMovement->received_branch_name);
+        $this->assertSame($garitaOne->id, $incomeMovement->counterparty_branch_id);
         $this->assertSame('5000.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $this->assertSame(1, $session->movements()->count(), 'Repetir Guardar con la misma clave no duplica el ingreso.');
         $this->assertSame(0, $session->transferRequests()->count());
 
         $soniaDrawer = $sonia->assignedCashDrawers()->firstOrFail();
         $soniaSession = app(CashSessionService::class)->open($sonia, $soniaDrawer->id, (string) Str::uuid(), '5000.00');
-        $garitaOne = Branch::query()->where('code', 'SUC-02')->firstOrFail();
-        $garitaTwo = Branch::query()->where('code', 'SUC-03')->firstOrFail();
         $this->actingAs($sonia)->post(route('cash-sessions.movements.store', $soniaSession), [
             'movement_type' => 'expense', 'movement_reason' => 'branch_send', 'amount' => '5000.00',
-            'counterparty_selection' => (string) $worker->id, 'counterparty_branch_name' => $garitaTwo->name,
+            'counterparty_selection' => (string) $worker->id, 'counterparty_branch_id' => (string) $garitaTwo->id,
             'concept' => 'Dinero enviado a Garita 2', 'idempotency_key' => (string) Str::uuid(),
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('0.00', app(CashBalanceService::class)->forSession($soniaSession)['BOB']['theoretical']);
@@ -258,7 +290,7 @@ class CashSessionFlowTest extends TestCase
 
         $expense = [
             'movement_type' => 'expense', 'movement_reason' => 'branch_send', 'amount' => '1000.00',
-            'counterparty_selection' => (string) $dana->id, 'counterparty_branch_name' => 'Oficina Cementerio',
+            'counterparty_selection' => (string) $dana->id, 'counterparty_branch_id' => (string) $cementerio->id,
             'concept' => 'Dinero enviado a la sucursal', 'observations' => 'Entrega confirmada',
             'idempotency_key' => (string) Str::uuid(),
         ];
@@ -266,6 +298,7 @@ class CashSessionFlowTest extends TestCase
         $sentMovement = $session->movements()->where('movement_reason', 'branch_send')->firstOrFail();
         $this->assertSame('expense', $sentMovement->direction);
         $this->assertSame('Oficina Cementerio', $sentMovement->sent_branch_name);
+        $this->assertSame($cementerio->id, $sentMovement->counterparty_branch_id);
         $this->assertSame($dana->id, $sentMovement->counterparty_user_id);
         $this->assertSame('4000.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
 
@@ -287,7 +320,6 @@ class CashSessionFlowTest extends TestCase
         $this->assertSame('3900.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $this->assertSame(4, $session->movements()->count());
         $this->assertSame(['manual_recorded'], $session->transferRequests()->pluck('status')->all());
-        $this->assertSame(0, CashManagementFundingRequest::query()->count());
 
         $report = app(CashReportService::class)->forSession($session);
         $receivedRow = collect($report['movement_history'])->firstWhere('movement_reason', 'branch_receive');
@@ -330,7 +362,7 @@ class CashSessionFlowTest extends TestCase
             ->assertDontSee('Confirmar ambas puntas');
         $this->actingAs($worker)->post(route('cash-sessions.movements.store', $session), [
             'movement_type' => 'income', 'movement_reason' => 'branch_send', 'amount' => '1.00',
-            'counterparty_selection' => (string) $sonia->id, 'counterparty_branch_name' => 'Otra oficina',
+            'counterparty_selection' => (string) $sonia->id, 'counterparty_branch_id' => (string) $garitaOne->id,
             'concept' => 'Motivo incompatible', 'idempotency_key' => (string) Str::uuid(),
         ])->assertRedirect()->assertSessionHasErrors('movement_reason');
     }
@@ -352,68 +384,45 @@ class CashSessionFlowTest extends TestCase
         $this->get(route('cash-sessions.movements.show', [$session, $movement]))->assertOk()->assertSee('Proveedor de cambio');
     }
 
-    public function test_management_funds_are_requested_authorized_and_counted_only_when_physically_received(): void
+    public function test_management_funding_routes_are_removed_and_legacy_tables_are_preserved(): void
     {
-        config()->set('cash.management_contributions_enabled', true);
         [$worker, $drawer, $session] = $this->openedSession('0.00');
-        $requestKey = (string) Str::uuid();
-        $requestPayload = [
-            'amount_requested' => '500.00',
-            'reason' => 'Completar el pago pendiente a un cliente',
-            'idempotency_key' => $requestKey,
-        ];
-        $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
-            ->assertSee('Dinero solicitado a Gerencia')->assertSee('Solicitar dinero a Gerencia');
-        $this->post(route('cash-management-funding-requests.store', $session), $requestPayload)
-            ->assertRedirect()->assertSessionHasNoErrors();
-        $fundingRequest = CashManagementFundingRequest::query()->where('idempotency_key', $requestKey)->firstOrFail();
+        $this->assertTrue(Schema::hasTable('cash_management_funding_requests'));
+        $legacyKey = (string) Str::uuid();
+        DB::table('cash_management_funding_requests')->insert([
+            'cash_session_id' => $session->id,
+            'requested_by' => $worker->id,
+            'amount_requested' => '250.00',
+            'reason' => 'Registro histórico de prueba',
+            'status' => 'rejected',
+            'idempotency_key' => $legacyKey,
+            'requested_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        foreach ([
+            'cash-management-funding-requests.store',
+            'cash-management-funding-requests.receive',
+            'cash-management-funding-requests.index',
+            'cash-management-funding-requests.authorize',
+            'cash-management-funding-requests.reject',
+        ] as $routeName) {
+            $this->assertFalse(Route::has($routeName), 'La ruta '.$routeName.' ya no debe existir.');
+        }
+
+        $page = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk();
+        $page->assertDontSee('Dinero solicitado a Gerencia')
+            ->assertDontSee('Solicitudes a Gerencia')
+            ->assertDontSee('Registrar dinero de Gerencia recibido');
+        $this->post('/jornadas/'.$session->id.'/solicitudes-gerencia')->assertNotFound();
+        $this->post('/jornadas/'.$session->id.'/solicitudes-gerencia/recibir')->assertNotFound();
+
         $manager = User::query()->where('email', 'admin@demo.local')->firstOrFail();
-        $this->actingAs($manager)->post(route('cash-management-funding-requests.authorize', $fundingRequest), [
-            'decision_note' => 'Autorizado para reponer la caja',
-        ])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertSame('authorized', $fundingRequest->fresh()->status);
-        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
-
-        $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
-            ->assertSee('Registrar dinero de Gerencia recibido')
-            ->assertSee('value="'.$fundingRequest->id.'"', false)
-            ->assertDontSee('value="management_contribution"', false);
-        $firstKey = (string) Str::uuid();
-        $firstReceipt = [
-            'funding_request_id' => $fundingRequest->id, 'amount' => '300.00',
-            'external_income_name' => 'Gerente de turno', 'idempotency_key' => $firstKey,
-        ];
-        $this->post(route('cash-management-funding-requests.receive', $session), $firstReceipt)->assertRedirect()->assertSessionHasNoErrors();
-        $this->post(route('cash-management-funding-requests.receive', $session), $firstReceipt)->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertSame(1, $session->movements()->count());
-        $this->assertSame('partially_received', $fundingRequest->fresh()->status);
-        $this->assertSame('300.00', $fundingRequest->fresh()->amount_received);
-        $this->assertSame('200.00', $fundingRequest->fresh()->remaining_amount);
-        $received = $session->movements()->firstOrFail();
-        $this->assertSame('management', $received->income_source);
-        $this->assertSame('Gerente de turno', $received->external_income_name);
-        $this->assertSame('Gerente de turno', $received->counterparty_name);
-        $this->assertSame('external_person', $received->movement_reason);
-        $this->assertSame('management_funding_request', $received->source_type);
-
-        $tooMuch = $firstReceipt;
-        $tooMuch['amount'] = '201.00';
-        $tooMuch['idempotency_key'] = (string) Str::uuid();
-        $this->post(route('cash-management-funding-requests.receive', $session), $tooMuch)
-            ->assertRedirect()->assertSessionHasErrors('amount');
-        $lastPart = $firstReceipt;
-        $lastPart['amount'] = '200.00';
-        $lastPart['idempotency_key'] = (string) Str::uuid();
-        $this->post(route('cash-management-funding-requests.receive', $session), $lastPart)->assertRedirect()->assertSessionHasNoErrors();
-        $this->post(route('cash-management-funding-requests.receive', $session), $lastPart)->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertSame('received', $fundingRequest->fresh()->status);
-        $this->assertSame('500.00', $fundingRequest->fresh()->amount_received);
-        $this->assertSame(2, $session->movements()->count());
-        $this->assertSame('500.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
-        $this->assertSame(2, AuditLog::query()->where('action', 'fondos_gerencia_recibidos')->count());
-        $report = app(CashReportService::class)->forSession($session);
-        $this->assertSame('500.00', $report['management_funding_totals']['received']);
-        $this->assertSame('0.00', $report['manual_totals']['income']);
+        $this->actingAs($manager)->get('/gerencia/solicitudes-fondos')->assertNotFound();
+        $this->post('/gerencia/solicitudes-fondos/1/autorizar')->assertNotFound();
+        $this->post('/gerencia/solicitudes-fondos/1/rechazar')->assertNotFound();
+        $this->get(route('cash-overview.index'))->assertOk()->assertDontSee('Solicitudes a Gerencia');
+        $this->assertDatabaseHas('cash_management_funding_requests', ['idempotency_key' => $legacyKey]);
     }
 
     public function test_cross_branch_transfer_waits_for_matching_declarations_and_admin_confirmation(): void

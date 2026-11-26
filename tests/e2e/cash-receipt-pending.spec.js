@@ -103,12 +103,16 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(dashboard).toContainText('Si pagamos todo lo pendiente, quedarían: Bs -15.733,00');
     await expect(dashboard).toContainText('Falta dinero para terminar de pagar las compras');
     await expect(dashboard.locator('[data-cash-projection]')).toHaveClass(/bg-red-100/);
+    await expect(page.locator('body')).not.toContainText('Dinero solicitado a Gerencia');
+    await expect(page.locator('body')).not.toContainText('Solicitar dinero a Gerencia');
     mkdirSync('storage/app/testing', { recursive: true });
     await page.screenshot({ path: 'storage/app/testing/caja-pendiente-35733.png', fullPage: true });
+    await page.screenshot({ path: 'storage/app/testing/reporte-diario-sin-solicitudes-gerencia.png', fullPage: true });
 
     await login(managerPage, 'admin@demo.local');
     await managerPage.goto('/gerencia/pendientes');
     await expect(managerPage.locator('body')).toContainText(customer);
+    await expect(managerPage.locator('body')).not.toContainText('Solicitudes a Gerencia');
     await expect(managerPage.locator('body')).toContainText('15.733,00');
     const branchThree = mysql('branch', database, 'SUC-03');
     await managerPage.goto(`/gerencia/pendientes?branch_id=${branchThree.id}&customer=${encodeURIComponent(customer)}`);
@@ -127,7 +131,15 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(receiveForm.locator('[name="movement_reason"] option')).toHaveCount(3);
     await receiveForm.locator('[name="movement_reason"]').selectOption('branch_receive');
     await receiveForm.locator('[name="counterparty_selection"]').selectOption({ label: 'Sonia' });
-    await receiveForm.locator('[name="counterparty_branch_name"]').fill(branchTwo.name);
+    const branchSelect = receiveForm.locator('[name="counterparty_branch_id"]');
+    await expect(branchSelect).toBeVisible();
+    await expect(branchSelect).toBeEnabled();
+    await expect(branchSelect).toHaveAttribute('required', '');
+    await expect(receiveForm.locator('[data-branch-label]')).toHaveText('Sucursal de donde recibiste dinero');
+    await expect(branchSelect.locator('option')).toHaveCount(4);
+    await expect(branchSelect).not.toContainText(branchThree.name);
+    await expect(branchSelect).toContainText(branchTwo.name);
+    await branchSelect.selectOption({ label: branchTwo.name });
     await receiveForm.locator('[name="amount"]').fill('15733');
     await receiveForm.locator('[name="concept"]').fill('Reposicion recibida para compra pendiente');
     const manualMovementKey = await receiveForm.locator('[name="idempotency_key"]').inputValue();
@@ -149,14 +161,14 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
         received_branch_name: branchTwo.name,
         source_type: 'manual',
     });
-    const repeatedManualMovement = await page.evaluate(async ({ action, csrf, key, workerId, branchName }) => {
+    const repeatedManualMovement = await page.evaluate(async ({ action, csrf, key, workerId, branchId }) => {
         const body = new URLSearchParams({
             _token: csrf,
             movement_type: 'income',
             movement_reason: 'branch_receive',
             amount: '15733.00',
             counterparty_selection: workerId,
-            counterparty_branch_name: branchName,
+            counterparty_branch_id: branchId,
             concept: 'Reposicion recibida para compra pendiente',
             idempotency_key: key,
         });
@@ -171,7 +183,7 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
         csrf: manualMovementCsrf,
         key: manualMovementKey,
         workerId: soniaId,
-        branchName: branchTwo.name,
+        branchId: String(branchTwo.id),
     });
     expect(repeatedManualMovement).toBe(200);
     expect(mysql('balance', database, String(sessionId)).balance).toBe('15733.00');
@@ -224,96 +236,55 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     expect(mysql('payment-total', database, receiptKey)).toEqual({ paid_total: '35733.00', payment_count: 2 });
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
 
-    const fundingCustomer = 'Cliente Solicitud Gerencia';
+    const secondPendingCustomer = 'Cliente con abono posterior';
     await page.goto('/jornadas/' + sessionId + '/recibos/nuevo');
-    const fundingPurchaseForm = page.locator('[data-cash-receipt-form]');
-    await fundingPurchaseForm.locator('[name="customer_name"]').fill(fundingCustomer);
-    await fundingPurchaseForm.locator('[name="origin"]').fill('La Paz');
-    await fundingPurchaseForm.locator('#weight').fill('1');
-    await fundingPurchaseForm.locator('#price').fill('2000');
-    await fundingPurchaseForm.locator('[name="gold_purity"]').fill('91,6');
-    await fundingPurchaseForm.locator('[name="payment_option"][value="none"]').check();
-    const fundingReceiptKey = await fundingPurchaseForm.locator('[name="idempotency_key"]').inputValue();
-    await fundingPurchaseForm.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
-    const fundingReceipt = mysql('receipt', database, fundingReceiptKey);
-    const fundingReceiptId = Number(fundingReceipt.id);
-    expect(fundingReceipt.subtotal).toBe('2000.00');
-    expect(fundingReceipt.remaining_amount).toBe('2000.00');
+    const secondPurchaseForm = page.locator('[data-cash-receipt-form]');
+    await secondPurchaseForm.locator('[name="customer_name"]').fill(secondPendingCustomer);
+    await secondPurchaseForm.locator('[name="origin"]').fill('La Paz');
+    await secondPurchaseForm.locator('#weight').fill('1');
+    await secondPurchaseForm.locator('#price').fill('2000');
+    await secondPurchaseForm.locator('[name="gold_purity"]').fill('91,6');
+    await secondPurchaseForm.locator('[name="payment_option"][value="none"]').check();
+    const secondReceiptKey = await secondPurchaseForm.locator('[name="idempotency_key"]').inputValue();
+    await secondPurchaseForm.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
+    const secondPendingReceipt = mysql('receipt', database, secondReceiptKey);
+    const secondReceiptId = Number(secondPendingReceipt.id);
+    expect(secondPendingReceipt.subtotal).toBe('2000.00');
+    expect(secondPendingReceipt.remaining_amount).toBe('2000.00');
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
 
     await page.goto('/jornadas/' + sessionId);
-    const requestForm = page.locator('form[action$="/solicitudes-gerencia"]');
-    await requestForm.locator('[name="amount_requested"]').fill('2000');
-    await requestForm.locator('[name="reason"]').fill('Completar el pago pendiente de un cliente');
-    const fundingRequestKey = await requestForm.locator('[name="idempotency_key"]').inputValue();
-    await requestForm.getByRole('button', { name: 'Solicitar dinero a Gerencia' }).click();
-    const savedFundingRequest = mysql('funding-request', database, fundingRequestKey);
-    expect(savedFundingRequest.amount_requested).toBe('2000.00');
-    expect(savedFundingRequest.status).toBe('pending');
-    expect(savedFundingRequest.amount_received).toBe('0.00');
-    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
-    const fundingRequestCode = 'SOL-GER-' + String(savedFundingRequest.id).padStart(6, '0');
-
-    await managerPage.goto('/gerencia/solicitudes-fondos');
-    const fundingRequestRow = managerPage.locator('tr').filter({ hasText: fundingRequestCode });
-    await expect(fundingRequestRow).toContainText('2.000,00');
-    mkdirSync('storage/app/testing', { recursive: true });
-    await managerPage.screenshot({ path: 'storage/app/testing/solicitud-fondos-gerencia.png', fullPage: true });
-    await fundingRequestRow.getByRole('button', { name: 'Autorizar', exact: true }).click();
-    await expect(managerPage.getByRole('status')).toContainText('autorizada');
-    expect(mysql('funding-request', database, fundingRequestKey).status).toBe('authorized');
-    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
-
-    await page.goto('/jornadas/' + sessionId);
-    const receiveManagementForm = page.locator(`form[action$="/solicitudes-gerencia/recibir"]`).filter({ has: page.locator(`[name="funding_request_id"][value="${savedFundingRequest.id}"]`) });
-    await receiveManagementForm.locator('[name="amount"]').fill('2000');
-    await receiveManagementForm.locator('[name="external_income_name"]').fill('Gerente de turno');
-    const managementMovementKey = await receiveManagementForm.locator('[name="idempotency_key"]').inputValue();
-    const managementMovementAction = await receiveManagementForm.getAttribute('action');
-    const managementMovementCsrf = await receiveManagementForm.locator('[name="_token"]').inputValue();
-    await receiveManagementForm.getByRole('button', { name: 'Confirmar recepción' }).click();
-    await expect(page.getByRole('status')).toContainText('recibido físicamente');
-    await page.screenshot({ path: 'storage/app/testing/fondos-gerencia-recibidos.png', fullPage: true });
-    expect(mysql('funding-request', database, fundingRequestKey)).toMatchObject({
-        status: 'received',
-        amount_received: '2000.00',
-        movement_count: 1,
-    });
+    await expect(page.locator('body')).not.toContainText('Dinero solicitado a Gerencia');
+    await expect(page.locator('body')).not.toContainText('Solicitar dinero a Gerencia');
+    const ordinaryIncomeForm = page.locator('[data-cash-movement-form]');
+    await ordinaryIncomeForm.locator('[name="movement_type"]').selectOption('income');
+    await ordinaryIncomeForm.locator('[name="movement_reason"]').selectOption('external_person');
+    await expect(ordinaryIncomeForm.locator('[name="counterparty_branch_id"]')).toBeDisabled();
+    await ordinaryIncomeForm.locator('[name="counterparty_selection"]').selectOption('other');
+    await ordinaryIncomeForm.locator('[name="other_person_name"]').fill('Don Bryan');
+    await ordinaryIncomeForm.locator('[name="amount"]').fill('2000');
+    await ordinaryIncomeForm.locator('[name="concept"]').fill('Dinero recibido físicamente');
+    const ordinaryIncomeKey = await ordinaryIncomeForm.locator('[name="idempotency_key"]').inputValue();
+    await ordinaryIncomeForm.getByRole('button', { name: 'Guardar movimiento' }).click();
+    await expect(page.getByRole('status')).toContainText('saldo de esta caja se actualizó');
     expect(mysql('balance', database, String(sessionId)).balance).toBe('2000.00');
-    const repeatedManagementReceipt = await page.evaluate(async ({ action, csrf, key, requestId }) => {
-        const body = new URLSearchParams({
-            _token: csrf,
-            funding_request_id: requestId,
-            amount: '2000.00',
-            external_income_name: 'Gerente de turno',
-            idempotency_key: key,
-        });
-        const response = await fetch(action, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': csrf },
-            body,
-        });
-
-        return { status: response.status };
-    }, {
-        action: managementMovementAction,
-        csrf: managementMovementCsrf,
-        key: managementMovementKey,
-        requestId: String(savedFundingRequest.id),
+    expect(mysql('cash-movement', database, ordinaryIncomeKey)).toMatchObject({
+        direction: 'income',
+        amount: '2000.00',
+        movement_reason: 'external_person',
+        counterparty_name: 'Don Bryan',
+        source_type: 'manual',
     });
-    expect(repeatedManagementReceipt.status).toBe(200);
-    expect(mysql('funding-request', database, fundingRequestKey).movement_count).toBe(1);
 
-    await page.goto('/jornadas/' + sessionId + '/recibos/' + fundingReceiptId);
-    const fundingInstallmentForm = page.locator('form[action$="/abonos"]');
-    await fundingInstallmentForm.locator('[name="amount"]').fill('2000');
-    const fundingInstallmentKey = await fundingInstallmentForm.locator('[name="idempotency_key"]').inputValue();
-    const fundingInstallmentAction = await fundingInstallmentForm.getAttribute('action');
-    const fundingInstallmentCsrf = await fundingInstallmentForm.locator('[name="_token"]').inputValue();
-    await fundingInstallmentForm.getByRole('button', { name: 'Registrar pago' }).click();
+    await page.goto('/jornadas/' + sessionId + '/recibos/' + secondReceiptId);
+    const pendingInstallmentForm = page.locator('form[action$="/abonos"]');
+    await pendingInstallmentForm.locator('[name="amount"]').fill('2000');
+    const pendingInstallmentKey = await pendingInstallmentForm.locator('[name="idempotency_key"]').inputValue();
+    const pendingInstallmentAction = await pendingInstallmentForm.getAttribute('action');
+    const pendingInstallmentCsrf = await pendingInstallmentForm.locator('[name="_token"]').inputValue();
+    await pendingInstallmentForm.getByRole('button', { name: 'Registrar pago' }).click();
     await expect(page.locator('body')).toContainText('Pagado');
-    expect(mysql('receipt', database, fundingReceiptKey).remaining_amount).toBe('0.00');
+    expect(mysql('receipt', database, secondReceiptKey).remaining_amount).toBe('0.00');
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
     await page.evaluate(async ({ action, csrf, key }) => {
         const body = new URLSearchParams({ _token: csrf, amount: '2000.00', idempotency_key: key });
@@ -323,9 +294,8 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
             headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': csrf },
             body,
         });
-    }, { action: fundingInstallmentAction, csrf: fundingInstallmentCsrf, key: fundingInstallmentKey });
-    expect(mysql('receipt', database, fundingReceiptKey).payment_count).toBe(1);
-
+    }, { action: pendingInstallmentAction, csrf: pendingInstallmentCsrf, key: pendingInstallmentKey });
+    expect(mysql('receipt', database, secondReceiptKey).payment_count).toBe(1);
     const managementCustomer = 'Cliente Pago Directo Gerencia';
     await page.goto('/jornadas/' + sessionId + '/recibos/nuevo');
     const noPaymentForm = page.locator('[data-cash-receipt-form]');
@@ -408,14 +378,14 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await finalMovementForm.locator('[name="movement_type"]').selectOption('income');
     await finalMovementForm.locator('[name="movement_reason"]').selectOption('branch_receive');
     await finalMovementForm.locator('[name="counterparty_selection"]').selectOption({ label: 'Sonia' });
-    await finalMovementForm.locator('[name="counterparty_branch_name"]').fill('Oficina Garita 1');
+    await finalMovementForm.locator('[name="counterparty_branch_id"]').selectOption({ label: 'Oficina Garita 1' });
     await finalMovementForm.locator('[name="amount"]').fill('5000');
     await finalMovementForm.locator('[name="concept"]').fill('Ingreso manual de prueba');
     const finalIncomeKey = await finalMovementForm.locator('[name="idempotency_key"]').inputValue();
     await finalMovementForm.getByRole('button', { name: 'Guardar movimiento' }).click();
     expect(mysql('cash-movement', database, finalIncomeKey)).toMatchObject({
         direction: 'income', amount: '5000.00', movement_reason: 'branch_receive',
-        counterparty_name: 'Sonia', received_branch_name: 'Oficina Garita 1', source_type: 'manual',
+        counterparty_name: 'Sonia', counterparty_branch_id: branchTwo.id, received_branch_name: 'Oficina Garita 1', source_type: 'manual',
     });
     expect(mysql('balance', database, String(sessionId)).balance).toBe('5000.00');
 
@@ -423,15 +393,17 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     const sendForm = page.locator('[data-cash-movement-form]');
     await sendForm.locator('[name="movement_type"]').selectOption('expense');
     await sendForm.locator('[name="movement_reason"]').selectOption('branch_send');
+    await expect(sendForm.locator('[data-branch-label]')).toHaveText('Sucursal a donde enviaste dinero');
     await sendForm.locator('[name="counterparty_selection"]').selectOption({ label: 'Dana' });
-    await sendForm.locator('[name="counterparty_branch_name"]').fill('Oficina Cementerio');
+    const branchFour = mysql('branch', database, 'SUC-04');
+    await sendForm.locator('[name="counterparty_branch_id"]').selectOption({ label: branchFour.name });
     await sendForm.locator('[name="amount"]').fill('1000');
     await sendForm.locator('[name="concept"]').fill('Envio manual confirmado');
     const finalSendKey = await sendForm.locator('[name="idempotency_key"]').inputValue();
     await sendForm.getByRole('button', { name: 'Guardar movimiento' }).click();
     expect(mysql('cash-movement', database, finalSendKey)).toMatchObject({
         direction: 'expense', amount: '1000.00', movement_reason: 'branch_send',
-        counterparty_name: 'Dana', sent_branch_name: 'Oficina Cementerio', source_type: 'manual',
+        counterparty_name: 'Dana', counterparty_branch_id: branchFour.id, sent_branch_name: 'Oficina Cementerio', source_type: 'manual',
     });
     expect(mysql('balance', database, String(sessionId)).balance).toBe('4000.00');
 

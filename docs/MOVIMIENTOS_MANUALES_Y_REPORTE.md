@@ -10,9 +10,11 @@ El seeder principal se bloquea en producción. No ejecutes seeders de demostraci
 
 El formulario acepta Ingreso o Egreso. Los motivos admitidos dependen del tipo. La lista de referencias se consulta de los usuarios trabajadores activos. Al elegir Otro, el nombre queda guardado como texto; para una persona registrada se guarda su ID y el nombre utilizado al momento del movimiento. La referencia técnica de traslados queda separada.
 
-Los nombres de origen y destino de sucursal son texto libre. Un ingreso o egreso manual se persiste en el libro de la jornada que lo registra y afecta únicamente esa caja. Se debe registrar efectivo que ya se recibió o entregó. La idempotencia impide que un doble envío con la misma clave escriba dos veces. Los egresos siguen rechazándose cuando superan el saldo disponible.
+El origen y destino se elige en un menú de sucursales activas que excluye la sucursal de la jornada. El movimiento guarda el ID y una copia del nombre para conservar el texto histórico, aunque luego se renombre la oficina. Un ingreso o egreso manual se persiste en el libro de la jornada que lo registra y afecta únicamente esa caja. Se debe registrar efectivo que ya se recibió o entregó. La idempotencia impide que un doble envío con la misma clave escriba dos veces. Los egresos siguen rechazándose cuando superan el saldo disponible.
 
 Gerencia puede ver un aviso de movimientos manuales entre sucursales que todavía no tienen una contraparte coincidente. El aviso no aprueba ni crea transacciones. Las solicitudes antiguas de traslado siguen visibles y conservan sus estados; al confirmar una pareja antigua, se busca una contraparte manual coincidente para evitar repetir sus efectos en caja.
+
+El antiguo módulo de solicitudes de fondos a Gerencia ya no tiene pantallas ni rutas. Sus tablas, registros y auditoría histórica se conservan. El dinero entregado físicamente por una persona se registra como Ingreso → Persona externa. El pago directo de Gerencia a un recibo pendiente sigue funcionando de forma independiente.
 
 ## Reporte y abonos
 
@@ -35,7 +37,7 @@ Los pagos posteriores pertenecen a la jornada donde se entregó el dinero. Las j
 
 ## Migración y pruebas
 
-La migración `2026_11_26_000003_add_manual_movement_details` agrega motivo, referencia de trabajador y nombre de contraparte como datos opcionales. No elimina ni reescribe movimientos anteriores. No reviertas esta migración automáticamente.
+La migración `2026_11_26_000003_add_manual_movement_details` agrega motivo, referencia de trabajador y nombre de contraparte como datos opcionales. La migración `2026_11_26_000004_add_counterparty_branch_to_cash_movements` agrega el ID de la sucursal contraparte; el nombre copiado en cada movimiento se conserva. Ninguna elimina ni reescribe movimientos anteriores. No reviertas estas migraciones automáticamente.
 
 Pruebas de lógica en SQLite:
 

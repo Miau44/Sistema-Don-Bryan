@@ -96,7 +96,7 @@ if ($command === 'cash-movement') {
         fwrite(STDERR, "Se requiere una clave de movimiento vÃ¡lida.\n");
         exit(18);
     }
-    $query = $pdo->prepare('SELECT id, cash_session_id, direction, amount, movement_reason, counterparty_user_id, counterparty_name, received_branch_name, sent_branch_name, source_type FROM cash_movements WHERE idempotency_key = ?');
+    $query = $pdo->prepare('SELECT id, cash_session_id, direction, amount, movement_reason, counterparty_user_id, counterparty_name, counterparty_branch_id, received_branch_name, sent_branch_name, source_type FROM cash_movements WHERE idempotency_key = ?');
     $query->execute([$idempotencyKey]);
     $movement = $query->fetch();
     if ($movement === false) {
@@ -205,23 +205,6 @@ if ($command === 'management-payment') {
         exit(15);
     }
     fwrite(STDOUT, json_encode($payment, JSON_THROW_ON_ERROR));
-    exit(0);
-}
-
-if ($command === 'funding-request') {
-    $idempotencyKey = $argv[3] ?? '';
-    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
-        fwrite(STDERR, "Se requiere una clave de solicitud válida.\n");
-        exit(16);
-    }
-    $query = $pdo->prepare("SELECT requests.id, requests.cash_session_id, requests.amount_requested, requests.status, (SELECT CAST(COALESCE(SUM(movements.amount), 0.00) AS DECIMAL(18,2)) FROM cash_movements AS movements WHERE movements.source_type = 'management_funding_request' AND movements.source_id = CAST(requests.id AS CHAR)) AS amount_received, (SELECT COUNT(*) FROM cash_movements AS movements WHERE movements.source_type = 'management_funding_request' AND movements.source_id = CAST(requests.id AS CHAR)) AS movement_count FROM cash_management_funding_requests AS requests WHERE requests.idempotency_key = ?");
-    $query->execute([$idempotencyKey]);
-    $fundingRequest = $query->fetch();
-    if ($fundingRequest === false) {
-        fwrite(STDERR, "No se encontró la solicitud de Gerencia en MySQL.\n");
-        exit(17);
-    }
-    fwrite(STDOUT, json_encode($fundingRequest, JSON_THROW_ON_ERROR));
     exit(0);
 }
 
