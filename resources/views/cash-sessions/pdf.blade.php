@@ -5,54 +5,52 @@
     <style>
         @page { size: A3 landscape; margin: 9mm 13mm; }
         * { box-sizing: border-box; }
-        body { margin: 0; padding: 0; color: #223247; background: #f3f6f9; font-family: DejaVu Sans, sans-serif; font-size: 8pt; line-height: 1.25; }
+        body { position: relative; margin: 0; padding: 0; color: #243447; background: transparent; font-family: DejaVu Sans, sans-serif; font-size: 8pt; line-height: 1.25; }
         h1, h2, h3, p { margin: 0; }
-        .masthead { width: 100%; border-collapse: collapse; border-top: 1.4mm solid #008b83; color: #fff; background: #176B47; }
+        .masthead { width: 100%; border-collapse: collapse; border-top: 1.4mm solid #FF5A1F; color: #fff; background: #1E293B; }
         .masthead td { padding: 3.3mm 4mm; vertical-align: middle; }
-        .mast-left { width: 70%; border-left: 1.2mm solid #008b83; padding-left: 5mm !important; }
+        .mast-left { width: 70%; border-left: 1.2mm solid #FF5A1F; padding-left: 5mm !important; }
         .mast-right { width: 30%; text-align: right; }
         .kicker { font-size: 7pt; letter-spacing: .7pt; text-transform: uppercase; opacity: .92; }
         .title { margin-top: 1mm; font-size: 19pt; font-weight: bold; }
-        .branch { margin-top: 1mm; font-size: 9pt; color: #d7e2ec; }
+        .branch { margin-top: 1mm; font-size: 9pt; color: #DCE3EB; }
         .head-meta { font-size: 8pt; line-height: 1.55; }
         .head-date { font-size: 11pt; font-weight: bold; }
         .meta-bar { width: 100%; margin-top: 2mm; border-collapse: collapse; background: #fff; }
-        .meta-bar td { padding: 1.5mm 3mm; border: .2mm solid #d8e0e7; color: #34475e; font-size: 7pt; }
+        .meta-bar td { padding: 1.5mm 3mm; border: .2mm solid #DCE3EB; color: #243447; font-size: 7pt; }
         .meta-bar td + td { border-left-color: #e4e9ee; }
         .kpis { width: 100%; margin-top: 3mm; border-spacing: 2mm 0; table-layout: fixed; }
-        .kpis td { width: 20%; border: .3mm solid #d9e1e8; border-radius: 2.6mm; padding: 2.5mm 2.5mm; vertical-align: top; background: #fff; }
-        .kpis td:nth-child(1) { border-left: 1.2mm solid #263b51; }
-        .kpis td:nth-child(2) { border-left: 1.2mm solid #c49a5a; }
-        .kpis td:nth-child(3), .kpis td:nth-child(4) { border-left: 1.2mm solid #008b83; }
+        .kpis td { width: 20%; border: .3mm solid #DCE3EB; border-radius: 2.6mm; padding: 2.5mm 2.5mm; vertical-align: top; background: #fff; }
+        .kpis td:nth-child(1) { border-left: 1.2mm solid #1E293B; }
+        .kpis td:nth-child(2) { border-left: 1.2mm solid #FF5A1F; }
+        .kpis td:nth-child(3), .kpis td:nth-child(4) { border-left: 1.2mm solid #15803D; }
         .label { color: #5f6964; font-size: 6.8pt; text-transform: uppercase; letter-spacing: .25pt; }
         .value { display: block; margin: 1.2mm 0 .7mm; font-size: 13pt; font-weight: bold; }
         .subvalue { color: #68716c; font-size: 6.5pt; }
         .section { margin-top: 2.3mm; }
-        .section-title { padding: 0 0 1.2mm 2.3mm; border-bottom: .25mm solid #d4dfe7; border-left: 1.3mm solid #008b83; color: #243a52; font-size: 9pt; font-weight: bold; text-transform: uppercase; letter-spacing: .25pt; }
-        .section-title .number { display: inline-block; min-width: 6mm; color: #243a52; }
+        .section-title { padding: 0 0 1.2mm 2.3mm; border-bottom: .25mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; background: #fff; color: #1E293B; font-size: 9pt; font-weight: bold; text-transform: uppercase; letter-spacing: .25pt; }
+        .section-title .number { display: inline-block; min-width: 6mm; color: #FF5A1F; }
         .section-note { margin-top: 1mm; color: #68716c; font-size: 6.5pt; }
         table.data { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
-        .data th, .data td { border: .2mm solid #d7dcd9; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
-        .data th { background: #eaf0f5; color: #344a62; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
-        .data td { font-size: 7.3pt; }
-        .data tfoot th { background: #f6f7f6; }
+        .data th, .data td { border: .2mm solid #DCE3EB; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
+        .data th { background: #1E293B; color: #fff; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
+        .data td { background: #fff; font-size: 7.3pt; }
+        .data tfoot th { background: #EAF0F5; color: #243447; }
         .num { text-align: right; white-space: nowrap; }
         .center { text-align: center; }
         .muted { color: #737d77; }
         .empty { padding: 2mm !important; text-align: center; color: #737d77; }
         .columns { display: table; width: 100%; table-layout: fixed; border-spacing: 3mm 0; margin: 2mm -3mm 0; }
         .column { display: table-cell; vertical-align: top; }
-        .summary-col { width: 35%; }
-        .count-col { width: 31%; }
-        .audit-col { width: 34%; }
+        .summary-col { width: 49%; padding-right: 1.5mm; }
+        .count-col { width: 51%; padding-left: 1.5mm; }
         .summary-grid { width: 100%; margin-top: 1mm; border-collapse: collapse; table-layout: fixed; }
         .summary-grid td { width: 33.33%; padding: 1.25mm 1.2mm; border-bottom: .2mm solid #e0e6eb; vertical-align: top; background: #fff; }
         .summary-grid .slabel { display: block; color: #68716c; font-size: 6.2pt; }
         .summary-grid strong { display: block; margin-top: .4mm; font-size: 7.5pt; }
         .summary-difference { background: #e8f6f3 !important; color: #007b73; font-weight: bold; }
         .compact th, .compact td { padding: .8mm 1mm; }
-        .audit-receipt { margin-top: 1mm; }
-        .closure { display: table; width: 100%; margin-top: 2mm; border-top: .35mm solid #bdc6c0; padding-top: 1.5mm; table-layout: fixed; page-break-inside: avoid; }
+        .closure { display: table; width: 100%; margin-top: 2mm; border-top: .35mm solid #DCE3EB; padding-top: 1.5mm; table-layout: fixed; page-break-inside: avoid; }
         .closure-left, .closure-right { display: table-cell; vertical-align: top; }
         .closure-left { width: 63%; padding-right: 4mm; }
         .closure-right { width: 37%; text-align: right; }
@@ -60,21 +58,26 @@
         .closure p { margin-top: 1mm; }
         .signatures { display: table; width: 100%; table-layout: fixed; margin-top: 3mm; page-break-inside: avoid; }
         .signature { display: table-cell; width: 33.33%; padding: 0 10mm; text-align: center; vertical-align: bottom; }
-        .signature-line { height: 12mm; border-bottom: .25mm solid #59635d; margin-bottom: 1mm; }
+        .signature-line { height: 12mm; border-bottom: .25mm solid #64748B; margin-bottom: 1mm; }
         .signature strong, .signature span { display: block; }
         .signature span { color: #68716c; font-size: 6.4pt; margin-top: .5mm; }
-        .closure { background: #fff; padding: 1.7mm 2.5mm 1.5mm; border: .2mm solid #d8e0e7; border-left: 1.3mm solid #008b83; }
-        .closure-title { color: #243a52; }
-        .summary-col, .count-col, .audit-col { background: transparent; }
-        .data tr:nth-child(even) td { background: #f7f9fb; }
+        .closure { background: #fff; padding: 1.7mm 2.5mm 1.5mm; border: .2mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; }
+        .closure-title { color: #1E293B; }
+        .summary-col, .count-col { background: transparent; }
+        .data tr:nth-child(even) td, .report-table tr:nth-child(even) td { background: #F7F9FB; }
         .report-table { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
-        .report-table th, .report-table td { border: .2mm solid #d7dcd9; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
-        .report-table th { background: #eaf0f5; color: #344a62; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
-        .report-table td { font-size: 7.3pt; }
-        .warning { color: #805b13; }
+        .report-table th, .report-table td { border: .2mm solid #DCE3EB; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
+        .report-table th { background: #1E293B; color: #fff; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
+        .report-table td { background: #fff; font-size: 7.3pt; }
+        .warning { color: #B91C1C; }
+        .watermark { position: fixed; z-index: -1; display: block; }
+        .watermark-symbol { top: 430px; left: 390px; width: 410px; height: 410px; }
+        .watermark-pot { top: 625px; right: 38px; width: 140px; height: 186px; }
     </style>
 </head>
 <body>
+    <img class="watermark watermark-symbol" src="{{ public_path('images/pdf-watermarks/simbolo_verde_marca_de_agua.png') }}" alt="">
+    <img class="watermark watermark-pot" src="{{ public_path('images/pdf-watermarks/olla_de_monedas_marca_de_agua.png') }}" alt="">
     @php
         $bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
         $bobCount = $session->counts->firstWhere('currency_code', 'BOB');
@@ -192,19 +195,6 @@
             </table>
         </section>
 
-        <section class="column audit-col">
-            <div class="section-title"><span class="number">05</span>Histórico y auditoría</div>
-            @if($legacy_receipts->isNotEmpty())
-                <div class="section-note">Ventas históricas en bolivianos</div>
-                <table class="data compact audit-receipt"><thead><tr><th>Operación y fecha</th><th class="num">Peso</th><th class="num">Importe (Bs)</th></tr></thead><tbody>
-                    @foreach($legacy_receipts as $receipt)
-                        <tr><td>{{ $receipt->identifier->code }} · Venta · {{ $receipt->created_at->format('d/m/Y H:i') }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt->cancelled_total) }}</td></tr>
-                    @endforeach
-                </tbody></table>
-            @else
-                <p class="section-note">Sin operaciones históricas fuera de la política actual.</p>
-            @endif
-        </section>
     </div>
 
     <section class="closure">
