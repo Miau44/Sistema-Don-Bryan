@@ -58,6 +58,21 @@ class CashManagementFundingRequestController extends Controller
         return redirect()->route('cash-sessions.show', $cashSession)->with('status', $fundingRequest->request_code.' enviada a Gerencia. La solicitud no cambia el dinero disponible en caja.');
     }
 
+    public function receive(Request $request, CashSession $cashSession, CashManagementFundingService $service): RedirectResponse
+    {
+        Gate::authorize('operate', $cashSession);
+        $data = $request->validate([
+            'funding_request_id' => ['required', 'integer', Rule::exists('cash_management_funding_requests', 'id')],
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'external_income_name' => ['required', 'string', 'min:2', 'max:160'],
+            'idempotency_key' => ['required', 'uuid'],
+        ]);
+        $requestRecord = CashManagementFundingRequest::query()->findOrFail($data['funding_request_id']);
+        $service->receive($requestRecord, $cashSession, $request->user(), $data['amount'], $data['external_income_name'], $data['idempotency_key']);
+
+        return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Dinero de Gerencia recibido físicamente y registrado en caja.');
+    }
+
     public function authorizeRequest(CashManagementFundingRequest $fundingRequest, Request $request, CashManagementFundingService $service): RedirectResponse
     {
         Gate::authorize('cajas.administrar');

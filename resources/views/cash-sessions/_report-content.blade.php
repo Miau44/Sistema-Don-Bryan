@@ -61,6 +61,30 @@
             </tbody>
         </table>
     </div>
+    @if($session->status === 'open' && config('cash.management_contributions_enabled') && $receivableFundingRequests->isNotEmpty())
+        @can('operate', $session)
+            <div class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                <h3 class="font-semibold">Registrar dinero de Gerencia recibido</h3>
+                <p class="mt-1 text-sm text-stone-600">Usa este formulario solo después de recibir físicamente el dinero autorizado. No crea una salida automática en otra caja.</p>
+                <div class="mt-3 grid gap-3">
+                    @foreach($receivableFundingRequests as $fundingRequest)
+                        <form class="grid gap-3 rounded-md bg-white p-3 md:grid-cols-4" method="post" action="{{ route('cash-management-funding-requests.receive', $session) }}">
+                            @csrf
+                            <input type="hidden" name="funding_request_id" value="{{ $fundingRequest->id }}">
+                            <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                            <label class="field-label">Solicitud {{ $fundingRequest->request_code }} · Falta recibir Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->remaining_amount) }}
+                                <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" required>
+                            </label>
+                            <label class="field-label">Quién entregó el dinero
+                                <input class="field-input" name="external_income_name" maxlength="160" value="Gerencia" required>
+                            </label>
+                            <div class="flex items-end"><button class="button-secondary" type="submit">Confirmar recepción</button></div>
+                        </form>
+                    @endforeach
+                </div>
+            </div>
+        @endcan
+    @endif
 </section>
 
 <section class="report-section">
@@ -102,24 +126,25 @@
 
 <section class="report-section">
     <h2>Gastos y movimientos de caja</h2>
-    <div class="overflow-x-auto"><table class="report-table cash-movement-table">
-        <colgroup><col style="width: 12%"><col style="width: 11%"><col style="width: 16%"><col style="width: 7%"><col style="width: 7%"><col style="width: 8%"><col style="width: 12%"><col style="width: 12%"><col style="width: 15%"></colgroup>
-        <thead><tr><th>CÓDIGO</th><th>FECHA Y HORA</th><th>DETALLE</th><th>INGRESO</th><th>EGRESO</th><th>SALDO EN CAJA</th><th>DINERO RECIBIDO DE OTRA SUCURSAL</th><th>DINERO ENVIADO A OTRA SUCURSAL</th><th>OBSERVACIONES</th></tr></thead>
+    <div class="overflow-x-auto"><table class="report-table cash-movement-table text-sm" style="min-width: 1450px;">
+        <colgroup><col style="width: 9%"><col style="width: 11%"><col style="width: 15%"><col style="width: 7%"><col style="width: 7%"><col style="width: 12%"><col style="width: 9%"><col style="width: 10%"><col style="width: 10%"><col style="width: 10%"></colgroup>
+        <thead><tr><th>CÓDIGO</th><th>FECHA Y HORA</th><th>DETALLE</th><th>INGRESO</th><th>EGRESO</th><th>ABONOS A COMPRAS PENDIENTES</th><th>SALDO EN CAJA</th><th>DINERO RECIBIDO DE OTRA SUCURSAL</th><th>DINERO ENVIADO A OTRA SUCURSAL</th><th>OBSERVACIONES</th></tr></thead>
         <tbody>
             @forelse($movement_history as $entry)
                 <tr class="movement-status-{{ $entry['status'] }}">
-                    <td>{{ $entry['code'] }}</td>
+                    <td>@if($entry['movement'])<a class="font-semibold text-amber-800 underline" href="{{ route('cash-sessions.movements.show', [$session, $entry['movement']]) }}">{{ $entry['code'] }}</a>@else{{ $entry['code'] }}@endif</td>
                     <td>{{ $entry['occurred_at']->format('d/m/Y H:i') }}</td>
                     <td>{{ $entry['detail'] }}</td>
                     <td>{{ $entry['income'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['income']) : '—' }}</td>
                     <td>{{ $entry['expense'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['expense']) : '—' }}</td>
+                    <td>{{ $entry['installment_payment'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['installment_payment']) : '—' }}</td>
                     <td>Bs {{ \App\Services\MoneyAmount::localized($entry['balance']) }}</td>
                     <td>{{ $entry['received_branch'] ?? '—' }}</td>
                     <td>{{ $entry['sent_branch'] ?? '—' }}</td>
                     <td>{{ $entry['observations'] ?? '—' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="empty-cell">Sin gastos ni movimientos de caja.</td></tr>
+                <tr><td colspan="10" class="empty-cell">Sin gastos ni movimientos de caja.</td></tr>
             @endforelse
         </tbody>
     </table></div>
@@ -128,102 +153,115 @@
 @if(!($isPdf ?? false) && $session->status === 'open')
     @can('operate', $session)
         <section class="report-section rounded-xl border border-stone-200 bg-white p-5">
-    <h2>Registrar movimiento de dinero</h2>
-    <p class="mt-1 text-sm text-stone-600">Registra ingresos y gastos aquí. Los traslados entre sucursales quedan pendientes hasta que ambas cajas coincidan y Gerencia los confirme. Solo registra dinero que ya recibiste o entregaste.</p>
-    <form class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4" method="post" action="{{ route('cash-sessions.movements.store', $session) }}" data-cash-movement-form>
-        @csrf<input type="hidden" name="idempotency_key" value="{{ $movementIdempotencyKey }}"><input type="hidden" name="currency_code" value="BOB">
-        <label class="field-label">Tipo de movimiento<select class="field-input" name="movement_type" id="movement_type" required>
-            <option value="" disabled @selected(! old('movement_type'))>Elige una opción</option>
-            <option value="income" @selected(old('movement_type') === 'income')>Ingreso de dinero</option>
-            <option value="expense" @selected(old('movement_type') === 'expense')>Gasto u otro egreso</option>
-            <option value="branch_receive" @selected(old('movement_type') === 'branch_receive')>Dinero recibido de otra sucursal</option>
-            <option value="branch_send" @selected(old('movement_type') === 'branch_send')>Dinero enviado a otra sucursal</option>
-            <option value="owner_contribution" @selected(old('movement_type') === 'owner_contribution')>Aporte personal del propietario</option>
-            @if(config('cash.management_contributions_enabled') && $receivableFundingRequests->isNotEmpty())<option value="management_contribution" @selected(old('movement_type') === 'management_contribution')>Dinero recibido de Gerencia</option>@endif
-        </select></label>
-        <label class="field-label">Importe (Bs)<input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" value="{{ old('amount') }}" required><span class="field-help">Punto para miles y coma para centavos.</span></label>
-        <label class="field-label">Detalle<input class="field-input" name="concept" maxlength="255" value="{{ old('concept') }}" required></label>
-        <label class="field-label">Referencia (opcional)<input class="field-input" name="reference" maxlength="100" value="{{ old('reference') }}"></label>
-        <label class="field-label" data-income-source-wrapper hidden>Origen del ingreso
-            <select class="field-input" name="income_source" id="income_source" disabled>
-                <option value="other" @selected(old('income_source', 'other') === 'other')>Otro ingreso</option>
-                <option value="external" @selected(old('income_source') === 'external')>Persona externa</option>
-            </select>
-        </label>
-        <label class="field-label" data-external-income-wrapper hidden>Nombre de quien entregó el dinero
-            <input class="field-input" type="text" name="external_income_name" maxlength="160" value="{{ old('external_income_name') }}" placeholder="Escribe el nombre" autocomplete="off" disabled>
-        </label>
-        <label class="field-label" data-counterparty-wrapper hidden>Sucursal de origen o destino
-            <input class="field-input" type="text" name="counterparty_branch_name" maxlength="160" value="{{ old('counterparty_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off" disabled>
-        </label>
-        <label class="field-label" data-funding-request-wrapper hidden>Solicitud autorizada por Gerencia
-            <select class="field-input" name="funding_request_id" disabled>
-                <option value="">Elige una solicitud autorizada</option>
-                @foreach($receivableFundingRequests as $fundingRequest)
-                    <option value="{{ $fundingRequest->id }}" @selected((string)old('funding_request_id') === (string)$fundingRequest->id)>{{ $fundingRequest->request_code }} · falta recibir Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->remaining_amount) }}</option>
-                @endforeach
-            </select>
-        </label>
-        <p class="hidden rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900 md:col-span-2" data-transfer-notice>Esta declaración no modifica la caja todavía. La otra sucursal debe declarar el mismo importe y Gerencia debe confirmar el traslado.</p>
-        <label class="field-label md:col-span-2 xl:col-span-4">Observaciones<textarea class="field-input" name="observations" rows="2" maxlength="1000">{{ old('observations') }}</textarea></label>
-        <div class="md:col-span-2 xl:col-span-4"><button class="button-primary" type="submit" data-movement-submit>Registrar movimiento de dinero</button></div>
-        @error('movement_type')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
-        @error('counterparty_branch_name')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
-        @error('external_income_name')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
-    </form>
-    <script>
-        (() => {
-            const form = document.querySelector('[data-cash-movement-form]');
-            const type = form?.querySelector('#movement_type');
-            const source = form?.querySelector('#income_source');
-            const sourceWrapper = form?.querySelector('[data-income-source-wrapper]');
-            const externalWrapper = form?.querySelector('[data-external-income-wrapper]');
-            const externalName = form?.querySelector('[name="external_income_name"]');
-            const branchWrapper = form?.querySelector('[data-counterparty-wrapper]');
-            const branchName = form?.querySelector('[name="counterparty_branch_name"]');
-            const fundingRequestWrapper = form?.querySelector('[data-funding-request-wrapper]');
-            const fundingRequest = form?.querySelector('[name="funding_request_id"]');
-            const transferNotice = form?.querySelector('[data-transfer-notice]');
-            const submit = form?.querySelector('[data-movement-submit]');
+            <h2>Registrar movimiento de dinero</h2>
+            <p class="mt-1 text-sm text-stone-600">Registra solo el dinero que ya recibiste o entregaste físicamente. Los movimientos entre sucursales se reflejan únicamente en esta caja.</p>
+            <form class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4" method="post" action="{{ route('cash-sessions.movements.store', $session) }}" data-cash-movement-form>
+                @csrf
+                <input type="hidden" name="idempotency_key" value="{{ $movementIdempotencyKey }}">
+                <input type="hidden" name="currency_code" value="BOB">
+                <label class="field-label">Tipo de movimiento
+                    <select class="field-input" name="movement_type" id="movement_type" required>
+                        <option value="" disabled @selected(!old('movement_type'))>Elige una opción</option>
+                        <option value="income" @selected(old('movement_type') === 'income')>Ingreso</option>
+                        <option value="expense" @selected(old('movement_type') === 'expense')>Egreso</option>
+                    </select>
+                </label>
+                <label class="field-label">Motivo del movimiento
+                    <select class="field-input" name="movement_reason" id="movement_reason" data-old-value="{{ old('movement_reason') }}" required disabled>
+                        <option value="">Elige un motivo</option>
+                    </select>
+                </label>
+                <label class="field-label">Importe (Bs)
+                    <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" value="{{ old('amount') }}" required>
+                    <span class="field-help">Punto para miles y coma para centavos.</span>
+                </label>
+                <label class="field-label">Referencia
+                    <select class="field-input" name="counterparty_selection" id="counterparty_selection" required>
+                        <option value="">Elige una persona</option>
+                        @foreach($movementWorkers as $movementWorker)
+                            <option value="{{ $movementWorker->id }}" @selected((string)old('counterparty_selection') === (string)$movementWorker->id)>{{ $movementWorker->name }}</option>
+                        @endforeach
+                        <option value="other" @selected(old('counterparty_selection') === 'other')>Otro</option>
+                    </select>
+                </label>
+                <label class="field-label" data-other-person-wrapper hidden>Nombre de la otra persona
+                    <input class="field-input" type="text" name="other_person_name" maxlength="160" value="{{ old('other_person_name') }}" autocomplete="off" disabled>
+                </label>
+                <label class="field-label" data-counterparty-wrapper hidden>
+                    <span data-branch-label>Sucursal</span>
+                    <input class="field-input" type="text" name="counterparty_branch_name" maxlength="120" value="{{ old('counterparty_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off" disabled>
+                </label>
+                <label class="field-label md:col-span-2">Detalle
+                    <input class="field-input" name="concept" maxlength="255" value="{{ old('concept') }}" required>
+                </label>
+                <label class="field-label md:col-span-2 xl:col-span-4">Observaciones
+                    <textarea class="field-input" name="observations" rows="2" maxlength="1000">{{ old('observations') }}</textarea>
+                </label>
+                <div class="md:col-span-2 xl:col-span-4"><button class="button-primary" type="submit">Guardar movimiento</button></div>
+                @error('movement_type')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('movement_reason')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('counterparty_selection')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('other_person_name')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('counterparty_branch_name')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+            </form>
+            <script>
+                (() => {
+                    const form = document.querySelector('[data-cash-movement-form]');
+                    const type = form?.querySelector('#movement_type');
+                    const reason = form?.querySelector('#movement_reason');
+                    const person = form?.querySelector('#counterparty_selection');
+                    const otherWrapper = form?.querySelector('[data-other-person-wrapper]');
+                    const otherName = form?.querySelector('[name="other_person_name"]');
+                    const branchWrapper = form?.querySelector('[data-counterparty-wrapper]');
+                    const branchLabel = form?.querySelector('[data-branch-label]');
+                    const branchName = form?.querySelector('[name="counterparty_branch_name"]');
+                    const options = {
+                        income: [
+                            ['external_person', 'Persona externa'],
+                            ['branch_receive', 'Dinero recibido de otra sucursal'],
+                        ],
+                        expense: [
+                            ['branch_send', 'Dinero enviado a otra sucursal'],
+                            ['external_person', 'Persona externa'],
+                            ['expense', 'Gastos'],
+                        ],
+                    };
 
-            const updateMovementFields = () => {
-                if (!type) return;
-                const isIncome = type.value === 'income';
-                const isOwnerContribution = type.value === 'owner_contribution';
-                const isManagementContribution = type.value === 'management_contribution';
-                const isBranchTransfer = type.value === 'branch_receive' || type.value === 'branch_send';
-                const isExternalIncome = isIncome && source.value === 'external';
-                sourceWrapper.hidden = !isIncome;
-                source.disabled = !isIncome;
-                source.required = isIncome;
-                externalWrapper.hidden = !(isExternalIncome || isOwnerContribution || isManagementContribution);
-                externalName.disabled = externalWrapper.hidden;
-                externalName.required = !externalWrapper.hidden;
-                branchWrapper.hidden = !isBranchTransfer;
-                branchName.disabled = !isBranchTransfer;
-                branchName.required = isBranchTransfer;
-                fundingRequestWrapper.hidden = !isManagementContribution;
-                fundingRequest.disabled = !isManagementContribution;
-                fundingRequest.required = isManagementContribution;
-                transferNotice.classList.toggle('hidden', !isBranchTransfer);
-                if (submit) submit.textContent = isBranchTransfer
-                    ? 'Guardar declaración de traslado'
-                    : isManagementContribution
-                        ? 'Registrar dinero recibido de Gerencia'
-                        : 'Registrar movimiento de dinero';
-            };
+                    const updateFields = () => {
+                        if (!reason || !person) return;
+                        const isOther = person.value === 'other';
+                        const isBranch = ['branch_receive', 'branch_send'].includes(reason.value);
+                        otherWrapper.hidden = !isOther;
+                        otherName.disabled = !isOther;
+                        otherName.required = isOther;
+                        branchWrapper.hidden = !isBranch;
+                        branchName.disabled = !isBranch;
+                        branchName.required = isBranch;
+                        branchLabel.textContent = reason.value === 'branch_receive'
+                            ? 'Sucursal de donde llegó el dinero'
+                            : 'Sucursal a donde se envía el dinero';
+                    };
 
-            type?.addEventListener('change', updateMovementFields);
-            source?.addEventListener('change', updateMovementFields);
-            updateMovementFields();
-        })();
-    </script>
+                    const updateReasons = () => {
+                        if (!type || !reason) return;
+                        const allowed = options[type.value] ?? [];
+                        const preferred = reason.value || reason.dataset.oldValue || '';
+                        reason.replaceChildren(new Option('Elige un motivo', ''));
+                        allowed.forEach(([value, label]) => reason.add(new Option(label, value)));
+                        reason.disabled = allowed.length === 0;
+                        reason.value = allowed.some(([value]) => value === preferred) ? preferred : '';
+                        updateFields();
+                    };
+
+                    type?.addEventListener('change', updateReasons);
+                    reason?.addEventListener('change', updateFields);
+                    person?.addEventListener('change', updateFields);
+                    updateReasons();
+                })();
+            </script>
         </section>
     @endcan
 @endif
-
-
-
 <section class="report-section">
     <h2>Conteo de efectivo en bolivianos</h2>
     @if($session->status === 'closed')
