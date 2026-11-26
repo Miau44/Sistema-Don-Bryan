@@ -103,8 +103,8 @@
     <table class="kpis"><tr>
         <td><span class="label">Saldo inicial declarado</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong><span class="subvalue">{{ $session->balances->firstWhere('currency_code', 'BOB')?->inherited_amount !== null ? 'Saldo heredado y diferencia declarada' : 'Declarado por trabajador · sin saldo demo' }}</span></td>
         <td><span class="label">Valor de compras del día</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong><span class="subvalue">{{ $bob_receipts->count() }} compra(s) · {{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</span></td>
-        <td><span class="label">Pagos efectuados hoy</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong><span class="subvalue">Pagos reales de esta jornada</span></td>
-        <td><span class="label">Efectivo real / proyectado</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong><span class="subvalue">Proyectado: Bs {{ \App\Services\MoneyAmount::localized($cash_projected) }} · pendientes Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</span></td>
+        <td><span class="label">Pagos realizados hoy desde caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong><span class="subvalue">Importes descontados de la caja en esta jornada</span></td>
+        <td><span class="label">Dinero disponible según caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong><span class="subvalue">Después de pagar pendientes quedarían Bs {{ \App\Services\MoneyAmount::localized($cash_projected) }}</span></td>
         <td><span class="label">Diferencia de arqueo</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</strong><span class="subvalue">{{ $bobCount ? 'Teórico y contado registrados' : 'Pendiente de cierre y conteo' }}</span></td>
     </tr></table>
 
@@ -120,13 +120,13 @@
                     <tr><td colspan="14" class="empty">Sin recibos registrados en esta jornada.</td></tr>
                 @endforelse
             </tbody>
-            @if($bob_receipts->isNotEmpty())<tfoot><tr><th colspan="3">Totales del día</th><th class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="4"></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th class="num">{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
+            @if($bob_receipts->isNotEmpty())<tfoot><tr><th colspan="3">Totales del día</th><th class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th class="num">{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
         </table>
     </section>
 
     <section class="section">
         <div class="section-title"><span class="number">01A</span>Control de pendientes al corte</div>
-        <p class="section-note">{{ $pending_totals['count'] }} compra(s) · saldo pendiente Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }} · pagos acumulados reales al corte Bs {{ \App\Services\MoneyAmount::localized($pending_totals['paid_accumulated']) }}</p>
+        <p class="section-note">{{ $pending_totals['count'] }} compra(s) · falta pagar Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }} · pagos acumulados al corte Bs {{ \App\Services\MoneyAmount::localized($pending_totals['paid_accumulated']) }}</p>
         @include('cash-receipts._pending-table', ['pending_receipts' => $pending_receipts])
     </section>
 
@@ -149,10 +149,10 @@
         <section class="column summary-col">
             <div class="section-title"><span class="number">03</span>Resumen específico del día</div>
             <table class="summary-grid"><tbody>
-                <tr><td><span class="slabel">Saldo inicial</span><strong>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></td><td><span class="slabel">Valor compras del día</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong></td><td><span class="slabel">Pagos efectuados hoy</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></td></tr>
+                <tr><td><span class="slabel">Saldo inicial</span><strong>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></td><td><span class="slabel">Valor compras del día</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong></td><td><span class="slabel">Pagos realizados hoy desde caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></td></tr>
                 <tr><td><span class="slabel">Otros egresos / gastos</span><strong>Bs {{ \App\Services\MoneyAmount::localized($manual_totals['expense']) }}</strong></td><td><span class="slabel">Recibido de sucursales</span><strong>Bs {{ \App\Services\MoneyAmount::localized($transfer_totals['received']) }}</strong></td><td><span class="slabel">Enviado a sucursales</span><strong>Bs {{ \App\Services\MoneyAmount::localized($transfer_totals['sent']) }}</strong></td></tr>
-                <tr><td><span class="slabel">Saldo pendiente al corte</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong></td><td><span class="slabel">Saldo operativo proyectado</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_projected) }}</strong></td><td><span class="slabel">Efectivo real / contado</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong></td></tr>
-                <tr><td colspan="2"><span class="slabel">Pagos acumulados reales al corte</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['paid_accumulated']) }}</strong></td><td><span class="slabel">Gramos comprados del día</span><strong>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</strong></td></tr>
+                <tr><td><span class="slabel">Dinero que debemos a clientes</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong></td><td><span class="slabel">Si pagamos todo lo pendiente, quedarían</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_projected) }}</strong></td><td><span class="slabel">Dinero disponible según caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong></td></tr>
+                <tr><td colspan="2"><span class="slabel">Pagos acumulados al corte</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['paid_accumulated']) }}</strong></td><td><span class="slabel">Gramos comprados del día</span><strong>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</strong></td></tr>
                 <tr><td colspan="3" class="summary-difference"><span class="slabel">Diferencia del arqueo</span><strong>{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->difference_amount) : 'Pendiente' }}</strong></td></tr>
             </tbody></table>
         </section>

@@ -41,7 +41,7 @@ class CashExcelExportService
         $sheet->mergeCells('A2:N2');
         $this->text($sheet, 'A2', 'Sucursal '.$session->branch_code_snapshot.' · Caja '.$session->cash_drawer_code_snapshot.' · Fecha '.$session->work_date->format('d/m/Y').' · '.$session->user->name);
         $sheet->mergeCells('A3:N3');
-        $this->text($sheet, 'A3', 'Efectivo real Bs '.MoneyAmount::localized($report['cash_real']).' · Compromisos pendientes Bs '.MoneyAmount::localized($report['pending_totals']['amount']).' · Saldo operativo proyectado Bs '.MoneyAmount::localized($report['cash_projected']).' · Estado '.($session->status === 'open' ? 'Abierta' : 'Cerrada'));
+        $this->text($sheet, 'A3', 'Dinero disponible según caja Bs '.MoneyAmount::localized($report['cash_real']).' · Dinero que debemos a clientes Bs '.MoneyAmount::localized($report['pending_totals']['amount']).' · Dinero que falta conseguir Bs '.MoneyAmount::localized($report['cash_to_get']).' · Si pagamos todo lo pendiente, quedarían Bs '.MoneyAmount::localized($report['cash_projected']));
         $sheet->mergeCells('A5:N5');
         $this->text($sheet, 'A5', 'COMPRAS DE ORO Y RECIBOS');
         $headers = ['Código (recibo)', 'Cliente', 'Procedencia', 'Peso (g)', 'Precio / g (Bs)', 'Subtotal (Bs)', 'Fecha', 'Hora', 'Pago acumulado (g)', 'Pago acumulado (Bs)', 'Pagado (Bs)', 'Pendiente (Bs)', 'Ley (%)', 'Estado'];
@@ -77,7 +77,7 @@ class CashExcelExportService
         $sheet->mergeCells('A'.$row.':J'.$row);
         $this->text($sheet, 'A'.$row, 'CONTROL DE PENDIENTES AL CORTE');
         $row++;
-        $pendingHeaders = ['Código', 'Fecha de compra', 'Cliente', 'Sucursal', 'Valor total (Bs)', 'Total pagado (Bs)', 'Saldo pendiente (Bs)', 'Estado', 'Último abono', 'Acción'];
+        $pendingHeaders = ['Código', 'Fecha de compra', 'Cliente', 'Sucursal', 'Valor de compra (Bs)', 'Dinero pagado (Bs)', 'Falta pagar (Bs)', 'Estado', 'Último pago', 'Acción'];
         foreach ($pendingHeaders as $index => $header) {
             $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).$row, $header);
         }
@@ -95,8 +95,8 @@ class CashExcelExportService
                 MoneyAmount::localized($receipt->paid_amount),
                 MoneyAmount::localized($receipt->remaining_amount),
                 $receipt->payment_status,
-                $receipt->last_paid_at?->format('d/m/Y H:i') ?? 'Sin abonos',
-                'Abrir recibo / registrar abono',
+                $receipt->last_paid_at?->format('d/m/Y H:i') ?? 'Sin pagos',
+                'Pagar saldo pendiente',
             ];
             foreach ($values as $index => $value) {
                 $this->text($sheet, Coordinate::stringFromColumnIndex($index + 2).$row, (string) $value);
@@ -150,7 +150,7 @@ class CashExcelExportService
         $this->text($sheet, 'A'.$row, 'RESUMEN Y CIERRE');
         $row++;
         $bob = $report['balances']['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
-        foreach ([['Saldo inicial (Bs)', $bob['opening']], ['Valor compras del día (Bs)', $report['receipt_totals']['purchase_value']], ['Pagos efectuados hoy (Bs)', $report['receipt_totals']['paid']], ['Pagos acumulados reales al corte (Bs)', $report['pending_totals']['paid_accumulated']], ['Pendiente de compras del día (Bs)', $report['receipt_totals']['pending']], ['Saldo pendiente al corte (Bs)', $report['pending_totals']['amount']], ['Efectivo real (Bs)', $report['cash_real']], ['Saldo operativo proyectado (Bs)', $report['cash_projected']], ['Otros ingresos (Bs)', $report['manual_totals']['income']], ['Otros egresos (Bs)', $report['manual_totals']['expense']], ['Recibido de sucursales (Bs)', $report['transfer_totals']['received']], ['Enviado a sucursales (Bs)', $report['transfer_totals']['sent']], ['Saldo teórico (Bs)', $bob['theoretical']]] as [$label, $value]) {
+        foreach ([['Saldo inicial (Bs)', $bob['opening']], ['Total comprado hoy (Bs)', $report['receipt_totals']['purchase_value']], ['Pagos realizados hoy desde caja (Bs)', $report['receipt_totals']['paid']], ['Pagos acumulados al corte (Bs)', $report['pending_totals']['paid_accumulated']], ['Pendiente de compras del día (Bs)', $report['receipt_totals']['pending']], ['Dinero que debemos a clientes (Bs)', $report['pending_totals']['amount']], ['Dinero que falta conseguir (Bs)', $report['cash_to_get']], ['Dinero disponible según caja (Bs)', $report['cash_real']], ['Si pagamos todo lo pendiente, quedarían (Bs)', $report['cash_projected']], ['Otros ingresos (Bs)', $report['manual_totals']['income']], ['Otros egresos (Bs)', $report['manual_totals']['expense']], ['Recibido de sucursales (Bs)', $report['transfer_totals']['received']], ['Enviado a sucursales (Bs)', $report['transfer_totals']['sent']], ['Saldo teórico (Bs)', $bob['theoretical']]] as [$label, $value]) {
             $this->text($sheet, 'A'.$row, $label);
             $this->text($sheet, 'B'.$row, MoneyAmount::localized($value));
             $row++;

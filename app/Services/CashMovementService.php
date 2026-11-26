@@ -109,6 +109,8 @@ class CashMovementService
                     'sent_branch_name' => $movement->sent_branch_name,
                     'income_source' => $movement->income_source,
                     'external_income_name' => $movement->external_income_name,
+                    'received_by_user_id' => $user->id,
+                    'received_by_name' => $user->name,
                 ]);
 
                 return $movement;

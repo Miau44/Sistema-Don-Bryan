@@ -127,7 +127,9 @@ class CashReportService
         $realCashCents = $session->status === 'closed' && $bobCount
             ? MoneyAmount::toCents($bobCount->counted_amount)
             : $availableCents;
-        $projectedCents = $realCashCents - MoneyAmount::toCents($pendingSnapshot['amount']);
+        $pendingCents = MoneyAmount::toCents($pendingSnapshot['amount']);
+        $projectedCents = $realCashCents - $pendingCents;
+        $cashToGetCents = max(0, $pendingCents - $realCashCents);
         $manualCents = ['income' => 0, 'expense' => 0];
         $transferCents = ['income' => 0, 'expense' => 0];
         foreach ($session->movements->where('currency_code', 'BOB') as $movement) {
@@ -171,6 +173,7 @@ class CashReportService
             ],
             'cash_real' => MoneyAmount::fromCents($realCashCents),
             'cash_projected' => MoneyAmount::fromCents($projectedCents),
+            'cash_to_get' => MoneyAmount::fromCents($cashToGetCents),
             'cash_status' => $cashStatus,
             'cash_thresholds' => ['critical' => MoneyAmount::fromCents($criticalCents), 'warning' => MoneyAmount::fromCents($warningCents)],
             'manual_totals' => ['income' => MoneyAmount::fromCents($manualCents['income']), 'expense' => MoneyAmount::fromCents($manualCents['expense'])],
@@ -236,9 +239,12 @@ class CashReportService
                     'occurred_at' => $movement->occurred_at,
                     'detail' => $receipt
                         ? 'Compra de oro · '.($receipt->customer_name ?? 'Cliente')
-                        : ($movement->income_source === 'external'
-                            ? 'Ingreso externo · '.$movement->external_income_name.' · '.$movement->concept
-                            : $movement->concept),
+                        : match ($movement->income_source) {
+                            'external' => 'Ingreso externo · Entregó: '.$movement->external_income_name.' · Recibió: '.$movement->createdBy?->name.' · '.$movement->concept,
+                            'owner_funds' => 'Aporte personal del propietario · Entregó: '.$movement->external_income_name.' · Recibió: '.$movement->createdBy?->name.' · '.$movement->concept,
+                            'management' => 'Aporte de Gerencia · Entregó: '.$movement->external_income_name.' · Recibió: '.$movement->createdBy?->name.' · '.$movement->concept,
+                            default => $movement->concept,
+                        },
                     'income' => $movement->direction === 'income' ? $movement->amount : null,
                     'expense' => $movement->direction === 'expense' ? $movement->amount : null,
                     'balance' => MoneyAmount::fromCents($balanceCents),
