@@ -107,7 +107,6 @@ class CashSessionController extends Controller
             'paid_today' => MoneyAmount::localized($report['receipt_totals']['paid']),
             'paid_accumulated' => MoneyAmount::localized($report['pending_totals']['paid_accumulated']),
             'pending_amount' => MoneyAmount::localized($report['pending_totals']['amount']),
-            'projected' => MoneyAmount::localized($report['cash_projected']),
             'cash_to_get' => MoneyAmount::localized($report['cash_to_get']),
             'grams' => MoneyAmount::localizedDecimal($report['receipt_totals']['weight']),
         ])->header('Cache-Control', 'no-store, private');
@@ -255,6 +254,11 @@ class CashSessionController extends Controller
             $key = str_replace('.', '_', (string) $denomination);
             $rules['denominations.'.$key] = ['required', 'integer', 'min:0', 'max:1000000'];
         }
+        foreach (['10', '20', '50', '100', '200'] as $key) {
+            foreach (['fajos', 'paquetes'] as $bundleType) {
+                $rules['bundles.'.$key.'.'.$bundleType] = ['sometimes', 'required', 'integer', 'min:0', 'max:1000000'];
+            }
+        }
         $data = $request->validate($rules);
 
         $service->close(
@@ -265,7 +269,7 @@ class CashSessionController extends Controller
             $data['closing_idempotency_key'],
             null,
             $data['denominations'],
-            $data['handed_by_name'], $data['handed_by_document'], $data['received_by_name'], $data['received_by_document'],
+            $data['handed_by_name'], $data['handed_by_document'], $data['received_by_name'], $data['received_by_document'], $data['bundles'] ?? null,
         );
 
         return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Jornada cerrada. El conteo y cualquier diferencia quedaron registrados.');

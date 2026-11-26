@@ -31,12 +31,17 @@ class CashClosureService
         ?string $handedByDocument = null,
         ?string $receivedByName = null,
         ?string $receivedByDocument = null,
+        ?array $bundles = null,
     ): CashSession {
         $photoPath = null;
 
         try {
-            return DB::transaction(function () use ($session, $user, $countedAmounts, $observations, $idempotencyKey, $photo, $denominations, $handedByName, $handedByDocument, $receivedByName, $receivedByDocument, &$photoPath): CashSession {
+            return DB::transaction(function () use ($session, $user, $countedAmounts, $observations, $idempotencyKey, $photo, $denominations, $bundles, $handedByName, $handedByDocument, $receivedByName, $receivedByDocument, &$photoPath): CashSession {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
+                $bundleCounts = null;
+                if ($denominations !== null) {
+                    [$denominations, $bundleCounts] = $this->normalizeDenominationCounts($denominations, $bundles);
+                }
 
                 if ($lockedSession->status === 'closed') {
                     if ($lockedSession->closing_idempotency_key === $idempotencyKey) {
@@ -46,6 +51,7 @@ class CashClosureService
                             ksort($saved);
                             ksort($denominations);
                             if ($saved !== $denominations
+                                || ($count?->denomination_bundles ?? null) !== $bundleCounts
                                 || $lockedSession->close_observations !== $observations
                                 || $count?->handed_by_name !== $handedByName
                                 || $count?->handed_by_document !== $handedByDocument
@@ -83,18 +89,6 @@ class CashClosureService
 
                 if ($denominations !== null) {
                     $denominationCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '0_5' => 50, '1' => 100, '2' => 200, '5' => 500];
-                    $providedKeys = array_keys($denominations);
-                    $expectedKeys = array_keys($denominationCents);
-                    sort($providedKeys);
-                    sort($expectedKeys);
-                    if ($providedKeys !== $expectedKeys) {
-                        throw ValidationException::withMessages(['denominations' => 'Ingresa una cantidad para cada billete y moneda.']);
-                    }
-                    foreach ($denominations as $key => $quantity) {
-                        if (filter_var($quantity, FILTER_VALIDATE_INT) === false || (int) $quantity < 0) {
-                            throw ValidationException::withMessages(['denominations.'.$key => 'La cantidad debe ser un entero no negativo.']);
-                        }
-                    }
                     foreach (['handed_by_name' => $handedByName, 'handed_by_document' => $handedByDocument, 'received_by_name' => $receivedByName, 'received_by_document' => $receivedByDocument] as $field => $value) {
                         if (blank($value)) {
                             throw ValidationException::withMessages([$field => 'Completa los datos de entrega y recepción.']);
@@ -126,6 +120,7 @@ class CashClosureService
                         'counted_amount' => MoneyAmount::fromCents($countedCents),
                         'difference_amount' => MoneyAmount::fromCents($differenceCents),
                         'denomination_counts' => $currencyCode === 'BOB' ? $denominations : null,
+                        'denomination_bundles' => $currencyCode === 'BOB' ? $bundleCounts : null,
                         'handed_by_name' => $handedByName,
                         'handed_by_document' => $handedByDocument,
                         'received_by_name' => $receivedByName,
@@ -161,5 +156,82 @@ class CashClosureService
 
             throw $exception;
         }
+    }
+
+    /**
+     * @param array<string, int|string> $manualCounts
+     * @param array<string, array{fajos: int|string, paquetes: int|string}>|null $bundles
+     * @return array{0: array<string, int>, 1: array<string, array{manual: int, fajos: int, paquetes: int}>|null}
+     */
+    private function normalizeDenominationCounts(array $manualCounts, ?array $bundles): array
+    {
+        $denominationCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '0_5' => 50, '1' => 100, '2' => 200, '5' => 500];
+        $billKeys = ['10', '20', '50', '100', '200'];
+        $providedKeys = array_keys($manualCounts);
+        $expectedKeys = array_keys($denominationCents);
+        sort($providedKeys);
+        sort($expectedKeys);
+        if ($providedKeys !== $expectedKeys) {
+            throw ValidationException::withMessages(['denominations' => 'Ingresa una cantidad para cada billete y moneda.']);
+        }
+
+        $effectiveCounts = [];
+        $breakdown = $bundles === null ? null : [];
+        foreach ($denominationCents as $key => $unitCents) {
+            $manual = $manualCounts[$key];
+            if (filter_var($manual, FILTER_VALIDATE_INT) === false || (int) $manual < 0) {
+                throw ValidationException::withMessages(['denominations.'.$key => 'La cantidad debe ser un entero no negativo.']);
+            }
+
+            $fajos = 0;
+            $packages = 0;
+            if ($bundles !== null && in_array((string) $key, $billKeys, true)) {
+                $billBundles = $bundles[$key] ?? null;
+                if (! is_array($billBundles)) {
+                    throw ValidationException::withMessages(['bundles.'.$key => 'Completa las cantidades de fajos y paquetes.']);
+                }
+                $providedBundleTypes = array_keys($billBundles);
+                $expectedBundleTypes = ['fajos', 'paquetes'];
+                sort($providedBundleTypes);
+                sort($expectedBundleTypes);
+                if ($providedBundleTypes !== $expectedBundleTypes) {
+                    throw ValidationException::withMessages(['bundles.'.$key => 'Completa las cantidades de fajos y paquetes.']);
+                }
+                foreach (['fajos', 'paquetes'] as $bundleType) {
+                    $quantity = $billBundles[$bundleType];
+                    if (filter_var($quantity, FILTER_VALIDATE_INT) === false || (int) $quantity < 0) {
+                        throw ValidationException::withMessages(['bundles.'.$key.'.'.$bundleType => 'Ingresa un número entero igual o mayor que cero.']);
+                    }
+                    if ($bundleType === 'fajos') {
+                        $fajos = (int) $quantity;
+                    } else {
+                        $packages = (int) $quantity;
+                    }
+                }
+
+                $breakdown[$key] = ['manual' => (int) $manual, 'fajos' => $fajos, 'paquetes' => $packages];
+            }
+
+            $effectiveCounts[$key] = (int) $manual
+                + ($fajos * (int) config('cash_count.bundle_sizes.fajo', 100))
+                + ($packages * (int) config('cash_count.bundle_sizes.paquete', 1000));
+        }
+
+        if ($bundles !== null) {
+            $bundleKeys = array_map('strval', array_keys($bundles));
+            sort($bundleKeys);
+            $expectedBillKeys = array_map('strval', $billKeys);
+            sort($expectedBillKeys);
+            if ($bundleKeys !== $expectedBillKeys) {
+                throw ValidationException::withMessages(['bundles' => 'Completa el conteo de fajos y paquetes para cada denominación de billetes.']);
+            }
+            foreach ($breakdown as &$billBreakdown) {
+                ksort($billBreakdown);
+            }
+            unset($billBreakdown);
+            ksort($breakdown);
+        }
+
+        return [$effectiveCounts, $breakdown];
     }
 }

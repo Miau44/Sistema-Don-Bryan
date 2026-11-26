@@ -18,10 +18,6 @@
         <span>Saldo inicial: <strong data-opening-cash>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></span>
         <span>Pagos realizados hoy desde caja: <strong data-paid-today>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></span>
     </div>
-    <div data-cash-projection class="mt-3 rounded-xl border px-4 py-3 {{ str_starts_with($cash_projected, '-') ? 'border-red-700 bg-red-100 text-red-950' : 'border-stone-200 bg-white text-stone-900' }}" aria-live="polite">
-        <p class="font-bold">Si pagamos todo lo pendiente, quedarían: Bs <span data-cash-projected>{{ \App\Services\MoneyAmount::localized($cash_projected) }}</span></p>
-        <p data-cash-shortfall-message class="mt-1 font-bold {{ str_starts_with($cash_projected, '-') ? '' : 'hidden' }}">Falta dinero para terminar de pagar las compras</p>
-    </div>
 </section>
 
 <section class="report-section">
@@ -207,21 +203,64 @@
 <section class="report-section">
     <h2>Conteo de efectivo en bolivianos</h2>
     @if($session->status === 'closed')
-        <div class="overflow-x-auto"><table class="report-table"><thead><tr><th>Denominación</th><th>Cantidad</th><th>Importe (Bs)</th></tr></thead><tbody>
-            @foreach(['Billetes de Bs 10' => '10', 'Billetes de Bs 20' => '20', 'Billetes de Bs 50' => '50', 'Billetes de Bs 100' => '100', 'Billetes de Bs 200' => '200', 'Monedas de Bs 0,50' => '0_5', 'Monedas de Bs 1' => '1', 'Monedas de Bs 2' => '2', 'Monedas de Bs 5' => '5'] as $label => $key)
-                <tr><td>{{ $label }}</td><td>{{ $bobCount?->denomination_counts ? \App\Services\MoneyAmount::localizedInteger($bobCount->denomination_counts[$key] ?? 0) : '—' }}</td><td>{{ $bobCount?->denomination_counts ? \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents((['10'=>1000,'20'=>2000,'50'=>5000,'100'=>10000,'200'=>20000,'0_5'=>50,'1'=>100,'2'=>200,'5'=>500][$key]) * $bobCount->denomination_counts[$key])) : '—' }}</td></tr>
-            @endforeach
-        </tbody></table></div>
-        <p class="mt-3 text-sm">Total contado: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->counted_amount ?? '0.00') }} · Diferencia: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</p>
+        @php($bundleCounts = $bobCount?->denomination_bundles ?? [])
+        @php($unitCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '0_5' => 50, '1' => 100, '2' => 200, '5' => 500])
+        <div class="overflow-x-auto"><table class="report-table">
+            <thead><tr><th>Denominación</th><th>Manual</th><th>Fajos</th><th>Paquetes</th><th>Total de billetes/monedas</th><th>Importe (Bs)</th></tr></thead>
+            <tbody>
+                @foreach(['Billetes de Bs 10' => '10', 'Billetes de Bs 20' => '20', 'Billetes de Bs 50' => '50', 'Billetes de Bs 100' => '100', 'Billetes de Bs 200' => '200', 'Monedas de Bs 0,50' => '0_5', 'Monedas de Bs 1' => '1', 'Monedas de Bs 2' => '2', 'Monedas de Bs 5' => '5'] as $label => $key)
+                    @php($quantity = $bobCount?->denomination_counts[$key] ?? null)
+                    @php($breakdown = $bundleCounts[$key] ?? null)
+                    @php($manualCount = $breakdown['manual'] ?? $quantity)
+                    <tr>
+                        <td>{{ $label }}</td>
+                        <td>{{ $manualCount !== null ? \App\Services\MoneyAmount::localizedInteger($manualCount) : '—' }}</td>
+                        <td>{{ in_array((string) $key, ['10', '20', '50', '100', '200'], true) ? \App\Services\MoneyAmount::localizedInteger($breakdown['fajos'] ?? 0) : '—' }}</td>
+                        <td>{{ in_array((string) $key, ['10', '20', '50', '100', '200'], true) ? \App\Services\MoneyAmount::localizedInteger($breakdown['paquetes'] ?? 0) : '—' }}</td>
+                        <td>{{ $quantity !== null ? \App\Services\MoneyAmount::localizedInteger($quantity) : '—' }}</td>
+                        <td>{{ $quantity !== null ? \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($unitCents[$key] * $quantity)) : '—' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table></div>
+        @php($notesCents = 0)
+        @php($coinsCents = 0)
+        @foreach($unitCents as $key => $unit)
+            @php($pieces = (int) ($bobCount?->denomination_counts[$key] ?? 0))
+            @if(in_array((string) $key, ['10', '20', '50', '100', '200'], true))
+                @php($notesCents += $unit * $pieces)
+            @else
+                @php($coinsCents += $unit * $pieces)
+            @endif
+        @endforeach
+        <p class="mt-3 text-sm">Subtotal billetes: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents)) }} · Subtotal monedas: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($coinsCents)) }} · Total contado: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->counted_amount ?? '0.00') }} · Diferencia: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</p>
     @elseif(!($isPdf ?? false))
         @can('operate', $session)
             <form class="form-card" method="post" action="{{ route('cash-sessions.close', $session) }}">
                 @csrf<input type="hidden" name="closing_idempotency_key" value="{{ $closingIdempotencyKey }}">
-                <p class="mb-3 text-sm text-stone-600">Teórico actual: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong>. El total se obtiene del conteo y su diferencia se conserva para revisión.</p>
-                <div class="grid gap-3 sm:grid-cols-3">
-                    @foreach(['10'=>'Billetes Bs 10','20'=>'Billetes Bs 20','50'=>'Billetes Bs 50','100'=>'Billetes Bs 100','200'=>'Billetes Bs 200','0_5'=>'Monedas Bs 0,50','1'=>'Monedas Bs 1','2'=>'Monedas Bs 2','5'=>'Monedas Bs 5'] as $key => $label)
-                        <label class="field-label">{{ $label }}<input class="field-input denomination" type="text" inputmode="numeric" data-format-number="0" name="denominations[{{ $key }}]" data-denomination="{{ $key }}" value="{{ old('denominations.'.$key, 0) }}" required></label>
-                    @endforeach
+                <p class="mb-3 text-sm text-stone-600">Teórico actual: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong>. Ingresa billetes sueltos, fajos y paquetes; el total se calcula automáticamente.</p>
+                <p class="mb-3 text-sm text-stone-600">1 fajo = {{ \App\Services\MoneyAmount::localizedInteger(config('cash_count.bundle_sizes.fajo')) }} billetes · 1 paquete = {{ \App\Services\MoneyAmount::localizedInteger(config('cash_count.bundle_sizes.paquete')) }} billetes.</p>
+                <div class="overflow-x-auto">
+                    <table class="report-table">
+                        <thead><tr><th>Denominación</th><th>Cantidad manual</th><th>Fajos</th><th>Paquetes</th></tr></thead>
+                        <tbody>
+                            @foreach(['10'=>'Billetes Bs 10','20'=>'Billetes Bs 20','50'=>'Billetes Bs 50','100'=>'Billetes Bs 100','200'=>'Billetes Bs 200'] as $key => $label)
+                                <tr>
+                                    <td>{{ $label }}</td>
+                                    <td><input class="field-input denomination" type="number" inputmode="numeric" min="0" max="1000000" step="1" name="denominations[{{ $key }}]" data-denomination="{{ $key }}" value="{{ old('denominations.'.$key, 0) }}" required></td>
+                                    <td><input class="field-input denomination-bundle" type="number" inputmode="numeric" min="0" max="1000000" step="1" name="bundles[{{ $key }}][fajos]" data-bundle-denomination="{{ $key }}" data-bundle-type="fajos" value="{{ old('bundles.'.$key.'.fajos', 0) }}" required></td>
+                                    <td><input class="field-input denomination-bundle" type="number" inputmode="numeric" min="0" max="1000000" step="1" name="bundles[{{ $key }}][paquetes]" data-bundle-denomination="{{ $key }}" data-bundle-type="paquetes" value="{{ old('bundles.'.$key.'.paquetes', 0) }}" required></td>
+                                </tr>
+                            @endforeach
+                            @foreach(['0_5'=>'Monedas Bs 0,50','1'=>'Monedas Bs 1','2'=>'Monedas Bs 2','5'=>'Monedas Bs 5'] as $key => $label)
+                                <tr>
+                                    <td>{{ $label }}</td>
+                                    <td><input class="field-input denomination" type="number" inputmode="numeric" min="0" max="1000000" step="1" name="denominations[{{ $key }}]" data-denomination="{{ $key }}" value="{{ old('denominations.'.$key, 0) }}" required></td>
+                                    <td>—</td><td>—</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
                 </div>
                 <p class="mt-3 rounded-lg bg-stone-50 p-3">Subtotal billetes: Bs <strong id="notes-total">0,00</strong> · Subtotal monedas: Bs <strong id="coins-total">0,00</strong> · Total contado: Bs <strong id="cash-total">0,00</strong></p>
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -236,18 +275,27 @@
             </form>
             <script>
                 const denominations = {'10':1000,'20':2000,'50':5000,'100':10000,'200':20000,'0_5':50,'1':100,'2':200,'5':500};
+                const bundleSizes = @json(config('cash_count.bundle_sizes'));
                 const bolivianos = cents => new Intl.NumberFormat('es-BO',{minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
                 const refreshCashCount = () => {
                     let notes = 0, coins = 0;
                     document.querySelectorAll('.denomination').forEach(input => {
-                        const cents = denominations[input.dataset.denomination] * (Number(input.value) || 0);
-                        if (['10','20','50','100','200'].includes(input.dataset.denomination)) notes += cents; else coins += cents;
+                        const key = input.dataset.denomination;
+                        let pieces = Number(input.value) || 0;
+                        if (['10','20','50','100','200'].includes(key)) {
+                            const fajoInput = document.querySelector('[data-bundle-denomination="' + key + '"][data-bundle-type="fajos"]');
+                            const packageInput = document.querySelector('[data-bundle-denomination="' + key + '"][data-bundle-type="paquetes"]');
+                            pieces += (Number(fajoInput?.value) || 0) * bundleSizes.fajo;
+                            pieces += (Number(packageInput?.value) || 0) * bundleSizes.paquete;
+                        }
+                        const cents = denominations[key] * pieces;
+                        if (['10','20','50','100','200'].includes(key)) notes += cents; else coins += cents;
                     });
                     document.getElementById('notes-total').textContent = bolivianos(notes);
                     document.getElementById('coins-total').textContent = bolivianos(coins);
                     document.getElementById('cash-total').textContent = bolivianos(notes + coins);
                 };
-                document.querySelectorAll('.denomination').forEach(input => input.addEventListener('input', refreshCashCount));
+                document.querySelectorAll('.denomination, .denomination-bundle').forEach(input => input.addEventListener('input', refreshCashCount));
             </script>
         @endcan
     @endif

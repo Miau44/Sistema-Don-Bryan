@@ -41,7 +41,7 @@ class CashExcelExportService
         $sheet->mergeCells('A2:N2');
         $this->text($sheet, 'A2', 'Sucursal '.$session->branch_code_snapshot.' · Caja '.$session->cash_drawer_code_snapshot.' · Fecha '.$session->work_date->format('d/m/Y').' · '.$session->user->name);
         $sheet->mergeCells('A3:N3');
-        $this->text($sheet, 'A3', 'Dinero disponible según caja Bs '.MoneyAmount::localized($report['cash_real']).' · Dinero que debemos a clientes Bs '.MoneyAmount::localized($report['pending_totals']['amount']).' · Dinero que falta conseguir Bs '.MoneyAmount::localized($report['cash_to_get']).' · Si pagamos todo lo pendiente, quedarían Bs '.MoneyAmount::localized($report['cash_projected']));
+        $this->text($sheet, 'A3', 'Dinero disponible según caja Bs '.MoneyAmount::localized($report['cash_real']).' · Dinero que debemos a clientes Bs '.MoneyAmount::localized($report['pending_totals']['amount']).' · Dinero que falta conseguir Bs '.MoneyAmount::localized($report['cash_to_get']));
         $sheet->mergeCells('A5:N5');
         $this->text($sheet, 'A5', 'COMPRAS DE ORO Y RECIBOS');
         $headers = ['Código (recibo)', 'Cliente', 'Procedencia', 'Peso (g)', 'Precio / g (Bs)', 'Subtotal (Bs)', 'Fecha', 'Hora', 'Pago acumulado (g)', 'Pago acumulado (Bs)', 'Pagado (Bs)', 'Pendiente (Bs)', 'Ley (%)', 'Estado'];
@@ -151,7 +151,7 @@ class CashExcelExportService
         $this->text($sheet, 'A'.$row, 'RESUMEN Y CIERRE');
         $row++;
         $bob = $report['balances']['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
-        foreach ([['Saldo inicial (Bs)', $bob['opening']], ['Total comprado hoy (Bs)', $report['receipt_totals']['purchase_value']], ['Pagos realizados hoy desde caja (Bs)', $report['receipt_totals']['paid']], ['Pagos acumulados al corte (Bs)', $report['pending_totals']['paid_accumulated']], ['Pendiente de compras del día (Bs)', $report['receipt_totals']['pending']], ['Dinero que debemos a clientes (Bs)', $report['pending_totals']['amount']], ['Dinero que falta conseguir (Bs)', $report['cash_to_get']], ['Dinero disponible según caja (Bs)', $report['cash_real']], ['Si pagamos todo lo pendiente, quedarían (Bs)', $report['cash_projected']], ['Otros ingresos (Bs)', $report['manual_totals']['income']], ['Otros egresos (Bs)', $report['manual_totals']['expense']], ['Recibido de sucursales (Bs)', $report['transfer_totals']['received']], ['Enviado a sucursales (Bs)', $report['transfer_totals']['sent']], ['Saldo teórico (Bs)', $bob['theoretical']]] as [$label, $value]) {
+        foreach ([['Saldo inicial (Bs)', $bob['opening']], ['Total comprado hoy (Bs)', $report['receipt_totals']['purchase_value']], ['Pagos realizados hoy desde caja (Bs)', $report['receipt_totals']['paid']], ['Pagos acumulados al corte (Bs)', $report['pending_totals']['paid_accumulated']], ['Pendiente de compras del día (Bs)', $report['receipt_totals']['pending']], ['Dinero que debemos a clientes (Bs)', $report['pending_totals']['amount']], ['Dinero que falta conseguir (Bs)', $report['cash_to_get']], ['Dinero disponible según caja (Bs)', $report['cash_real']], ['Otros ingresos (Bs)', $report['manual_totals']['income']], ['Otros egresos (Bs)', $report['manual_totals']['expense']], ['Recibido de sucursales (Bs)', $report['transfer_totals']['received']], ['Enviado a sucursales (Bs)', $report['transfer_totals']['sent']], ['Saldo teórico (Bs)', $bob['theoretical']]] as [$label, $value]) {
             $this->text($sheet, 'A'.$row, $label);
             $this->text($sheet, 'B'.$row, MoneyAmount::localized($value));
             $row++;
@@ -169,30 +169,42 @@ class CashExcelExportService
             $row++;
             if (is_array($count->denomination_counts)) {
                 $denominations = ['10' => ['Billete Bs 10', 1000], '20' => ['Billete Bs 20', 2000], '50' => ['Billete Bs 50', 5000], '100' => ['Billete Bs 100', 10000], '200' => ['Billete Bs 200', 20000], '0_5' => ['Moneda Bs 0,50', 50], '1' => ['Moneda Bs 1', 100], '2' => ['Moneda Bs 2', 200], '5' => ['Moneda Bs 5', 500]];
+                $bundleCounts = $count->denomination_bundles ?? [];
                 $notesCents = 0;
                 $coinsCents = 0;
+                foreach (['Denominación', 'Cantidad manual', 'Fajos', 'Paquetes', 'Total piezas', 'Importe (Bs)'] as $columnIndex => $header) {
+                    $this->text($sheet, Coordinate::stringFromColumnIndex($columnIndex + 1).$row, $header);
+                }
+                $row++;
                 foreach ($denominations as $key => [$label,$unitCents]) {
                     $quantity = (int) ($count->denomination_counts[$key] ?? 0);
+                    $breakdown = $bundleCounts[$key] ?? null;
+                    $manualCount = (int) ($breakdown['manual'] ?? $quantity);
+                    $isBill = in_array((string) $key, ['10', '20', '50', '100', '200'], true);
                     $amountCents = $unitCents * $quantity;
-                    if (in_array($key, ['10', '20', '50', '100', '200'], true)) {
+                    if ($isBill) {
                         $notesCents += $amountCents;
                     } else {
                         $coinsCents += $amountCents;
                     }
-                    $this->text($sheet, 'A'.$row, $label);
-                    $this->text($sheet, 'B'.$row, (string) $quantity);
-                    $this->text($sheet, 'C'.$row, MoneyAmount::localized(MoneyAmount::fromCents($amountCents)));
+                    $values = [
+                        $label,
+                        (string) $manualCount,
+                        $isBill ? (string) ($breakdown['fajos'] ?? 0) : '—',
+                        $isBill ? (string) ($breakdown['paquetes'] ?? 0) : '—',
+                        (string) $quantity,
+                        MoneyAmount::localized(MoneyAmount::fromCents($amountCents)),
+                    ];
+                    foreach ($values as $columnIndex => $value) {
+                        $this->text($sheet, Coordinate::stringFromColumnIndex($columnIndex + 1).$row, $value);
+                    }
                     $row++;
                 }
-                $this->text($sheet, 'A'.$row, 'Subtotal billetes (Bs)');
-                $this->text($sheet, 'B'.$row, MoneyAmount::localized(MoneyAmount::fromCents($notesCents)));
-                $row++;
-                $this->text($sheet, 'A'.$row, 'Subtotal monedas (Bs)');
-                $this->text($sheet, 'B'.$row, MoneyAmount::localized(MoneyAmount::fromCents($coinsCents)));
-                $row++;
-                $this->text($sheet, 'A'.$row, 'Total contado por denominación (Bs)');
-                $this->text($sheet, 'B'.$row, MoneyAmount::localized(MoneyAmount::fromCents($notesCents + $coinsCents)));
-                $row++;
+                foreach ([['Subtotal billetes (Bs)', $notesCents], ['Subtotal monedas (Bs)', $coinsCents], ['Total contado por denominación (Bs)', $notesCents + $coinsCents]] as [$label, $amountCents]) {
+                    $this->text($sheet, 'A'.$row, $label);
+                    $this->text($sheet, 'B'.$row, MoneyAmount::localized(MoneyAmount::fromCents($amountCents)));
+                    $row++;
+                }
             }
         }
         if ($report['legacy_receipts']->isNotEmpty()) {

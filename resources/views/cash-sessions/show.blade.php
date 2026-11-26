@@ -17,28 +17,13 @@
             const toGet = document.querySelector('[data-cash-to-get]');
             const purchased = document.querySelector('[data-purchased-today]');
             const paidToday = document.querySelector('[data-paid-today]');
-            const projectionAmount = document.querySelector('[data-cash-projected]');
-            const projection = document.querySelector('[data-cash-projection]');
-            const shortfallMessage = document.querySelector('[data-cash-shortfall-message]');
             const amount = document.querySelector('[data-cash-available]');
             const label = document.querySelector('[data-cash-status]');
             if (amount) amount.textContent = current.available;
             if (pending) pending.textContent = current.pending_amount;
             if (toGet) toGet.textContent = current.cash_to_get;
             if (purchased) purchased.textContent = current.purchase_value;
-            if (paidToday) paidToday.textContent = `Bs ${current.paid_today}`;
-            if (projectionAmount) projectionAmount.textContent = current.projected;
-            const hasShortfall = current.projected.startsWith('-');
-            if (projection) {
-                projection.classList.toggle('border-red-700', hasShortfall);
-                projection.classList.toggle('bg-red-100', hasShortfall);
-                projection.classList.toggle('text-red-950', hasShortfall);
-                projection.classList.toggle('border-stone-200', !hasShortfall);
-                projection.classList.toggle('bg-white', !hasShortfall);
-                projection.classList.toggle('text-stone-900', !hasShortfall);
-            }
-            if (shortfallMessage) shortfallMessage.classList.toggle('hidden', !hasShortfall);
-            if (label) label.textContent = current.status === 'critical' ? 'Requiere reposición' : current.status === 'low' ? 'Saldo bajo' : 'Disponible';
+            if (paidToday) paidToday.textContent = `Bs ${current.paid_today}`;            if (label) label.textContent = current.status === 'critical' ? 'Requiere reposición' : current.status === 'low' ? 'Saldo bajo' : 'Disponible';
         } catch (_) {}
     };
     window.setInterval(refreshCashStatus, 20000);

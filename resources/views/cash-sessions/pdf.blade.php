@@ -78,6 +78,7 @@
     @php
         $bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
         $bobCount = $session->counts->firstWhere('currency_code', 'BOB');
+        $bundleCounts = $bobCount?->denomination_bundles ?? [];
         $denominations = [
             '10' => ['Billetes de Bs 10', 1000], '20' => ['Billetes de Bs 20', 2000],
             '50' => ['Billetes de Bs 50', 5000], '100' => ['Billetes de Bs 100', 10000],
@@ -104,7 +105,7 @@
         <td><span class="label">Saldo inicial declarado</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong><span class="subvalue">{{ $session->balances->firstWhere('currency_code', 'BOB')?->inherited_amount !== null ? 'Saldo heredado y diferencia declarada' : 'Declarado por trabajador · sin saldo demo' }}</span></td>
         <td><span class="label">Valor de compras del día</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong><span class="subvalue">{{ $bob_receipts->count() }} compra(s) · {{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</span></td>
         <td><span class="label">Pagos realizados hoy desde caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong><span class="subvalue">Importes descontados de la caja en esta jornada</span></td>
-        <td><span class="label">Dinero disponible según caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong><span class="subvalue">Después de pagar pendientes quedarían Bs {{ \App\Services\MoneyAmount::localized($cash_projected) }}</span></td>
+        <td><span class="label">Dinero disponible según caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong></td>
         <td><span class="label">Diferencia de arqueo</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</strong><span class="subvalue">{{ $bobCount ? 'Teórico y contado registrados' : 'Pendiente de cierre y conteo' }}</span></td>
     </tr></table>
 
@@ -151,7 +152,7 @@
             <table class="summary-grid"><tbody>
                 <tr><td><span class="slabel">Saldo inicial</span><strong>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></td><td><span class="slabel">Valor compras del día</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong></td><td><span class="slabel">Pagos realizados hoy desde caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></td></tr>
                 <tr><td><span class="slabel">Otros egresos / gastos</span><strong>Bs {{ \App\Services\MoneyAmount::localized($manual_totals['expense']) }}</strong></td><td><span class="slabel">Recibido de sucursales</span><strong>Bs {{ \App\Services\MoneyAmount::localized($transfer_totals['received']) }}</strong></td><td><span class="slabel">Otros ingresos</span><strong>Bs {{ \App\Services\MoneyAmount::localized($manual_totals['income']) }}</strong></td></tr>
-                <tr><td><span class="slabel">Dinero que debemos a clientes</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong></td><td><span class="slabel">Si pagamos todo lo pendiente, quedarían</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_projected) }}</strong></td><td><span class="slabel">Dinero disponible según caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong></td></tr>
+                <tr><td><span class="slabel">Dinero que debemos a clientes</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong></td><td><span class="slabel">Dinero disponible según caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong></td></tr>
                 <tr><td colspan="2"><span class="slabel">Pagos acumulados al corte</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['paid_accumulated']) }}</strong></td><td><span class="slabel">Gramos comprados del día</span><strong>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</strong></td></tr>
                 <tr><td colspan="3" class="summary-difference"><span class="slabel">Diferencia del arqueo</span><strong>{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->difference_amount) : 'Pendiente' }}</strong></td></tr>
             </tbody></table>
@@ -159,13 +160,36 @@
 
         <section class="column count-col">
             <div class="section-title"><span class="number">04</span>Conteo de efectivo en Bs</div>
-            <table class="data compact"><thead><tr><th>Denominación</th><th class="num">Cant.</th><th class="num">Importe (Bs)</th></tr></thead><tbody>
-                @foreach($denominations as $key => [$label, $cents])
-                    @php($quantity = $bobCount?->denomination_counts[$key] ?? null)
-                    <tr><td>{{ $label }}</td><td class="num">{{ $quantity !== null ? \App\Services\MoneyAmount::localizedInteger($quantity) : '—' }}</td><td class="num">{{ $quantity !== null ? \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($cents * $quantity)) : '—' }}</td></tr>
-                @endforeach
-                <tr><th colspan="2">Total contado</th><th class="num">{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->counted_amount) : '—' }}</th></tr>
-            </tbody></table>
+            <table class="data compact">
+                <thead><tr><th>Denominación</th><th class="num">Manual</th><th class="num">Fajos</th><th class="num">Paquetes</th><th class="num">Total piezas</th><th class="num">Importe (Bs)</th></tr></thead>
+                <tbody>
+                    @php($notesCents = 0)
+                    @php($coinsCents = 0)
+                    @foreach($denominations as $key => [$label, $cents])
+                        @php($quantity = $bobCount?->denomination_counts[$key] ?? null)
+                        @php($breakdown = $bundleCounts[$key] ?? null)
+                        @php($manualCount = $breakdown['manual'] ?? $quantity)
+                        @php($isBill = in_array((string) $key, ['10', '20', '50', '100', '200'], true))
+                        @php($amountCents = $quantity !== null ? $cents * $quantity : 0)
+                        @if($isBill)
+                            @php($notesCents += $amountCents)
+                        @else
+                            @php($coinsCents += $amountCents)
+                        @endif
+                        <tr>
+                            <td>{{ $label }}</td>
+                            <td class="num">{{ $manualCount !== null ? \App\Services\MoneyAmount::localizedInteger($manualCount) : '—' }}</td>
+                            <td class="num">{{ $isBill ? \App\Services\MoneyAmount::localizedInteger($breakdown['fajos'] ?? 0) : '—' }}</td>
+                            <td class="num">{{ $isBill ? \App\Services\MoneyAmount::localizedInteger($breakdown['paquetes'] ?? 0) : '—' }}</td>
+                            <td class="num">{{ $quantity !== null ? \App\Services\MoneyAmount::localizedInteger($quantity) : '—' }}</td>
+                            <td class="num">{{ $quantity !== null ? \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($amountCents)) : '—' }}</td>
+                        </tr>
+                    @endforeach
+                    <tr><th colspan="5">Subtotal billetes (Bs)</th><th class="num">{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents)) }}</th></tr>
+                    <tr><th colspan="5">Subtotal monedas (Bs)</th><th class="num">{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($coinsCents)) }}</th></tr>
+                    <tr><th colspan="5">Total contado</th><th class="num">Bs {{ $bobCount ? \App\Services\MoneyAmount::localized($bobCount->counted_amount) : '—' }}</th></tr>
+                </tbody>
+            </table>
         </section>
 
         <section class="column audit-col">
