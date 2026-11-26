@@ -132,12 +132,15 @@ class CashReportService
         $cashToGetCents = max(0, $pendingCents - $realCashCents);
         $manualCents = ['income' => 0, 'expense' => 0];
         $transferCents = ['income' => 0, 'expense' => 0];
+        $managementFundingReceivedCents = 0;
         foreach ($session->movements->where('currency_code', 'BOB') as $movement) {
             if (in_array($movement->source_type, ['receipt', 'receipt_payment'], true)) {
                 continue;
             }
             if ($movement->source_type === 'internal_transfer') {
                 $transferCents[$movement->direction] += MoneyAmount::toCents($movement->amount);
+            } elseif ($movement->source_type === 'management_funding_request') {
+                $managementFundingReceivedCents += MoneyAmount::toCents($movement->amount);
             } else {
                 $manualCents[$movement->direction] += MoneyAmount::toCents($movement->amount);
             }
@@ -178,6 +181,7 @@ class CashReportService
             'cash_thresholds' => ['critical' => MoneyAmount::fromCents($criticalCents), 'warning' => MoneyAmount::fromCents($warningCents)],
             'manual_totals' => ['income' => MoneyAmount::fromCents($manualCents['income']), 'expense' => MoneyAmount::fromCents($manualCents['expense'])],
             'transfer_totals' => ['received' => MoneyAmount::fromCents($transferCents['income']), 'sent' => MoneyAmount::fromCents($transferCents['expense'])],
+            'management_funding_totals' => ['received' => MoneyAmount::fromCents($managementFundingReceivedCents)],
         ];
     }
 

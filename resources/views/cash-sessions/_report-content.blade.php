@@ -25,6 +25,45 @@
 </section>
 
 <section class="report-section">
+    <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div><h2>Dinero solicitado a Gerencia</h2><p class="mt-1 text-sm text-stone-600">Una autorización no cambia la caja. El dinero cuenta cuando la responsable registra que lo recibió físicamente.</p></div>
+        @if($session->status === 'open')@can('operate', $session)<a class="nav-link" href="{{ route('cash-management-funding-requests.index') }}">Seguimiento de solicitudes</a>@endcan @endif
+    </div>
+    @if($session->status === 'open')
+        @can('operate', $session)
+            <form class="form-card mb-4 grid gap-4 md:grid-cols-3" method="post" action="{{ route('cash-management-funding-requests.store', $session) }}">
+                @csrf<input type="hidden" name="idempotency_key" value="{{ $fundingRequestIdempotencyKey }}">
+                <label class="field-label">Importe adicional solicitado (Bs)
+                    <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount_requested" value="{{ old('amount_requested', \App\Services\MoneyAmount::toCents($cash_to_get) > 0 ? \App\Services\MoneyAmount::localized($cash_to_get) : '') }}" required>
+                </label>
+                <label class="field-label md:col-span-2">¿Para qué se necesita?<input class="field-input" name="reason" maxlength="255" value="{{ old('reason') }}" required></label>
+                <div class="md:col-span-3"><button class="button-secondary" type="submit">Solicitar dinero a Gerencia</button></div>
+            </form>
+        @endcan
+    @endif
+    <div class="overflow-x-auto">
+        <table class="report-table">
+            <thead><tr><th>Solicitud</th><th>Fecha</th><th>Importe solicitado (Bs)</th><th>Recibido físicamente (Bs)</th><th>Falta recibir (Bs)</th><th>Estado</th><th>Decidió</th></tr></thead>
+            <tbody>
+                @forelse($fundingRequests as $fundingRequest)
+                    <tr>
+                        <td>{{ $fundingRequest->request_code }}</td>
+                        <td>{{ $fundingRequest->requested_at->format('d/m/Y H:i') }}</td>
+                        <td>Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->amount_requested) }}</td>
+                        <td>Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->amount_received) }}</td>
+                        <td>Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->remaining_amount) }}</td>
+                        <td>{{ $fundingRequest->status_label }}</td>
+                        <td>{{ $fundingRequest->authorizedBy?->name ?? 'Pendiente' }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="7" class="empty-cell">Aún no has solicitado fondos a Gerencia en esta jornada.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="report-section">
     <h2>Operaciones y recibos</h2>
     <div class="overflow-x-auto"><table class="report-table">
         <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley (%)</th><th>Estado</th></tr></thead>
@@ -100,7 +139,7 @@
             <option value="branch_receive" @selected(old('movement_type') === 'branch_receive')>Dinero recibido de otra sucursal</option>
             <option value="branch_send" @selected(old('movement_type') === 'branch_send')>Dinero enviado a otra sucursal</option>
             <option value="owner_contribution" @selected(old('movement_type') === 'owner_contribution')>Aporte personal del propietario</option>
-            @if(config('cash.management_contributions_enabled'))<option value="management_contribution" @selected(old('movement_type') === 'management_contribution')>Aporte de dinero de Gerencia</option>@endif
+            @if(config('cash.management_contributions_enabled') && $receivableFundingRequests->isNotEmpty())<option value="management_contribution" @selected(old('movement_type') === 'management_contribution')>Dinero recibido de Gerencia</option>@endif
         </select></label>
         <label class="field-label">Importe (Bs)<input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" value="{{ old('amount') }}" required><span class="field-help">Punto para miles y coma para centavos.</span></label>
         <label class="field-label">Detalle<input class="field-input" name="concept" maxlength="255" value="{{ old('concept') }}" required></label>
@@ -116,6 +155,14 @@
         </label>
         <label class="field-label" data-counterparty-wrapper hidden>Sucursal de origen o destino
             <input class="field-input" type="text" name="counterparty_branch_name" maxlength="160" value="{{ old('counterparty_branch_name') }}" placeholder="Escribe el nombre de la sucursal" autocomplete="off" disabled>
+        </label>
+        <label class="field-label" data-funding-request-wrapper hidden>Solicitud autorizada por Gerencia
+            <select class="field-input" name="funding_request_id" disabled>
+                <option value="">Elige una solicitud autorizada</option>
+                @foreach($receivableFundingRequests as $fundingRequest)
+                    <option value="{{ $fundingRequest->id }}" @selected((string)old('funding_request_id') === (string)$fundingRequest->id)>{{ $fundingRequest->request_code }} · falta recibir Bs {{ \App\Services\MoneyAmount::localized($fundingRequest->remaining_amount) }}</option>
+                @endforeach
+            </select>
         </label>
         <p class="hidden rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900 md:col-span-2" data-transfer-notice>Esta declaración no modifica la caja todavía. La otra sucursal debe declarar el mismo importe y Gerencia debe confirmar el traslado.</p>
         <label class="field-label md:col-span-2 xl:col-span-4">Observaciones<textarea class="field-input" name="observations" rows="2" maxlength="1000">{{ old('observations') }}</textarea></label>
@@ -134,6 +181,8 @@
             const externalName = form?.querySelector('[name="external_income_name"]');
             const branchWrapper = form?.querySelector('[data-counterparty-wrapper]');
             const branchName = form?.querySelector('[name="counterparty_branch_name"]');
+            const fundingRequestWrapper = form?.querySelector('[data-funding-request-wrapper]');
+            const fundingRequest = form?.querySelector('[name="funding_request_id"]');
             const transferNotice = form?.querySelector('[data-transfer-notice]');
             const submit = form?.querySelector('[data-movement-submit]');
 
@@ -153,8 +202,15 @@
                 branchWrapper.hidden = !isBranchTransfer;
                 branchName.disabled = !isBranchTransfer;
                 branchName.required = isBranchTransfer;
+                fundingRequestWrapper.hidden = !isManagementContribution;
+                fundingRequest.disabled = !isManagementContribution;
+                fundingRequest.required = isManagementContribution;
                 transferNotice.classList.toggle('hidden', !isBranchTransfer);
-                if (submit) submit.textContent = isBranchTransfer ? 'Guardar declaración de traslado' : 'Registrar movimiento de dinero';
+                if (submit) submit.textContent = isBranchTransfer
+                    ? 'Guardar declaración de traslado'
+                    : isManagementContribution
+                        ? 'Registrar dinero recibido de Gerencia'
+                        : 'Registrar movimiento de dinero';
             };
 
             type?.addEventListener('change', updateMovementFields);

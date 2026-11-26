@@ -360,11 +360,98 @@ class CashSessionFlowTest extends TestCase
         $management['idempotency_key'] = (string) Str::uuid();
         $this->post(route('cash-sessions.movements.store', $session), $management)->assertRedirect()->assertSessionHasErrors('movement_type');
         config()->set('cash.management_contributions_enabled', true);
-        $this->get(route('cash-sessions.show', $session))->assertOk()->assertSee('value="management_contribution"', false);
-        $this->post(route('cash-sessions.movements.store', $session), $management)->assertRedirect()->assertSessionHasNoErrors();
+        $this->get(route('cash-sessions.show', $session))->assertOk()->assertDontSee('value="management_contribution"', false);
+        $this->post(route('cash-sessions.movements.store', $session), $management)->assertRedirect()->assertSessionHasErrors('funding_request_id');
+        $this->assertSame(1, $session->movements()->count());
+        $this->assertSame('250.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+    }
+
+    public function test_management_funds_are_requested_authorized_and_counted_only_when_physically_received(): void
+    {
+        [$worker, $drawer, $session] = $this->openedSession('0.00');
+        $requestKey = (string) Str::uuid();
+        $requestPayload = [
+            'amount_requested' => '500.00',
+            'reason' => 'Completar el pago pendiente a un cliente',
+            'idempotency_key' => $requestKey,
+        ];
+        $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
+            ->assertSee('Dinero solicitado a Gerencia')
+            ->assertSee('Solicitar dinero a Gerencia');
+        $this->post(route('cash-management-funding-requests.store', $session), $requestPayload)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $fundingRequest = \App\Models\CashManagementFundingRequest::query()->where('idempotency_key', $requestKey)->firstOrFail();
+        $code = $fundingRequest->request_code;
+        $this->actingAs($worker)->get(route('cash-management-funding-requests.index'))->assertForbidden();
+        $this->post(route('cash-management-funding-requests.authorize', $fundingRequest))->assertForbidden();
+        $this->post(route('cash-management-funding-requests.store', $session), $requestPayload)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\CashManagementFundingRequest::query()->count());
+        $this->assertSame(0, $session->movements()->count());
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+
+        $manager = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        $this->actingAs($manager)->get(route('cash-management-funding-requests.index'))
+            ->assertOk()->assertSee($code)->assertSee('500,00')->assertSee('Recibido físicamente (Bs)');
+        $movementPayload = [
+            'movement_type' => 'management_contribution',
+            'funding_request_id' => $fundingRequest->id,
+            'amount' => '300.00',
+            'concept' => 'Dinero para cubrir parte de la solicitud',
+            'external_income_name' => 'Gerente de turno',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+        $this->actingAs($worker)->post(route('cash-sessions.movements.store', $session), $movementPayload)
+            ->assertRedirect()->assertSessionHasErrors('movement_type');
+        $this->assertSame(0, $session->movements()->count());
+
+        $this->actingAs($manager)->post(route('cash-management-funding-requests.authorize', $fundingRequest), [
+            'decision_note' => 'Autorizado para reponer la caja',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('authorized', $fundingRequest->fresh()->status);
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+
+        config()->set('cash.management_contributions_enabled', true);
+        $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
+            ->assertSee('value="management_contribution"', false)->assertSee($code);
+        $movementPayload['idempotency_key'] = (string) Str::uuid();
+        $this->post(route('cash-sessions.movements.store', $session), $movementPayload)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('partially_received', $fundingRequest->fresh()->status);
+        $this->assertSame('300.00', $fundingRequest->fresh()->amount_received);
+        $this->assertSame('200.00', $fundingRequest->fresh()->remaining_amount);
+        $this->assertSame('300.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $receivedMovement = $session->movements()->firstOrFail();
+        $this->assertSame('management', $receivedMovement->income_source);
+        $this->assertSame('Gerente de turno', $receivedMovement->external_income_name);
+        $this->assertSame('management_funding_request', $receivedMovement->source_type);
+        $this->assertSame((string) $fundingRequest->id, $receivedMovement->source_id);
+
+        $tooMuch = $movementPayload;
+        $tooMuch['amount'] = '201.00';
+        $tooMuch['idempotency_key'] = (string) Str::uuid();
+        $this->post(route('cash-sessions.movements.store', $session), $tooMuch)
+            ->assertRedirect()->assertSessionHasErrors('amount');
+        $this->assertSame(1, $session->movements()->count());
+
+        $lastPart = $movementPayload;
+        $lastPart['amount'] = '200.00';
+        $lastPart['concept'] = 'Completar la solicitud de fondos';
+        $lastPart['idempotency_key'] = (string) Str::uuid();
+        $this->post(route('cash-sessions.movements.store', $session), $lastPart)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('cash-sessions.movements.store', $session), $lastPart)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('received', $fundingRequest->fresh()->status);
+        $this->assertSame('500.00', $fundingRequest->fresh()->amount_received);
+        $this->assertSame('0.00', $fundingRequest->fresh()->remaining_amount);
         $this->assertSame(2, $session->movements()->count());
-        $this->assertSame('management', $session->movements()->where('income_source', 'management')->value('income_source'));
         $this->assertSame('500.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame(2, \App\Models\AuditLog::query()->where('action', 'fondos_gerencia_recibidos')->count());
+        $report = app(CashReportService::class)->forSession($session);
+        $this->assertSame('500.00', $report['management_funding_totals']['received']);
+        $this->assertSame('0.00', $report['manual_totals']['income']);
+        $this->assertStringContainsString($code, collect($report['movement_history'])->last()['detail']);
     }
 
     public function test_cross_branch_transfer_waits_for_matching_declarations_and_admin_confirmation(): void

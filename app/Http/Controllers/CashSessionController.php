@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashDrawer;
+use App\Models\CashManagementFundingRequest;
 use App\Models\CashSession;
 use App\Services\CashClosureService;
 use App\Services\CashExcelExportService;
 use App\Services\CashMovementService;
+use App\Services\CashManagementFundingService;
 use App\Services\CashReportService;
 use App\Services\CashSessionService;
 use App\Services\CashTransferService;
@@ -71,9 +73,17 @@ class CashSessionController extends Controller
     public function show(CashSession $cashSession, CashReportService $reports): View
     {
         Gate::authorize('view', $cashSession);
+        $fundingRequests = CashManagementFundingRequest::query()
+            ->where('cash_session_id', $cashSession->id)
+            ->with(['requestedBy', 'authorizedBy', 'cashMovements'])
+            ->orderByDesc('requested_at')
+            ->get();
 
         return view('cash-sessions.show', [
             ...$reports->forSession($cashSession),
+            'fundingRequests' => $fundingRequests,
+            'receivableFundingRequests' => $fundingRequests->whereIn('status', ['authorized', 'partially_received']),
+            'fundingRequestIdempotencyKey' => (string) Str::uuid(),
             'movementIdempotencyKey' => (string) Str::uuid(),
             'transferIdempotencyKey' => (string) Str::uuid(),
             'closingIdempotencyKey' => (string) Str::uuid(),
@@ -118,6 +128,7 @@ class CashSessionController extends Controller
             'income_source' => ['nullable', Rule::in(['other', 'external'])],
             'external_income_name' => ['nullable', 'string', 'max:160'],
             'counterparty_branch_name' => ['nullable', 'string', 'min:2', 'max:160'],
+            'funding_request_id' => ['nullable', 'integer', Rule::exists('cash_management_funding_requests', 'id')],
             'concept' => ['required', 'string', 'max:255'],
             'reference' => ['nullable', 'string', 'max:100'],
             'observations' => ['nullable', 'string', 'max:1000'],
@@ -148,6 +159,28 @@ class CashSessionController extends Controller
         $direction = $movementType === 'expense' ? 'expense' : 'income';
         $incomeSource = null;
 
+        if ($movementType === 'management_contribution') {
+            if (! $canRecordManagementContribution) {
+                abort(403);
+            }
+            if ($externalIncomeName === null) {
+                throw ValidationException::withMessages(['external_income_name' => 'Indica quién entregó físicamente el dinero.']);
+            }
+            if (! isset($data['funding_request_id'])) {
+                throw ValidationException::withMessages(['funding_request_id' => 'Selecciona una solicitud autorizada por Gerencia.']);
+            }
+            app(CashManagementFundingService::class)->receive(
+                CashManagementFundingRequest::query()->findOrFail($data['funding_request_id']),
+                $cashSession,
+                $request->user(),
+                $data['amount'],
+                $externalIncomeName,
+                $data['idempotency_key'],
+            );
+
+            return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Dinero de Gerencia recibido físicamente y registrado en caja.');
+        }
+
         if ($movementType === 'income') {
             $incomeSource = $data['income_source'] ?? 'other';
             if ($incomeSource === 'external' && $externalIncomeName === null) {
@@ -156,16 +189,16 @@ class CashSessionController extends Controller
             if ($incomeSource === 'other' && $externalIncomeName !== null) {
                 throw ValidationException::withMessages(['income_source' => 'Elige ingreso normal o aporte de una persona externa.']);
             }
-        } elseif (in_array($movementType, ['owner_contribution', 'management_contribution'], true)) {
-            if ($movementType === 'management_contribution' && ! $canRecordManagementContribution) {
-                abort(403);
-            }
+        } elseif ($movementType === 'owner_contribution') {
             if ($externalIncomeName === null) {
                 throw ValidationException::withMessages(['external_income_name' => 'Indica quién entregó físicamente el dinero.']);
             }
-            $incomeSource = $movementType === 'owner_contribution' ? 'owner_funds' : 'management';
-            $data['concept'] = trim($data['concept']) ?: ($movementType === 'owner_contribution' ? 'Aporte personal del propietario' : 'Aporte de Gerencia');
-        } elseif ($externalIncomeName !== null || isset($data['income_source'])) {
+            if (isset($data['funding_request_id'])) {
+                throw ValidationException::withMessages(['movement_type' => 'La solicitud autorizada solo corresponde a aportes de Gerencia.']);
+            }
+            $incomeSource = 'owner_funds';
+            $data['concept'] = trim($data['concept']) ?: 'Aporte personal del propietario';
+        } elseif ($externalIncomeName !== null || isset($data['income_source']) || isset($data['funding_request_id'])) {
             throw ValidationException::withMessages(['movement_type' => 'Los datos de origen solo se usan en ingresos de dinero.']);
         }
 
