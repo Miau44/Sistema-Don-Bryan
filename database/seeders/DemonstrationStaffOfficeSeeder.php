@@ -91,6 +91,7 @@ class DemonstrationStaffOfficeSeeder extends Seeder
             foreach ($activeAssignments as $assignment) {
                 if ((int) $assignment->cash_drawer_id === (int) $targetDrawer->id && ! $keptTargetAssignment) {
                     $keptTargetAssignment = true;
+
                     continue;
                 }
                 $assignment->update(['ends_at' => $now]);

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\CashReceipt;
 use App\Models\CashSession;
 use App\Models\CashTransferRequest;
@@ -69,7 +70,7 @@ class OwnerDemonstrationSeederTest extends TestCase
         $yuliDrawer = User::query()->where('email', 'trabajador03@demo.local')->firstOrFail()->assignedCashDrawers()->firstOrFail();
         $this->assertSame($gabrielaDrawer->branch_id, $yuliDrawer->branch_id);
         $this->assertNotSame($gabrielaDrawer->id, $yuliDrawer->id);
-        $this->assertSame(4, \App\Models\Branch::query()->count());
+        $this->assertSame(4, Branch::query()->count());
         $this->assertDatabaseMissing('users', ['email' => 'trabajador06@demo.local']);
     }
 }

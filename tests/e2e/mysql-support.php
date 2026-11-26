@@ -90,6 +90,47 @@ if ($command === 'balance') {
     exit(0);
 }
 
+if ($command === 'cash-movement') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de movimiento vÃ¡lida.\n");
+        exit(18);
+    }
+    $query = $pdo->prepare('SELECT id, cash_session_id, direction, amount, movement_reason, counterparty_user_id, counterparty_name, received_branch_name, sent_branch_name, source_type FROM cash_movements WHERE idempotency_key = ?');
+    $query->execute([$idempotencyKey]);
+    $movement = $query->fetch();
+    if ($movement === false) {
+        fwrite(STDERR, "No se encontrÃ³ el movimiento en MySQL.\n");
+        exit(19);
+    }
+    fwrite(STDOUT, json_encode($movement, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'movement-count') {
+    $sessionId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
+    if (! $sessionId) {
+        fwrite(STDERR, "Se requiere el identificador de la jornada.\n");
+        exit(20);
+    }
+    $query = $pdo->prepare("SELECT COUNT(*) AS movement_count, COALESCE(SUM(source_type = 'manual'), 0) AS manual_count FROM cash_movements WHERE cash_session_id = ?");
+    $query->execute([$sessionId]);
+    fwrite(STDOUT, json_encode($query->fetch(), JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'transfer-request-count') {
+    $sessionId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
+    if (! $sessionId) {
+        fwrite(STDERR, "Se requiere el identificador de la jornada.\n");
+        exit(21);
+    }
+    $query = $pdo->prepare('SELECT COUNT(*) AS request_count FROM cash_transfer_requests WHERE cash_session_id = ?');
+    $query->execute([$sessionId]);
+    fwrite(STDOUT, json_encode($query->fetch(), JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
 if ($command === 'session-user') {
     $email = $argv[3] ?? '';
     $query = $pdo->prepare("SELECT s.id, s.status, d.branch_id, b.code AS branch_code, b.name AS branch_name FROM cash_sessions AS s INNER JOIN users AS u ON u.id = s.user_id INNER JOIN cash_drawers AS d ON d.id = s.cash_drawer_id INNER JOIN branches AS b ON b.id = d.branch_id WHERE u.email = ? AND s.status = 'open' ORDER BY s.id DESC LIMIT 1");

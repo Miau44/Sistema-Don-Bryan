@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 
@@ -21,14 +22,35 @@ const login = async (page, email) => {
     await expect(page).toHaveURL(/\/panel$/);
 };
 
-test('compra pendiente, reposición entre sucursales y abono único funcionan en navegador con MySQL', async ({ page, browser }) => {
+const captureTenColumnReport = async (page, path) => {
+    await page.evaluate(() => {
+        const main = document.querySelector('main');
+        const table = document.querySelector('.cash-movement-table');
+        const wrapper = table?.parentElement;
+        if (main) {
+            main.style.maxWidth = 'none';
+            main.style.width = 'max-content';
+            main.style.marginLeft = '0';
+            main.style.marginRight = '0';
+        }
+        if (wrapper && table) {
+            wrapper.style.width = 'max-content';
+            wrapper.style.overflow = 'visible';
+            table.style.width = '1450px';
+            table.style.minWidth = '1450px';
+        }
+    });
+    await page.locator('.cash-movement-table').screenshot({ path });
+};
+
+test('compra pendiente, movimientos manuales y abono único funcionan en navegador con MySQL', async ({ page, browser }) => {
     const database = process.env.CASH_RECEIPT_E2E_DB;
     expect(process.env.DB_DATABASE).toBe(database);
 
     const workerThree = 'trabajador03@demo.local';
     const workerTwo = 'trabajador02@demo.local';
     const customer = 'Cliente Browser Pending';
-    const transferReference = `E2E-REPO-${Date.now()}`;
+    await page.setViewportSize({ width: 1800, height: 1100 });
     const managerPage = await browser.newPage();
     const sourcePage = await browser.newPage();
 
@@ -93,41 +115,73 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
     await expect(managerPage.locator('body')).toContainText(customer);
     
     const branchTwo = mysql('branch', database, 'SUC-02');
+    const sourceSession = mysql('session-user', database, workerTwo);
+    const sourceBalanceBefore = mysql('balance', database, String(sourceSession.id)).balance;
+    const sourceMovementCountBefore = mysql('movement-count', database, String(sourceSession.id)).movement_count;
     await page.goto(`/jornadas/${sessionId}`);
     const receiveForm = page.locator('[data-cash-movement-form]');
-    await receiveForm.locator('[name="movement_type"]').selectOption('branch_receive');
+    await expect(receiveForm.locator('[name="movement_type"] option[value="income"]')).toHaveText('Ingreso');
+    await expect(receiveForm.locator('[name="movement_type"] option[value="expense"]')).toHaveText('Egreso');
+    await expect(receiveForm.locator('[name="movement_type"] option')).toHaveCount(3);
+    await receiveForm.locator('[name="movement_type"]').selectOption('income');
+    await expect(receiveForm.locator('[name="movement_reason"] option')).toHaveCount(3);
+    await receiveForm.locator('[name="movement_reason"]').selectOption('branch_receive');
+    await receiveForm.locator('[name="counterparty_selection"]').selectOption({ label: 'Sonia' });
     await receiveForm.locator('[name="counterparty_branch_name"]').fill(branchTwo.name);
     await receiveForm.locator('[name="amount"]').fill('15733');
-    await receiveForm.locator('[name="reference"]').fill(transferReference);
-    await receiveForm.locator('[name="concept"]').fill('Reposición para compra pendiente');
-    await expect(receiveForm).toContainText('La otra sucursal debe declarar el mismo importe');
-    await receiveForm.getByRole('button', { name: 'Guardar declaración de traslado' }).click();
-    await expect(page.getByRole('status')).toContainText('El dinero solo cambiará');
-    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
-
-    const sourceSession = mysql('session-user', database, workerTwo);
-    await login(sourcePage, workerTwo);
-    await sourcePage.goto(`/jornadas/${sourceSession.id}`);
-    const sendForm = sourcePage.locator('[data-cash-movement-form]');
-    await sendForm.locator('[name="movement_type"]').selectOption('branch_send');
-    await sendForm.locator('[name="counterparty_branch_name"]').fill(branchThree.name);
-    await sendForm.locator('[name="amount"]').fill('15733');
-    await sendForm.locator('[name="reference"]').fill(transferReference);
-    await sendForm.locator('[name="concept"]').fill('Reposición para compra pendiente');
-    await sendForm.getByRole('button', { name: 'Guardar declaración de traslado' }).click();
-    await expect(sourcePage.getByRole('status')).toContainText('El dinero solo cambiará');
-    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
-    expect(mysql('transfer-reference', database, transferReference).transfer_movements).toBe(0);
-
-    await managerPage.goto('/gerencia/traslados');
-    const matchedTransfer = managerPage.locator('tr').filter({ hasText: transferReference }).first();
-    await expect(matchedTransfer).toContainText('espera gerencia');
-    await matchedTransfer.getByRole('button', { name: 'Confirmar ambas puntas' }).click();
-    await expect(managerPage.getByRole('status')).toContainText('Traslado conciliado y confirmado');
-    expect(mysql('transfer-reference', database, transferReference)).toEqual({
-        confirmed_requests: 2,
-        transfer_movements: 2,
+    await receiveForm.locator('[name="concept"]').fill('Reposicion recibida para compra pendiente');
+    const manualMovementKey = await receiveForm.locator('[name="idempotency_key"]').inputValue();
+    const manualMovementAction = await receiveForm.getAttribute('action');
+    const manualMovementCsrf = await receiveForm.locator('[name="_token"]').inputValue();
+    const soniaId = await receiveForm.locator('[name="counterparty_selection"]').inputValue();
+    mkdirSync('storage/app/testing', { recursive: true });
+    await receiveForm.screenshot({ path: 'storage/app/testing/formulario-movimiento-simplificado.png' });
+    await receiveForm.getByRole('button', { name: 'Guardar movimiento' }).click();
+    await expect(page.getByRole('status')).toContainText('saldo de esta caja se actualiz');
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('15733.00');
+    expect(mysql('balance', database, String(sourceSession.id)).balance).toBe(sourceBalanceBefore);
+    expect(mysql('movement-count', database, String(sourceSession.id)).movement_count).toBe(sourceMovementCountBefore);
+    expect(mysql('cash-movement', database, manualMovementKey)).toMatchObject({
+        direction: 'income',
+        amount: '15733.00',
+        movement_reason: 'branch_receive',
+        counterparty_name: 'Sonia',
+        received_branch_name: branchTwo.name,
+        source_type: 'manual',
     });
+    const repeatedManualMovement = await page.evaluate(async ({ action, csrf, key, workerId, branchName }) => {
+        const body = new URLSearchParams({
+            _token: csrf,
+            movement_type: 'income',
+            movement_reason: 'branch_receive',
+            amount: '15733.00',
+            counterparty_selection: workerId,
+            counterparty_branch_name: branchName,
+            concept: 'Reposicion recibida para compra pendiente',
+            idempotency_key: key,
+        });
+        const response = await fetch(action, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': csrf },
+            body,
+        });
+        return response.status;
+    }, {
+        action: manualMovementAction,
+        csrf: manualMovementCsrf,
+        key: manualMovementKey,
+        workerId: soniaId,
+        branchName: branchTwo.name,
+    });
+    expect(repeatedManualMovement).toBe(200);
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('15733.00');
+    expect(mysql('movement-count', database, String(sessionId)).manual_count).toBe('1');
+    await captureTenColumnReport(page, 'storage/app/testing/reporte-diario-diez-columnas.png');
+    await managerPage.goto('/gerencia/traslados');
+    await expect(managerPage.locator('body')).toContainText('Traslados manuales sin contraparte coincidente');
+    await expect(managerPage.locator('body')).toContainText('Oficina Garita 1');
+    await expect(managerPage.locator('body')).toContainText('Oficina Garita 2');
+    await expect(managerPage.locator('body')).not.toContainText('Confirmar ambas puntas');
     expect(mysql('balance', database, String(sessionId)).balance).toBe('15733.00');
     const stillPendingAfterTransfer = mysql('receipt', database, receiptKey);
     expect(stillPendingAfterTransfer.cancelled_total).toBe('20000.00');
@@ -176,25 +230,25 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
     await fundingPurchaseForm.locator('[name="customer_name"]').fill(fundingCustomer);
     await fundingPurchaseForm.locator('[name="origin"]').fill('La Paz');
     await fundingPurchaseForm.locator('#weight').fill('1');
-    await fundingPurchaseForm.locator('#price').fill('500');
+    await fundingPurchaseForm.locator('#price').fill('2000');
     await fundingPurchaseForm.locator('[name="gold_purity"]').fill('91,6');
     await fundingPurchaseForm.locator('[name="payment_option"][value="none"]').check();
     const fundingReceiptKey = await fundingPurchaseForm.locator('[name="idempotency_key"]').inputValue();
     await fundingPurchaseForm.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
     const fundingReceipt = mysql('receipt', database, fundingReceiptKey);
     const fundingReceiptId = Number(fundingReceipt.id);
-    expect(fundingReceipt.subtotal).toBe('500.00');
-    expect(fundingReceipt.remaining_amount).toBe('500.00');
+    expect(fundingReceipt.subtotal).toBe('2000.00');
+    expect(fundingReceipt.remaining_amount).toBe('2000.00');
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
 
     await page.goto('/jornadas/' + sessionId);
     const requestForm = page.locator('form[action$="/solicitudes-gerencia"]');
-    await requestForm.locator('[name="amount_requested"]').fill('500');
+    await requestForm.locator('[name="amount_requested"]').fill('2000');
     await requestForm.locator('[name="reason"]').fill('Completar el pago pendiente de un cliente');
     const fundingRequestKey = await requestForm.locator('[name="idempotency_key"]').inputValue();
     await requestForm.getByRole('button', { name: 'Solicitar dinero a Gerencia' }).click();
     const savedFundingRequest = mysql('funding-request', database, fundingRequestKey);
-    expect(savedFundingRequest.amount_requested).toBe('500.00');
+    expect(savedFundingRequest.amount_requested).toBe('2000.00');
     expect(savedFundingRequest.status).toBe('pending');
     expect(savedFundingRequest.amount_received).toBe('0.00');
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
@@ -202,7 +256,7 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
 
     await managerPage.goto('/gerencia/solicitudes-fondos');
     const fundingRequestRow = managerPage.locator('tr').filter({ hasText: fundingRequestCode });
-    await expect(fundingRequestRow).toContainText('500,00');
+    await expect(fundingRequestRow).toContainText('2.000,00');
     mkdirSync('storage/app/testing', { recursive: true });
     await managerPage.screenshot({ path: 'storage/app/testing/solicitud-fondos-gerencia.png', fullPage: true });
     await fundingRequestRow.getByRole('button', { name: 'Autorizar', exact: true }).click();
@@ -211,30 +265,26 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
 
     await page.goto('/jornadas/' + sessionId);
-    const receiveManagementForm = page.locator('[data-cash-movement-form]');
-    await receiveManagementForm.locator('[name="movement_type"]').selectOption('management_contribution');
-    await expect(receiveManagementForm.locator('[name="funding_request_id"]')).toBeEnabled();
-    await receiveManagementForm.locator('[name="funding_request_id"]').selectOption(String(savedFundingRequest.id));
-    await receiveManagementForm.locator('[name="amount"]').fill('500');
-    await receiveManagementForm.locator('[name="concept"]').fill('Recepción autorizada para la compra pendiente');
+    const receiveManagementForm = page.locator(`form[action$="/solicitudes-gerencia/recibir"]`).filter({ has: page.locator(`[name="funding_request_id"][value="${savedFundingRequest.id}"]`) });
+    await receiveManagementForm.locator('[name="amount"]').fill('2000');
     await receiveManagementForm.locator('[name="external_income_name"]').fill('Gerente de turno');
     const managementMovementKey = await receiveManagementForm.locator('[name="idempotency_key"]').inputValue();
-    await receiveManagementForm.getByRole('button', { name: 'Registrar dinero recibido de Gerencia' }).click();
+    const managementMovementAction = await receiveManagementForm.getAttribute('action');
+    const managementMovementCsrf = await receiveManagementForm.locator('[name="_token"]').inputValue();
+    await receiveManagementForm.getByRole('button', { name: 'Confirmar recepción' }).click();
     await expect(page.getByRole('status')).toContainText('recibido físicamente');
     await page.screenshot({ path: 'storage/app/testing/fondos-gerencia-recibidos.png', fullPage: true });
     expect(mysql('funding-request', database, fundingRequestKey)).toMatchObject({
         status: 'received',
-        amount_received: '500.00',
+        amount_received: '2000.00',
         movement_count: 1,
     });
-    expect(mysql('balance', database, String(sessionId)).balance).toBe('500.00');
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('2000.00');
     const repeatedManagementReceipt = await page.evaluate(async ({ action, csrf, key, requestId }) => {
         const body = new URLSearchParams({
             _token: csrf,
-            movement_type: 'management_contribution',
             funding_request_id: requestId,
-            amount: '500.00',
-            concept: 'Recepción autorizada para la compra pendiente',
+            amount: '2000.00',
             external_income_name: 'Gerente de turno',
             idempotency_key: key,
         });
@@ -247,8 +297,8 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
 
         return { status: response.status };
     }, {
-        action: await receiveManagementForm.getAttribute('action'),
-        csrf: await receiveManagementForm.locator('[name="_token"]').inputValue(),
+        action: managementMovementAction,
+        csrf: managementMovementCsrf,
         key: managementMovementKey,
         requestId: String(savedFundingRequest.id),
     });
@@ -257,7 +307,7 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
 
     await page.goto('/jornadas/' + sessionId + '/recibos/' + fundingReceiptId);
     const fundingInstallmentForm = page.locator('form[action$="/abonos"]');
-    await fundingInstallmentForm.locator('[name="amount"]').fill('500');
+    await fundingInstallmentForm.locator('[name="amount"]').fill('2000');
     const fundingInstallmentKey = await fundingInstallmentForm.locator('[name="idempotency_key"]').inputValue();
     const fundingInstallmentAction = await fundingInstallmentForm.getAttribute('action');
     const fundingInstallmentCsrf = await fundingInstallmentForm.locator('[name="_token"]').inputValue();
@@ -266,7 +316,7 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
     expect(mysql('receipt', database, fundingReceiptKey).remaining_amount).toBe('0.00');
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
     await page.evaluate(async ({ action, csrf, key }) => {
-        const body = new URLSearchParams({ _token: csrf, amount: '500.00', idempotency_key: key });
+        const body = new URLSearchParams({ _token: csrf, amount: '2000.00', idempotency_key: key });
         await fetch(action, {
             method: 'POST',
             credentials: 'same-origin',
@@ -352,4 +402,74 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
     await expect(managerPage.locator('body')).not.toContainText(managementCustomer);
     const pendingCount = managerPage.locator('.stat-card').filter({ hasText: 'Compras pendientes' });
     await expect(pendingCount).toContainText('1');
+
+    await page.goto(`/jornadas/${sessionId}`);
+    const finalMovementForm = page.locator('[data-cash-movement-form]');
+    await finalMovementForm.locator('[name="movement_type"]').selectOption('income');
+    await finalMovementForm.locator('[name="movement_reason"]').selectOption('branch_receive');
+    await finalMovementForm.locator('[name="counterparty_selection"]').selectOption({ label: 'Sonia' });
+    await finalMovementForm.locator('[name="counterparty_branch_name"]').fill('Oficina Garita 1');
+    await finalMovementForm.locator('[name="amount"]').fill('5000');
+    await finalMovementForm.locator('[name="concept"]').fill('Ingreso manual de prueba');
+    const finalIncomeKey = await finalMovementForm.locator('[name="idempotency_key"]').inputValue();
+    await finalMovementForm.getByRole('button', { name: 'Guardar movimiento' }).click();
+    expect(mysql('cash-movement', database, finalIncomeKey)).toMatchObject({
+        direction: 'income', amount: '5000.00', movement_reason: 'branch_receive',
+        counterparty_name: 'Sonia', received_branch_name: 'Oficina Garita 1', source_type: 'manual',
+    });
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('5000.00');
+
+    await page.goto(`/jornadas/${sessionId}`);
+    const sendForm = page.locator('[data-cash-movement-form]');
+    await sendForm.locator('[name="movement_type"]').selectOption('expense');
+    await sendForm.locator('[name="movement_reason"]').selectOption('branch_send');
+    await sendForm.locator('[name="counterparty_selection"]').selectOption({ label: 'Dana' });
+    await sendForm.locator('[name="counterparty_branch_name"]').fill('Oficina Cementerio');
+    await sendForm.locator('[name="amount"]').fill('1000');
+    await sendForm.locator('[name="concept"]').fill('Envio manual confirmado');
+    const finalSendKey = await sendForm.locator('[name="idempotency_key"]').inputValue();
+    await sendForm.getByRole('button', { name: 'Guardar movimiento' }).click();
+    expect(mysql('cash-movement', database, finalSendKey)).toMatchObject({
+        direction: 'expense', amount: '1000.00', movement_reason: 'branch_send',
+        counterparty_name: 'Dana', sent_branch_name: 'Oficina Cementerio', source_type: 'manual',
+    });
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('4000.00');
+
+    await page.goto(`/jornadas/${sessionId}`);
+    const expenseForm = page.locator('[data-cash-movement-form]');
+    await expenseForm.locator('[name="movement_type"]').selectOption('expense');
+    await expenseForm.locator('[name="movement_reason"]').selectOption('expense');
+    await expenseForm.locator('[name="counterparty_selection"]').selectOption({ label: 'Sonia' });
+    await expenseForm.locator('[name="amount"]').fill('150');
+    await expenseForm.locator('[name="concept"]').fill('Compra de bolsas');
+    const finalExpenseKey = await expenseForm.locator('[name="idempotency_key"]').inputValue();
+    await expenseForm.getByRole('button', { name: 'Guardar movimiento' }).click();
+    expect(mysql('cash-movement', database, finalExpenseKey)).toMatchObject({
+        direction: 'expense', amount: '150.00', movement_reason: 'expense', source_type: 'manual',
+    });
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('3850.00');
+
+    await page.goto(`/jornadas/${sessionId}`);
+    const otherPersonForm = page.locator('[data-cash-movement-form]');
+    await otherPersonForm.locator('[name="movement_type"]').selectOption('income');
+    await otherPersonForm.locator('[name="movement_reason"]').selectOption('external_person');
+    await otherPersonForm.locator('[name="counterparty_selection"]').selectOption('other');
+    await otherPersonForm.locator('[name="other_person_name"]').fill('Don Bryan');
+    await otherPersonForm.locator('[name="amount"]').fill('50');
+    await otherPersonForm.locator('[name="concept"]').fill('Aporte recibido en efectivo');
+    const otherIncomeKey = await otherPersonForm.locator('[name="idempotency_key"]').inputValue();
+    await otherPersonForm.getByRole('button', { name: 'Guardar movimiento' }).click();
+    expect(mysql('cash-movement', database, otherIncomeKey)).toMatchObject({
+        direction: 'income', amount: '50.00', movement_reason: 'external_person',
+        counterparty_name: 'Don Bryan', counterparty_user_id: null, source_type: 'manual',
+    });
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('3900.00');
+    expect(mysql('transfer-request-count', database, String(sessionId)).request_count).toBe(0);
+    await page.goto(`/jornadas/${sessionId}`);
+    await captureTenColumnReport(page, 'storage/app/testing/reporte-diario-diez-columnas.png');
+    await expect(page.locator('.cash-movement-table thead th')).toHaveCount(10);
+    await expect(page.locator('.cash-movement-table')).toContainText('Abono a compra pendiente');
+    await expect(page.locator('.cash-movement-table')).toContainText('Bs 2.000,00');
+    await expect(page.locator('.cash-movement-table tbody tr').first().locator('td').nth(6)).toHaveText('Bs 20.000,00');
+    await expect(page.locator('.cash-movement-table tbody tr').last().locator('td').nth(6)).toHaveText('Bs 3.900,00');
 });
