@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 
@@ -35,14 +36,22 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
     const purity = form.locator('[name="gold_purity"]');
     const initialPayment = form.locator('#initial-payment');
 
+    await expect(form.locator('[name="payment_option"][value="full"]')).toBeVisible();
+    await expect(form.locator('[name="payment_option"][value="partial"]')).toBeVisible();
+    await expect(form.locator('[name="payment_option"][value="none"]')).toBeVisible();
+    await expect(form.locator('#payment-option-hint')).toBeVisible();
+
     await weight.fill('13');
     await price.fill('786,68');
     await purity.fill('91,60');
+    await form.locator('[name="payment_option"][value="partial"]').check();
     await initialPayment.fill('5000');
     await expect(initialPayment).toHaveValue('5.000');
     await expect(form.locator('#subtotal-preview')).toHaveText('10.226,84');
     await expect(form.locator('#initial-preview')).toHaveText('5.000,00');
     await expect(form.locator('#remaining-preview')).toHaveText('5.226,84');
+    mkdirSync('storage/app/testing', { recursive: true });
+    await page.screenshot({ path: 'storage/app/testing/compra-opcion-pago-parcial.png', fullPage: true });
 
     for (const nextPrice of ['800', '700', '786,68']) {
         await price.fill(nextPrice);
@@ -62,14 +71,19 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
     await expect(form.locator('#remaining-preview')).toHaveText('5.305,01');
 
     await initialPayment.fill('');
+    await expect(form.locator('#initial-preview')).toHaveText('0,00');
+    await expect(form.locator('#remaining-preview')).toHaveText('10.305,51');
+    await expect(form.locator('#initial-payment-error')).toContainText('entregarás al cliente');
+    await form.locator('[name="payment_option"][value="full"]').check();
     await expect(form.locator('#initial-preview')).toHaveText('10.305,51');
-    await expect(form.locator('#remaining-preview')).toHaveText('0,00');
+    await expect(initialPayment).toBeDisabled();
+    await form.locator('[name="payment_option"][value="partial"]').check();
     await initialPayment.fill('5000');
     await expect(initialPayment).toHaveValue('5.000');
     await initialPayment.fill('');
     await initialPayment.pressSequentially('15000');
     await expect(initialPayment).toHaveValue('15.000');
-    await expect(form.locator('#initial-payment-error')).toHaveText('El pago inicial no puede superar el subtotal del recibo.');
+    await expect(form.locator('#initial-payment-error')).toHaveText('El dinero entregado no puede superar el valor de la compra.');
     await initialPayment.fill('5000');
 
     await weight.fill('13');
@@ -80,14 +94,14 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
     await expect(form.locator('#remaining-preview')).toHaveText('5.226,97');
 
     await price.fill('100');
-    await expect(form.locator('#initial-payment-error')).toHaveText('El pago inicial no puede superar el subtotal del recibo.');
+    await expect(form.locator('#initial-payment-error')).toHaveText('El dinero entregado no puede superar el valor de la compra.');
     await expect(initialPayment).toHaveValue('5.000');
     await price.fill('786,69');
     await expect(form.locator('#initial-payment-error')).toBeHidden();
 
     await form.locator('[name="customer_name"]').fill('Cliente de prueba navegador');
     await form.locator('[name="origin"]').fill('x');
-    await form.getByRole('button', { name: 'Confirmar compra y registrar egreso' }).click();
+    await form.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
     await expect(page.getByRole('alert')).toContainText('Revisa estos datos:');
     await expect(initialPayment).toHaveValue('5.000');
     await expect(form.locator('#initial-preview')).toHaveText('5.000,00');
@@ -103,7 +117,7 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
     expect(databaseStatus.exists).toBe(true);
     const beforeBalance = mysql('balance', process.env.CASH_RECEIPT_E2E_DB, '1').balance;
 
-    await form.getByRole('button', { name: 'Confirmar compra y registrar egreso' }).click();
+    await form.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
     await expect(page.getByRole('heading', { name: /^Recibo / })).toBeVisible();
     await expect(page.locator('body')).toContainText('Bs 10.226,97');
     await expect(page.locator('body')).toContainText('Bs 5.000,00');
@@ -132,6 +146,7 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
             weight_total: '13',
             price_per_gram: '786.69',
             gold_purity: '96',
+            payment_option: 'partial',
             initial_payment_amount: '5000',
         });
         const response = await fetch(actionUrl, {

@@ -122,7 +122,7 @@ if ($command === 'receipt') {
         fwrite(STDERR, "Se requiere una clave de idempotencia válida.\n");
         exit(7);
     }
-    $query = $pdo->prepare("SELECT r.id, r.cash_session_id, r.weight_total, r.price_per_gram, r.gold_purity, r.subtotal, r.cancelled_total, r.advance_amount, CAST(r.subtotal - r.cancelled_total AS DECIMAL(18,2)) AS remaining_amount, p.amount AS initial_payment_amount, m.amount AS movement_amount, m.direction AS movement_direction, (SELECT COUNT(*) FROM cash_receipt_payments AS all_payments WHERE all_payments.cash_receipt_id = r.id) AS payment_count, (SELECT COUNT(*) FROM cash_movements AS all_movements WHERE all_movements.source_type = 'receipt' AND all_movements.source_id = CAST(r.id AS CHAR)) AS receipt_movement_count, (SELECT COUNT(*) FROM cash_movements AS payment_movements INNER JOIN cash_receipt_payments AS payments ON payments.cash_movement_id = payment_movements.id WHERE payments.cash_receipt_id = r.id AND payment_movements.source_type = 'receipt_payment') AS receipt_payment_movement_count, (SELECT COUNT(*) FROM cash_receipts AS all_receipts WHERE all_receipts.idempotency_key = r.idempotency_key) AS receipt_count FROM cash_receipts AS r INNER JOIN cash_movements AS m ON m.id = r.cash_movement_id LEFT JOIN cash_receipt_payments AS p ON p.cash_receipt_id = r.id AND p.payment_type = 'initial' WHERE r.idempotency_key = ?");
+    $query = $pdo->prepare("SELECT r.id, r.cash_session_id, r.weight_total, r.price_per_gram, r.gold_purity, r.subtotal, r.cancelled_total, r.advance_amount, CAST(r.subtotal - r.cancelled_total AS DECIMAL(18,2)) AS remaining_amount, p.amount AS initial_payment_amount, m.amount AS movement_amount, m.direction AS movement_direction, (SELECT COUNT(*) FROM cash_receipt_payments AS all_payments WHERE all_payments.cash_receipt_id = r.id) AS payment_count, (SELECT COUNT(*) FROM cash_movements AS all_movements WHERE all_movements.source_type = 'receipt' AND all_movements.source_id = CAST(r.id AS CHAR)) AS receipt_movement_count, (SELECT COUNT(*) FROM cash_movements AS payment_movements INNER JOIN cash_receipt_payments AS payments ON payments.cash_movement_id = payment_movements.id WHERE payments.cash_receipt_id = r.id AND payment_movements.source_type = 'receipt_payment') AS receipt_payment_movement_count, (SELECT COUNT(*) FROM cash_receipts AS all_receipts WHERE all_receipts.idempotency_key = r.idempotency_key) AS receipt_count FROM cash_receipts AS r LEFT JOIN cash_movements AS m ON m.id = r.cash_movement_id LEFT JOIN cash_receipt_payments AS p ON p.cash_receipt_id = r.id AND p.payment_type = 'initial' WHERE r.idempotency_key = ?");
     $query->execute([$idempotencyKey]);
     $receipt = $query->fetch();
     if ($receipt === false) {
@@ -147,6 +147,23 @@ if ($command === 'payment-total') {
         exit(13);
     }
     fwrite(STDOUT, json_encode($payments, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'management-payment') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de recibo válida.\n");
+        exit(14);
+    }
+    $query = $pdo->prepare("SELECT CAST(COALESCE(SUM(payments.amount), 0.00) AS DECIMAL(18,2)) AS paid_total, COUNT(payments.id) AS payment_count, SUM(CASE WHEN payments.cash_session_id IS NULL AND payments.cash_movement_id IS NULL THEN 1 ELSE 0 END) AS without_cash_movement, COUNT(DISTINCT payments.idempotency_key) AS distinct_keys FROM cash_receipts AS receipts LEFT JOIN cash_receipt_payments AS payments ON payments.cash_receipt_id = receipts.id AND payments.payment_type = 'management' WHERE receipts.idempotency_key = ? GROUP BY receipts.id");
+    $query->execute([$idempotencyKey]);
+    $payment = $query->fetch();
+    if ($payment === false) {
+        fwrite(STDERR, "No se encontró el recibo en MySQL.\n");
+        exit(15);
+    }
+    fwrite(STDOUT, json_encode($payment, JSON_THROW_ON_ERROR));
     exit(0);
 }
 
