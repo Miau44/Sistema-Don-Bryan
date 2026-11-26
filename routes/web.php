@@ -13,6 +13,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationTypeController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\StaffController;
+use App\Models\Branch;
 use App\Http\Middleware\EnsureActiveUser;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +24,14 @@ Route::post('/salir', [AuthController::class, 'destroy'])->middleware('auth')->n
 
 Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/panel', DashboardController::class)->name('dashboard');
+    Route::get('/perfil', function () {
+        $user = auth()->user();
+        $branches = $user->hasPermission('sucursales.ver_todas')
+            ? Branch::query()->where('is_active', true)->orderBy('code')->get()
+            : $user->assignedBranches()->where('is_active', true)->orderBy('code')->get();
+
+        return view('profile', compact('branches'));
+    })->name('profile');
 
     Route::get('/sucursales', [BranchController::class, 'index'])->name('branches.index');
     Route::get('/sucursales/{branch}', [BranchController::class, 'show'])->whereNumber('branch')->name('branches.show');
