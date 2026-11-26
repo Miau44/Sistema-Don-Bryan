@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p class="eyebrow">Gerencia</p><h1 class="page-title">Saldos por sucursal</h1><p class="mt-2 text-sm text-stone-600">Dinero disponible según caja y compromisos de compras en BOB.</p></div><div class="flex gap-2"><a class="button-secondary" href="{{ route('cash-management-funding-requests.index') }}">Solicitudes a Gerencia</a><a class="button-primary" href="{{ route('cash-receipts.pending') }}">Control de pendientes</a></div></div>
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p class="eyebrow">Gerencia</p><h1 class="page-title">Saldos por sucursal</h1><p class="mt-2 text-sm text-stone-600">Dinero disponible según caja y compromisos de compras en BOB.</p></div><div class="flex gap-2"><a class="button-primary" href="{{ route('cash-receipts.pending') }}">Control de pendientes</a></div></div>
 <section class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <article class="stat-card"><p class="stat-label">Dinero disponible según caja · BOB</p><p class="stat-value tabular-nums">{{ \App\Services\MoneyAmount::localized($totals['BOB']['current'] ?? '0.00') }}</p></article>
     <article class="stat-card"><p class="stat-label">Compromisos pendientes · BOB</p><p class="stat-value tabular-nums text-rose-700">{{ \App\Services\MoneyAmount::localized($totals['BOB']['pending'] ?? '0.00') }}</p></article>

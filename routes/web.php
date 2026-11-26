@@ -4,7 +4,6 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\CashDrawerController;
-use App\Http\Controllers\CashManagementFundingRequestController;
 use App\Http\Controllers\CashOverviewController;
 use App\Http\Controllers\CashReceiptController;
 use App\Http\Controllers\CashReceiptPendingController;
@@ -44,8 +43,6 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/jornadas/{cashSession}/movimientos/{cashMovement}', [CashSessionController::class, 'showMovement'])->whereNumber('cashSession')->whereNumber('cashMovement')->name('cash-sessions.movements.show');
     Route::get('/jornadas/{cashSession}/estado', [CashSessionController::class, 'status'])->whereNumber('cashSession')->name('cash-sessions.status');
     Route::post('/jornadas/{cashSession}/movimientos', [CashSessionController::class, 'storeMovement'])->name('cash-sessions.movements.store');
-    Route::post('/jornadas/{cashSession}/solicitudes-gerencia', [CashManagementFundingRequestController::class, 'store'])->name('cash-management-funding-requests.store');
-    Route::post('/jornadas/{cashSession}/solicitudes-gerencia/recibir', [CashManagementFundingRequestController::class, 'receive'])->name('cash-management-funding-requests.receive');
     Route::post('/jornadas/{cashSession}/traslados', [CashSessionController::class, 'storeTransferDeclaration'])->name('cash-sessions.transfers.store');
     Route::post('/jornadas/{cashSession}/cierre', [CashSessionController::class, 'close'])->name('cash-sessions.close');
     Route::get('/jornadas/{cashSession}/fotografia', [CashSessionController::class, 'photo'])->name('cash-sessions.photo');
@@ -60,9 +57,6 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/imprimir', [CashReceiptController::class, 'print'])->whereNumber('cashReceipt')->name('cash-receipts.print');
     Route::get('/gerencia/saldos', CashOverviewController::class)->name('cash-overview.index');
     Route::get('/gerencia/pendientes', CashReceiptPendingController::class)->name('cash-receipts.pending')->middleware('can:cajas.ver_todas');
-    Route::get('/gerencia/solicitudes-fondos', [CashManagementFundingRequestController::class, 'index'])->name('cash-management-funding-requests.index')->middleware('can:cajas.administrar');
-    Route::post('/gerencia/solicitudes-fondos/{fundingRequest}/autorizar', [CashManagementFundingRequestController::class, 'authorizeRequest'])->whereNumber('fundingRequest')->name('cash-management-funding-requests.authorize')->middleware('can:cajas.administrar');
-    Route::post('/gerencia/solicitudes-fondos/{fundingRequest}/rechazar', [CashManagementFundingRequestController::class, 'rejectRequest'])->whereNumber('fundingRequest')->name('cash-management-funding-requests.reject')->middleware('can:cajas.administrar');
     Route::get('/gerencia/traslados', [CashTransferController::class, 'index'])->name('cash-transfers.index')->middleware('can:traslados.administrar');
     Route::post('/gerencia/traslados/{cashTransferRequest}/identificar', [CashTransferController::class, 'identify'])->name('cash-transfers.identify')->middleware('can:traslados.administrar');
     Route::post('/gerencia/traslados/{cashTransferRequest}/confirmar', [CashTransferController::class, 'approve'])->name('cash-transfers.approve')->middleware('can:traslados.administrar');
