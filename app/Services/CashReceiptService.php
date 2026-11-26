@@ -21,7 +21,7 @@ class CashReceiptService
         private readonly AuditLogger $audit,
     ) {}
 
-    /** @param array{operation_type?: string, currency_code?: string, weight_total: string, price_per_gram: string, gold_purity: string, customer_name: string, origin: string, initial_payment_amount?: ?string, advance_amount?: string, idempotency_key: string} $data */
+    /** @param array{operation_type?: string, currency_code?: string, weight_total: string, price_per_gram: string, gold_purity: string, customer_name: string, origin: string, payment_option: string, initial_payment_amount?: ?string, idempotency_key: string} $data */
     public function create(CashSession $session, User $user, array $data): CashReceipt
     {
         $data['operation_type'] ??= 'purchase';
@@ -34,14 +34,15 @@ class CashReceiptService
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['weight_total' => 'El subtotal supera el límite monetario permitido.']);
         }
-        $initialPaymentAmount = $data['initial_payment_amount'] ?? null;
-        if ($initialPaymentAmount === null || trim($initialPaymentAmount) === '') {
-            $legacyAdvanceCents = MoneyAmount::toCents($data['advance_amount'] ?? '0.00');
-            $initialPaymentAmount = $legacyAdvanceCents > 0 ? (string) $data['advance_amount'] : null;
-        }
-        $initialPaymentCents = $initialPaymentAmount === null
-            ? $subtotalCents
-            : MoneyAmount::toCents($initialPaymentAmount);
+        $paymentOption = $data['payment_option'] ?? '';
+        $initialPaymentCents = match ($paymentOption) {
+            'full' => $subtotalCents,
+            'none' => 0,
+            'partial' => isset($data['initial_payment_amount']) && trim((string) $data['initial_payment_amount']) !== ''
+                ? MoneyAmount::toCents((string) $data['initial_payment_amount'])
+                : throw ValidationException::withMessages(['initial_payment_amount' => 'Indica cuánto dinero entregarás al cliente.']),
+            default => throw ValidationException::withMessages(['payment_option' => 'Elige si pagarás toda la compra, una parte o nada todavía.']),
+        };
         $advanceCents = $initialPaymentCents < $subtotalCents ? $initialPaymentCents : 0;
 
         if (! $this->isPositive($weight)) {
@@ -57,7 +58,13 @@ class CashReceiptService
             throw ValidationException::withMessages(['weight_total' => 'El subtotal debe ser mayor que cero.']);
         }
         if ($initialPaymentCents > $subtotalCents) {
-            throw ValidationException::withMessages(['initial_payment_amount' => 'El pago inicial no puede superar el subtotal del recibo.']);
+            throw ValidationException::withMessages(['initial_payment_amount' => 'El dinero entregado no puede superar el valor total de la compra.']);
+        }
+        if ($paymentOption === 'partial' && $initialPaymentCents === 0) {
+            throw ValidationException::withMessages(['initial_payment_amount' => 'Para entregar una parte, escribe un importe mayor que cero.']);
+        }
+        if ($paymentOption === 'partial' && $initialPaymentCents === $subtotalCents) {
+            throw ValidationException::withMessages(['payment_option' => 'Elige “Pagar toda la compra” si entregarás el importe completo.']);
         }
         if (($data['operation_type'] ?? 'purchase') !== 'purchase' || ($data['currency_code'] ?? 'BOB') !== 'BOB') {
             throw ValidationException::withMessages(['operation_type' => 'Solo se admiten compras de oro pagadas en bolivianos.']);

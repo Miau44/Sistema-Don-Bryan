@@ -131,10 +131,12 @@ const updateCashReceiptPreview = (form) => {
     const weight = form.querySelector('#weight');
     const price = form.querySelector('#price');
     const initialPayment = form.querySelector('#initial-payment');
+    const paymentOption = form.querySelector('[name="payment_option"]:checked')?.value ?? '';
     const subtotalPreview = form.querySelector('#subtotal-preview');
     const initialPreview = form.querySelector('#initial-preview');
     const remainingPreview = form.querySelector('#remaining-preview');
     const paymentError = form.querySelector('#initial-payment-error');
+    const paymentOptionHint = form.querySelector('#payment-option-hint');
 
     if (!weight || !price || !initialPayment || !subtotalPreview || !initialPreview || !remainingPreview) return;
 
@@ -145,25 +147,28 @@ const updateCashReceiptPreview = (form) => {
     const priceScaled = priceValue === null ? 0n : scaledInteger(priceValue, 6);
     const roundingDivisor = 10_000_000_000n;
     const subtotalCents = (weightScaled * priceScaled + (roundingDivisor / 2n)) / roundingDivisor;
-    const paymentCents = paymentValue === ''
+    const paymentCents = paymentOption === 'full'
         ? subtotalCents
-        : paymentValue === null
-            ? 0n
-            : scaledInteger(paymentValue, 2);
-    const exceedsSubtotal = paymentValue !== null && paymentCents > subtotalCents;
-    const invalidPayment = paymentValue === null;
+        : paymentOption === 'partial' && paymentValue !== null && paymentValue !== ''
+            ? scaledInteger(paymentValue, 2)
+            : 0n;
+    const exceedsSubtotal = paymentOption === 'partial' && paymentValue !== null && paymentCents > subtotalCents;
+    const invalidPayment = paymentOption === 'partial' && (paymentValue === null || paymentValue === '' || paymentCents === 0n);
 
     subtotalPreview.textContent = formatCents(subtotalCents);
     initialPreview.textContent = formatCents(paymentCents);
     remainingPreview.textContent = formatCents(subtotalCents > paymentCents ? subtotalCents - paymentCents : 0n);
 
     const message = invalidPayment
-        ? 'Escribe un importe válido: punto para miles y coma para decimales (máximo 2 decimales).'
+        ? 'Escribe cuánto dinero entregarás al cliente para registrar el pago parcial.'
         : exceedsSubtotal
-            ? 'El pago inicial no puede superar el subtotal del recibo.'
+            ? 'El dinero entregado no puede superar el valor de la compra.'
             : '';
 
     initialPayment.setCustomValidity(message);
+    if (paymentOptionHint) {
+        paymentOptionHint.hidden = paymentOption !== '';
+    }
     if (paymentError) {
         paymentError.textContent = message;
         paymentError.hidden = message === '';
@@ -173,7 +178,23 @@ const updateCashReceiptPreview = (form) => {
 document.querySelectorAll('[data-format-number]').forEach(initializeNumberInput);
 
 const receiptForm = document.querySelector('[data-cash-receipt-form]');
-if (receiptForm) updateCashReceiptPreview(receiptForm);
+if (receiptForm) {
+    const paymentRadios = receiptForm.querySelectorAll('[name="payment_option"]');
+    const paymentField = receiptForm.querySelector('[data-partial-payment-field]');
+    const initialPayment = receiptForm.querySelector('#initial-payment');
+    const updatePaymentOption = () => {
+        const selected = receiptForm.querySelector('[name="payment_option"]:checked')?.value ?? '';
+        const isPartial = selected === 'partial';
+        if (paymentField) paymentField.hidden = !isPartial;
+        if (initialPayment) {
+            initialPayment.disabled = !isPartial;
+            initialPayment.required = isPartial;
+        }
+        updateCashReceiptPreview(receiptForm);
+    };
+    paymentRadios.forEach((radio) => radio.addEventListener('change', updatePaymentOption));
+    updatePaymentOption();
+}
 
 document.addEventListener('input', (event) => {
     const input = event.target.closest('[data-format-number]');

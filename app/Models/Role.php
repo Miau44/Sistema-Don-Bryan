@@ -22,6 +22,7 @@ class Role extends Model
         'operaciones.administrar' => 'Administrar tipos y series internas',
         'roles.administrar' => 'Configurar cargos y permisos',
         'traslados.administrar' => 'Conciliar y confirmar traslados entre sucursales',
+        'recibos.pago_directo' => 'Autorizar y registrar pagos directos de Gerencia a clientes',
     ];
 
     protected function casts(): array

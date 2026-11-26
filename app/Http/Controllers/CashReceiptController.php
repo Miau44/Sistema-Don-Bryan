@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CashReceiptController extends Controller
@@ -37,8 +38,8 @@ class CashReceiptController extends Controller
             'weight_total' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
-            'initial_payment_amount' => ['nullable', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
-            'advance_amount' => ['nullable', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'payment_option' => ['required', Rule::in(['full', 'partial', 'none'])],
+            'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
         $data['operation_type'] = 'purchase';
@@ -79,6 +80,27 @@ class CashReceiptController extends Controller
         $receiptSession = $cashReceipt->cashSession()->firstOrFail();
 
         return redirect()->route('cash-receipts.show', [$receiptSession, $cashReceipt])->with('status', 'Abono registrado en la jornada abierta; saldo y estado actualizados.');
+    }
+
+    public function storeManagementDirectPayment(Request $request, CashReceipt $cashReceipt, CashReceiptPaymentService $payments): RedirectResponse
+    {
+        Gate::authorize('recibos.pago_directo');
+        $data = $request->validate([
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'external_reference' => ['required', 'string', 'max:100'],
+            'idempotency_key' => ['required', 'uuid'],
+        ]);
+
+        $payments->recordManagementDirectPayment(
+            $cashReceipt,
+            $request->user(),
+            $data['amount'],
+            $data['external_reference'],
+            $data['idempotency_key'],
+        );
+        $receiptSession = $cashReceipt->cashSession()->firstOrFail();
+
+        return redirect()->route('cash-receipts.show', [$receiptSession, $cashReceipt])->with('status', 'Pago directo de Gerencia registrado con su referencia; no modificó la caja de la sucursal.');
     }
 
     public function pdf(CashSession $cashSession, CashReceipt $cashReceipt)

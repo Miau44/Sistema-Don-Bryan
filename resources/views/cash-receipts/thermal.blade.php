@@ -63,10 +63,10 @@
         <table class="summary">
             <tbody>
                 <tr><td>SUBTOTAL:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
-                <tr><td>ANTICIPO:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->advance_amount ?? '0.00') }}</td></tr>
+                <tr><td>ENTREGADO AL COMPRAR:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->payments->firstWhere('payment_type', 'initial')?->amount ?? '0.00') }}</td></tr>
                 <tr class="total"><td>TOTAL:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
                 <tr class="paid"><td>PAGADO HASTA AHORA:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }}</td></tr>
-                <tr><td>SALDO PENDIENTE:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}</td></tr>
+                <tr><td>FALTA PAGAR:</td><td class="amount">Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}</td></tr>
                 <tr><td>ESTADO DEL PAGO:</td><td class="amount">{{ $receipt->payment_status }}</td></tr>
             </tbody>
         </table>

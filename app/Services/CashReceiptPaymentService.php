@@ -110,6 +110,93 @@ class CashReceiptPaymentService
         }
     }
 
+    public function recordManagementDirectPayment(
+        CashReceipt $receipt,
+        User $manager,
+        string $amount,
+        string $reference,
+        string $idempotencyKey,
+    ): CashReceiptPayment {
+        $amountCents = MoneyAmount::toCents($amount);
+        $reference = trim($reference);
+        if ($amountCents <= 0) {
+            throw ValidationException::withMessages(['amount' => 'El importe pagado debe ser mayor que cero.']);
+        }
+        if ($reference === '') {
+            throw ValidationException::withMessages(['external_reference' => 'Indica el comprobante o la referencia del pago de Gerencia.']);
+        }
+        if (! $manager->hasPermission('recibos.pago_directo')) {
+            throw ValidationException::withMessages(['authorization' => 'Tu cuenta no está autorizada para registrar pagos directos de Gerencia.']);
+        }
+
+        try {
+            return DB::transaction(function () use ($receipt, $manager, $amountCents, $reference, $idempotencyKey): CashReceiptPayment {
+                $lockedReceipt = CashReceipt::query()->whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+                $existing = CashReceiptPayment::query()->where('idempotency_key', $idempotencyKey)->first();
+                if ($existing) {
+                    if (! $this->matchesManagementDirect($existing, $lockedReceipt, $manager, $amountCents, $reference)) {
+                        throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para otro pago directo.']);
+                    }
+
+                    return $existing;
+                }
+
+                if ($lockedReceipt->operation_type !== 'purchase' || $lockedReceipt->currency_code !== 'BOB') {
+                    throw ValidationException::withMessages(['cash_receipt' => 'Solo se admite el pago directo de compras de oro en bolivianos.']);
+                }
+                $subtotalCents = MoneyAmount::toCents($lockedReceipt->subtotal ?? $lockedReceipt->cancelled_total);
+                $paidCents = 0;
+                foreach ($lockedReceipt->payments()->lockForUpdate()->get(['amount']) as $savedPayment) {
+                    $paidCents += MoneyAmount::toCents($savedPayment->amount);
+                }
+                $remainingCents = $subtotalCents - $paidCents;
+                if ($remainingCents <= 0) {
+                    throw ValidationException::withMessages(['cash_receipt' => 'Esta compra ya está pagada por completo.']);
+                }
+                if ($amountCents > $remainingCents) {
+                    throw ValidationException::withMessages(['amount' => 'El pago directo supera el importe que falta pagar.']);
+                }
+
+                $payment = $lockedReceipt->payments()->create([
+                    'cash_session_id' => null,
+                    'cash_movement_id' => null,
+                    'recorded_by' => $manager->id,
+                    'payment_type' => 'management',
+                    'amount' => MoneyAmount::fromCents($amountCents),
+                    'idempotency_key' => $idempotencyKey,
+                    'paid_at' => now(),
+                    'external_reference' => $reference,
+                ]);
+                $newPaidCents = $paidCents + $amountCents;
+                $lockedReceipt->update(['cancelled_total' => MoneyAmount::fromCents($newPaidCents)]);
+
+                $this->audit->record('recibo_pago_directo_gerencia_registrado', $payment, metadata: [
+                    'cash_receipt_id' => $lockedReceipt->id,
+                    'authorized_by' => $manager->id,
+                    'amount' => $payment->amount,
+                    'external_reference' => $reference,
+                    'paid_total' => MoneyAmount::fromCents($newPaidCents),
+                    'remaining_total' => MoneyAmount::fromCents($subtotalCents - $newPaidCents),
+                    'cash_movement_id' => null,
+                ]);
+
+                return $payment->load(['recordedBy']);
+            }, 5);
+        } catch (QueryException $exception) {
+            $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+            if (! in_array($sqlState, ['23000', '23505'], true)) {
+                throw $exception;
+            }
+
+            $existing = CashReceiptPayment::query()->where('idempotency_key', $idempotencyKey)->first();
+            if ($existing && $this->matchesManagementDirect($existing, $receipt, $manager, $amountCents, $reference)) {
+                return $existing;
+            }
+
+            throw $exception;
+        }
+    }
+
     private function assertCanPay(CashReceipt $receipt, CashSession $session, User $user): void
     {
         if ($receipt->operation_type !== 'purchase' || $receipt->currency_code !== 'BOB') {
@@ -142,5 +229,21 @@ class CashReceiptPaymentService
             && (int) $payment->recorded_by === (int) $user->id
             && $payment->payment_type === 'installment'
             && MoneyAmount::toCents($payment->amount) === $amountCents;
+    }
+
+    private function matchesManagementDirect(
+        CashReceiptPayment $payment,
+        CashReceipt $receipt,
+        User $manager,
+        int $amountCents,
+        string $reference,
+    ): bool {
+        return (int) $payment->cash_receipt_id === (int) $receipt->id
+            && $payment->cash_session_id === null
+            && $payment->cash_movement_id === null
+            && (int) $payment->recorded_by === (int) $manager->id
+            && $payment->payment_type === 'management'
+            && MoneyAmount::toCents($payment->amount) === $amountCents
+            && $payment->external_reference === $reference;
     }
 }

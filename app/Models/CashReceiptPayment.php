@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['cash_receipt_id', 'cash_session_id', 'cash_movement_id', 'recorded_by', 'payment_type', 'amount', 'idempotency_key', 'paid_at'])]
+#[Fillable(['cash_receipt_id', 'cash_session_id', 'cash_movement_id', 'recorded_by', 'payment_type', 'amount', 'idempotency_key', 'paid_at', 'external_reference'])]
 class CashReceiptPayment extends Model
 {
     protected function casts(): array

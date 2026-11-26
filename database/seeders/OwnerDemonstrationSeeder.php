@@ -51,6 +51,7 @@ class OwnerDemonstrationSeeder extends Seeder
             'weight_total' => '6.100000',
             'gold_purity' => '96.000000',
             'price_per_gram' => '1330.000000',
+            'payment_option' => 'full',
             'idempotency_key' => $this->key("owner-demo-{$day}-receipt-1"),
         ]);
         $receipts->create($sessions[1], $workerOne, [
@@ -59,6 +60,7 @@ class OwnerDemonstrationSeeder extends Seeder
             'weight_total' => '2.000000',
             'gold_purity' => '91.600000',
             'price_per_gram' => '1500.000000',
+            'payment_option' => 'full',
             'idempotency_key' => $this->key("owner-demo-{$day}-receipt-2"),
         ]);
 
