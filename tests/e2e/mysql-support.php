@@ -167,6 +167,23 @@ if ($command === 'management-payment') {
     exit(0);
 }
 
+if ($command === 'funding-request') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de solicitud válida.\n");
+        exit(16);
+    }
+    $query = $pdo->prepare("SELECT requests.id, requests.cash_session_id, requests.amount_requested, requests.status, (SELECT CAST(COALESCE(SUM(movements.amount), 0.00) AS DECIMAL(18,2)) FROM cash_movements AS movements WHERE movements.source_type = 'management_funding_request' AND movements.source_id = CAST(requests.id AS CHAR)) AS amount_received, (SELECT COUNT(*) FROM cash_movements AS movements WHERE movements.source_type = 'management_funding_request' AND movements.source_id = CAST(requests.id AS CHAR)) AS movement_count FROM cash_management_funding_requests AS requests WHERE requests.idempotency_key = ?");
+    $query->execute([$idempotencyKey]);
+    $fundingRequest = $query->fetch();
+    if ($fundingRequest === false) {
+        fwrite(STDERR, "No se encontró la solicitud de Gerencia en MySQL.\n");
+        exit(17);
+    }
+    fwrite(STDOUT, json_encode($fundingRequest, JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
 if ($command === 'transfer-reference') {
     $reference = $argv[3] ?? '';
     $query = $pdo->prepare("SELECT (SELECT COUNT(*) FROM cash_transfer_requests WHERE reference = ? AND status = 'confirmed') AS confirmed_requests, (SELECT COUNT(*) FROM cash_movements AS movements INNER JOIN cash_transfer_requests AS requests ON movements.source_type = 'internal_transfer' AND movements.source_id = CAST(requests.id AS CHAR) WHERE requests.reference = ? AND requests.status = 'confirmed') AS transfer_movements");

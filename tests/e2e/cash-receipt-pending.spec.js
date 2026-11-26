@@ -170,6 +170,112 @@ test('compra pendiente, reposición entre sucursales y abono único funcionan en
     expect(mysql('payment-total', database, receiptKey)).toEqual({ paid_total: '35733.00', payment_count: 2 });
     expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
 
+    const fundingCustomer = 'Cliente Solicitud Gerencia';
+    await page.goto('/jornadas/' + sessionId + '/recibos/nuevo');
+    const fundingPurchaseForm = page.locator('[data-cash-receipt-form]');
+    await fundingPurchaseForm.locator('[name="customer_name"]').fill(fundingCustomer);
+    await fundingPurchaseForm.locator('[name="origin"]').fill('La Paz');
+    await fundingPurchaseForm.locator('#weight').fill('1');
+    await fundingPurchaseForm.locator('#price').fill('500');
+    await fundingPurchaseForm.locator('[name="gold_purity"]').fill('91,6');
+    await fundingPurchaseForm.locator('[name="payment_option"][value="none"]').check();
+    const fundingReceiptKey = await fundingPurchaseForm.locator('[name="idempotency_key"]').inputValue();
+    await fundingPurchaseForm.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
+    const fundingReceipt = mysql('receipt', database, fundingReceiptKey);
+    const fundingReceiptId = Number(fundingReceipt.id);
+    expect(fundingReceipt.subtotal).toBe('500.00');
+    expect(fundingReceipt.remaining_amount).toBe('500.00');
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
+
+    await page.goto('/jornadas/' + sessionId);
+    const requestForm = page.locator('form[action$="/solicitudes-gerencia"]');
+    await requestForm.locator('[name="amount_requested"]').fill('500');
+    await requestForm.locator('[name="reason"]').fill('Completar el pago pendiente de un cliente');
+    const fundingRequestKey = await requestForm.locator('[name="idempotency_key"]').inputValue();
+    await requestForm.getByRole('button', { name: 'Solicitar dinero a Gerencia' }).click();
+    const savedFundingRequest = mysql('funding-request', database, fundingRequestKey);
+    expect(savedFundingRequest.amount_requested).toBe('500.00');
+    expect(savedFundingRequest.status).toBe('pending');
+    expect(savedFundingRequest.amount_received).toBe('0.00');
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
+    const fundingRequestCode = 'SOL-GER-' + String(savedFundingRequest.id).padStart(6, '0');
+
+    await managerPage.goto('/gerencia/solicitudes-fondos');
+    const fundingRequestRow = managerPage.locator('tr').filter({ hasText: fundingRequestCode });
+    await expect(fundingRequestRow).toContainText('500,00');
+    mkdirSync('storage/app/testing', { recursive: true });
+    await managerPage.screenshot({ path: 'storage/app/testing/solicitud-fondos-gerencia.png', fullPage: true });
+    await fundingRequestRow.getByRole('button', { name: 'Autorizar', exact: true }).click();
+    await expect(managerPage.getByRole('status')).toContainText('autorizada');
+    expect(mysql('funding-request', database, fundingRequestKey).status).toBe('authorized');
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
+
+    await page.goto('/jornadas/' + sessionId);
+    const receiveManagementForm = page.locator('[data-cash-movement-form]');
+    await receiveManagementForm.locator('[name="movement_type"]').selectOption('management_contribution');
+    await expect(receiveManagementForm.locator('[name="funding_request_id"]')).toBeEnabled();
+    await receiveManagementForm.locator('[name="funding_request_id"]').selectOption(String(savedFundingRequest.id));
+    await receiveManagementForm.locator('[name="amount"]').fill('500');
+    await receiveManagementForm.locator('[name="concept"]').fill('Recepción autorizada para la compra pendiente');
+    await receiveManagementForm.locator('[name="external_income_name"]').fill('Gerente de turno');
+    const managementMovementKey = await receiveManagementForm.locator('[name="idempotency_key"]').inputValue();
+    await receiveManagementForm.getByRole('button', { name: 'Registrar dinero recibido de Gerencia' }).click();
+    await expect(page.getByRole('status')).toContainText('recibido físicamente');
+    await page.screenshot({ path: 'storage/app/testing/fondos-gerencia-recibidos.png', fullPage: true });
+    expect(mysql('funding-request', database, fundingRequestKey)).toMatchObject({
+        status: 'received',
+        amount_received: '500.00',
+        movement_count: 1,
+    });
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('500.00');
+    const repeatedManagementReceipt = await page.evaluate(async ({ action, csrf, key, requestId }) => {
+        const body = new URLSearchParams({
+            _token: csrf,
+            movement_type: 'management_contribution',
+            funding_request_id: requestId,
+            amount: '500.00',
+            concept: 'Recepción autorizada para la compra pendiente',
+            external_income_name: 'Gerente de turno',
+            idempotency_key: key,
+        });
+        const response = await fetch(action, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': csrf },
+            body,
+        });
+
+        return { status: response.status };
+    }, {
+        action: await receiveManagementForm.getAttribute('action'),
+        csrf: await receiveManagementForm.locator('[name="_token"]').inputValue(),
+        key: managementMovementKey,
+        requestId: String(savedFundingRequest.id),
+    });
+    expect(repeatedManagementReceipt.status).toBe(200);
+    expect(mysql('funding-request', database, fundingRequestKey).movement_count).toBe(1);
+
+    await page.goto('/jornadas/' + sessionId + '/recibos/' + fundingReceiptId);
+    const fundingInstallmentForm = page.locator('form[action$="/abonos"]');
+    await fundingInstallmentForm.locator('[name="amount"]').fill('500');
+    const fundingInstallmentKey = await fundingInstallmentForm.locator('[name="idempotency_key"]').inputValue();
+    const fundingInstallmentAction = await fundingInstallmentForm.getAttribute('action');
+    const fundingInstallmentCsrf = await fundingInstallmentForm.locator('[name="_token"]').inputValue();
+    await fundingInstallmentForm.getByRole('button', { name: 'Registrar pago' }).click();
+    await expect(page.locator('body')).toContainText('Pagado');
+    expect(mysql('receipt', database, fundingReceiptKey).remaining_amount).toBe('0.00');
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('0.00');
+    await page.evaluate(async ({ action, csrf, key }) => {
+        const body = new URLSearchParams({ _token: csrf, amount: '500.00', idempotency_key: key });
+        await fetch(action, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': csrf },
+            body,
+        });
+    }, { action: fundingInstallmentAction, csrf: fundingInstallmentCsrf, key: fundingInstallmentKey });
+    expect(mysql('receipt', database, fundingReceiptKey).payment_count).toBe(1);
+
     const managementCustomer = 'Cliente Pago Directo Gerencia';
     await page.goto('/jornadas/' + sessionId + '/recibos/nuevo');
     const noPaymentForm = page.locator('[data-cash-receipt-form]');
