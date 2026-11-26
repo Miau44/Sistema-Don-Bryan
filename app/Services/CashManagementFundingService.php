@@ -179,6 +179,8 @@ class CashManagementFundingService
                     'Dinero recibido físicamente de Gerencia',
                     incomeSource: 'management',
                     externalIncomeName: $giverName,
+                    movementReason: 'external_person',
+                    counterpartyName: $giverName,
                 );
                 $newReceivedCents = $receivedCents + $amountCents;
                 $lockedRequest->update([

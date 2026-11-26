@@ -12,13 +12,14 @@ use Illuminate\View\View;
 
 class CashTransferController extends Controller
 {
-    public function index(): View
+    public function index(CashTransferService $transfers): View
     {
         Gate::authorize('traslados.administrar');
         $requests = CashTransferRequest::query()->with(['cashSession.cashDrawer.branch', 'counterpartyBranch', 'creator', 'reviewer', 'pairedRequest.cashSession.cashDrawer.branch'])->orderByRaw("CASE WHEN status = 'matched' THEN 0 WHEN status = 'pending' THEN 1 ELSE 2 END")->orderBy('created_at')->paginate(40);
         $branches = Branch::query()->where('is_active', true)->orderBy('name')->get();
+        $manualTransferWarnings = $transfers->unmatchedManualMovements();
 
-        return view('cash-transfers.index', compact('requests', 'branches'));
+        return view('cash-transfers.index', compact('requests', 'branches', 'manualTransferWarnings'));
     }
 
     public function identify(CashTransferRequest $cashTransferRequest, Request $request, CashTransferService $transfers): RedirectResponse
@@ -34,7 +35,11 @@ class CashTransferController extends Controller
     public function approve(CashTransferRequest $cashTransferRequest, Request $request, CashTransferService $transfers): RedirectResponse
     {
         Gate::authorize('traslados.administrar');
-        $transfers->approve($cashTransferRequest, $request->user());
+        $result = $transfers->approve($cashTransferRequest, $request->user());
+
+        if ($result->status === 'manual_recorded') {
+            return back()->with('status', 'Ya existe un movimiento manual coincidente. No se creó ningún movimiento adicional.');
+        }
 
         return back()->with('status', 'Traslado conciliado y confirmado en ambas cajas.');
     }

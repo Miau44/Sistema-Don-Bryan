@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Models\CashTransferRequest;
 use App\Models\User;
@@ -13,6 +14,58 @@ use Illuminate\Validation\ValidationException;
 class CashTransferService
 {
     public function __construct(private readonly CashMovementService $movements, private readonly AuditLogger $audit) {}
+
+    /** @return array<int, array{movement: CashMovement, origin: string, destination: string}> */
+    public function unmatchedManualMovements(): array
+    {
+        $waiting = ['send' => [], 'receive' => []];
+
+        CashMovement::query()
+            ->where('source_type', 'manual')
+            ->where('currency_code', 'BOB')
+            ->whereIn('movement_reason', ['branch_send', 'branch_receive'])
+            ->with(['cashSession'])
+            ->orderBy('id')
+            ->chunkById(500, function ($movements) use (&$waiting): void {
+                foreach ($movements as $movement) {
+                    $direction = $movement->movement_reason === 'branch_send' ? 'send' : 'receive';
+                    $branch = $movement->cashSession->branch_name_snapshot;
+                    $origin = $direction === 'send' ? $branch : $movement->received_branch_name;
+                    $destination = $direction === 'send' ? $movement->sent_branch_name : $branch;
+                    if (blank($origin) || blank($destination)) {
+                        continue;
+                    }
+
+                    $key = implode('|', [
+                        $this->normalizeManualBranchName($origin),
+                        $this->normalizeManualBranchName($destination),
+                        (string) MoneyAmount::toCents($movement->amount),
+                    ]);
+                    $opposite = $direction === 'send' ? 'receive' : 'send';
+                    if (! empty($waiting[$opposite][$key])) {
+                        array_shift($waiting[$opposite][$key]);
+                        if ($waiting[$opposite][$key] === []) {
+                            unset($waiting[$opposite][$key]);
+                        }
+
+                        continue;
+                    }
+
+                    $waiting[$direction][$key][] = [
+                        'movement' => $movement,
+                        'origin' => $origin,
+                        'destination' => $destination,
+                    ];
+                }
+            });
+
+        $warnings = array_merge(...array_values(array_map(
+            static fn (array $group): array => array_merge(...array_values($group ?: [[]])),
+            $waiting,
+        )));
+
+        return array_values(array_filter($warnings, static fn (array $warning): bool => isset($warning['movement'])));
+    }
 
     public function declareFromTypedBranchName(
         CashSession $session,
@@ -198,6 +251,21 @@ class CashTransferService
                 throw ValidationException::withMessages(['transfer' => 'Los importes de las sucursales no coinciden.']);
             }
 
+            if ($this->hasManualMovementFor($send) || $this->hasManualMovementFor($receive)) {
+                $now = now();
+                foreach ([$first, $second] as $request) {
+                    $request->update(['status' => 'manual_recorded', 'reviewed_by' => $admin->id, 'reviewed_at' => $now]);
+                }
+                $this->audit->record('traslado_reemplazado_por_movimiento_manual', $first, metadata: [
+                    'paired_request_id' => $second->id,
+                    'amount' => $send->amount,
+                    'manual_movement_detected' => true,
+                    'cash_movement_created' => false,
+                ]);
+
+                return $first->refresh();
+            }
+
             $originSession = CashSession::query()->whereKey($send->cash_session_id)->lockForUpdate()->firstOrFail();
             $destinationSession = CashSession::query()->whereKey($receive->cash_session_id)->lockForUpdate()->firstOrFail();
             if ($originSession->status !== 'open' || $destinationSession->status !== 'open') {
@@ -292,6 +360,35 @@ class CashTransferService
         ]);
 
         return $request->refresh();
+    }
+
+    private function hasManualMovementFor(CashTransferRequest $request): bool
+    {
+        $request->loadMissing('counterpartyBranch');
+        $names = array_values(array_unique(array_filter([
+            trim((string) $request->counterparty_branch_name),
+            trim((string) $request->counterpartyBranch?->name),
+            trim((string) $request->counterpartyBranch?->code),
+        ])));
+        $reason = $request->direction === 'send' ? 'branch_send' : 'branch_receive';
+        $field = $request->direction === 'send' ? 'sent_branch_name' : 'received_branch_name';
+        $direction = $request->direction === 'send' ? 'expense' : 'income';
+
+        return CashMovement::query()
+            ->where('cash_session_id', $request->cash_session_id)
+            ->where('source_type', 'manual')
+            ->where('movement_reason', $reason)
+            ->where('direction', $direction)
+            ->where('amount', $request->amount)
+            ->whereIn($field, $names)
+            ->exists();
+    }
+
+    private function normalizeManualBranchName(string $name): string
+    {
+        $ascii = strtolower(Str::ascii(trim($name)));
+
+        return trim((string) preg_replace('/[^a-z0-9]+/', ' ', $ascii));
     }
 
     private function normalizeBranchLabel(string $label): string
