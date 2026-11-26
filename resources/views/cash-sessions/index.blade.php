@@ -34,7 +34,7 @@
         <thead class="bg-stone-50 text-xs uppercase tracking-wide text-stone-500"><tr><th class="px-5 py-3">Fecha</th><th class="px-5 py-3">Sucursal y caja</th><th class="px-5 py-3">Trabajador</th><th class="px-5 py-3">Estado</th><th class="px-5 py-3"></th></tr></thead>
         <tbody class="divide-y divide-stone-100">
             @forelse($sessions as $session)
-                <tr><td class="whitespace-nowrap px-5 py-4">{{ $session->work_date->format('d/m/Y') }}</td><td class="px-5 py-4">{{ $session->branch_code_snapshot }} · {{ $session->cash_drawer_name_snapshot }}</td><td class="px-5 py-4">{{ $session->user->name }}</td><td class="px-5 py-4"><span class="status-pill {{ $session->status === 'open' ? 'status-active' : 'status-inactive' }}">{{ $session->status === 'open' ? 'Abierta' : 'Cerrada' }}</span></td><td class="px-5 py-4 text-right"><a class="text-amber-800 hover:underline" href="{{ route('cash-sessions.show', $session) }}">Ver reporte</a></td></tr>
+                <tr><td class="whitespace-nowrap px-5 py-4">{{ $session->work_date->format('d/m/Y') }}</td><td class="px-5 py-4">{{ $session->branch_code_snapshot }} · {{ $session->cash_drawer_name_snapshot }}</td><td class="px-5 py-4">{{ $session->user->name }}</td><td class="px-5 py-4"><span class="status-pill {{ $session->status === 'open' ? 'status-active' : 'status-inactive' }}">{{ $session->status === 'open' ? 'Abierta' : 'Cerrada' }}</span></td><td class="px-5 py-4 text-right"><a class="text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">Ver reporte</a></td></tr>
             @empty
                 <tr><td class="px-5 py-8 text-center text-stone-500" colspan="5">Todavía no hay jornadas registradas para tu acceso.</td></tr>
             @endforelse

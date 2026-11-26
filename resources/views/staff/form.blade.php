@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="mb-6"><a class="text-sm text-amber-800 hover:underline" href="{{ route('staff.index') }}">← Volver a usuarios</a><h1 class="page-title mt-3">{{ $user->exists ? 'Editar usuario' : 'Crear usuario' }}</h1></div>
+<div class="mb-6"><a class="text-sm text-orange-700 hover:underline" href="{{ route('staff.index') }}">← Volver a usuarios</a><h1 class="page-title mt-3">{{ $user->exists ? 'Editar usuario' : 'Crear usuario' }}</h1></div>
 <form class="form-card max-w-3xl" method="post" action="{{ $user->exists ? route('staff.update', $user) : route('staff.store') }}">@csrf @if($user->exists)@method('PUT')@endif
     <div class="grid gap-5 sm:grid-cols-2"><label class="field-label">Nombre de pantalla<input class="field-input" name="name" value="{{ old('name', $user->name) }}" maxlength="150" required></label><label class="field-label">Correo de acceso<input class="field-input" type="email" name="email" value="{{ old('email', $user->email) }}" required maxlength="255"></label></div>
     <label class="field-label">Rol<select class="field-input" name="role" required><option value="trabajador" @selected(old('role', $user->role ?: 'trabajador') === 'trabajador')>Trabajador</option><option value="administrador" @selected(old('role', $user->role) === 'administrador')>Administrador</option></select></label>

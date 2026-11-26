@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('content')
-<div class="mb-6"><a class="text-sm text-amber-800 hover:underline" href="{{ route('branches.index') }}">← Volver a sucursales</a><h1 class="page-title mt-3">{{ $branch->exists ? 'Editar sucursal' : 'Nueva sucursal' }}</h1></div>
+<div class="mb-6"><a class="text-sm text-orange-700 hover:underline" href="{{ route('branches.index') }}">← Volver a sucursales</a><h1 class="page-title mt-3">{{ $branch->exists ? 'Editar sucursal' : 'Nueva sucursal' }}</h1></div>
 <form class="form-card max-w-2xl" method="post" action="{{ $branch->exists ? route('branches.update', $branch) : route('branches.store') }}">@csrf @if($branch->exists)@method('PUT')@endif
     <label class="field-label">Código único<input class="field-input" name="code" value="{{ old('code', $branch->code) }}" placeholder="SUC-07" required maxlength="20" pattern="[A-Za-z0-9-]+"><span class="field-help">Letras, números y guiones. No se puede repetir.</span></label>
     <label class="field-label">Nombre<input class="field-input" name="name" value="{{ old('name', $branch->name) }}" required maxlength="150"></label>

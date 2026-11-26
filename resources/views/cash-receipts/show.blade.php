@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('content')
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-    <div><a class="text-sm text-amber-800 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a><h1 class="page-title mt-2">Recibo {{ $receipt->identifier->code }}</h1></div>
+    <div><a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a><h1 class="page-title mt-2">Recibo {{ $receipt->identifier->code }}</h1></div>
     <div class="flex flex-wrap gap-2">@if($receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')<a class="button-primary" href="{{ route('cash-receipts.print', [$session, $receipt]) }}">Imprimir 2 copias · térmica 80 mm</a>@endif<a class="button-secondary" href="{{ route('cash-receipts.pdf', [$session, $receipt]) }}">Descargar PDF</a></div>
 </div>
 <article class="report-screen max-w-3xl">

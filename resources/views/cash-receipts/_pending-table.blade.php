@@ -6,7 +6,7 @@
         <tbody>
             @forelse($pending_receipts as $receipt)
                 <tr>
-                    <td><a class="font-semibold text-amber-800 underline" href="{{ route('cash-receipts.show', [$receipt->cashSession, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
+                    <td><a class="font-semibold text-orange-700 underline" href="{{ route('cash-receipts.show', [$receipt->cashSession, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
                     <td>{{ $receipt->cashSession->work_date->format('d/m/Y') }}</td>
                     <td>{{ $receipt->customer_name }}</td>
                     <td>{{ $receipt->cashSession->branch_name_snapshot }}</td>
@@ -15,7 +15,7 @@
                     <td class="font-semibold text-rose-700">Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}</td>
                     <td><span class="status-pill bg-amber-100 text-amber-900">{{ $receipt->payment_status }}</span></td>
                     <td>{{ $receipt->last_paid_at?->format('d/m/Y H:i') ?? 'Sin pagos' }}</td>
-                    <td><a class="text-amber-800 underline" href="{{ route('cash-receipts.show', [$receipt->cashSession, $receipt]) }}">Pagar saldo pendiente</a></td>
+                    <td><a class="text-orange-700 underline" href="{{ route('cash-receipts.show', [$receipt->cashSession, $receipt]) }}">Pagar saldo pendiente</a></td>
                 </tr>
             @empty
                 <tr><td colspan="10" class="empty-cell">No hay compras pendientes con estos filtros.</td></tr>

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('content')
 <div class="mb-6">
-    <a class="text-sm text-amber-800 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a>
+    <a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a>
     <h1 class="page-title mt-2">Compra de oro</h1>
     <p class="mt-2 text-sm text-stone-600">Solo BOB. El subtotal se calcula en el servidor como peso × precio por gramo; la ley se registra como dato informativo. Recibo interno, no fiscal.</p>
 </div>
@@ -47,7 +47,7 @@
                     <span><strong class="block">Registrar la compra sin pagar todavía</strong><span class="text-sm text-stone-600">El pago quedará pendiente.</span></span>
                 </label>
             </div>
-            <p id="payment-option-hint" class="mt-2 text-sm font-medium text-amber-800">Selecciona cómo pagarás esta compra.</p>
+            <p id="payment-option-hint" class="mt-2 text-sm font-medium text-orange-700">Selecciona cómo pagarás esta compra.</p>
             @error('payment_option')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
             <label class="mt-4 block max-w-sm" data-partial-payment-field hidden>Importe que entregarás hoy (Bs)
                 <input class="field-input mt-1" id="initial-payment" type="text" inputmode="decimal" data-format-number="2" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}" disabled>
@@ -56,7 +56,7 @@
                 @error('initial_payment_amount')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
             </label>
         </fieldset>
-        <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 md:col-span-2">
+        <div class="rounded-xl border border-orange-200 bg-orange-50 p-4 md:col-span-2">
             <p class="text-sm text-stone-600">Subtotal calculado · Bs</p>
             <p id="subtotal-preview" class="text-2xl font-semibold">0,00</p>
             <p class="mt-2 text-sm">Dinero que entregarás hoy: Bs <span id="initial-preview">0,00</span></p>

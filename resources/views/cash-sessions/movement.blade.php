@@ -37,7 +37,7 @@
                 <div><dt class="text-sm text-stone-500">Sucursal a donde se envió el dinero</dt><dd class="mt-1">{{ $cashMovement->sent_branch_name }}</dd></div>
             @endif
             @if($receipt)
-                <div><dt class="text-sm text-stone-500">Recibo relacionado</dt><dd class="mt-1"><a class="text-amber-800 underline" href="{{ route('cash-receipts.show', [$receipt->cashSession, $receipt]) }}">{{ $receipt->identifier?->code ?? 'Abrir recibo' }}</a></dd></div>
+                <div><dt class="text-sm text-stone-500">Recibo relacionado</dt><dd class="mt-1"><a class="text-orange-700 underline" href="{{ route('cash-receipts.show', [$receipt->cashSession, $receipt]) }}">{{ $receipt->identifier?->code ?? 'Abrir recibo' }}</a></dd></div>
             @endif
             @if($cashMovement->observations)
                 <div class="sm:col-span-2 xl:col-span-3"><dt class="text-sm text-stone-500">Observaciones</dt><dd class="mt-1 whitespace-pre-line">{{ $cashMovement->observations }}</dd></div>

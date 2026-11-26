@@ -27,7 +27,7 @@
         <tbody>
             @forelse($bob_receipts as $receipt)
                 <tr>
-                    <td><a class="font-semibold text-amber-800 underline" href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
+                    <td><a class="font-semibold text-orange-700 underline" href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
                     <td>{{ $receipt->customer_name ?? 'Histórico' }}</td><td>{{ $receipt->origin ?? '—' }}</td>
                     <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }}</td>
                     <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td>
@@ -65,7 +65,7 @@
         <tbody>
             @forelse($movement_history as $entry)
                 <tr class="movement-status-{{ $entry['status'] }}">
-                    <td>@if($entry['movement'])<a class="font-semibold text-amber-800 underline" href="{{ route('cash-sessions.movements.show', [$session, $entry['movement']]) }}">{{ $entry['code'] }}</a>@else{{ $entry['code'] }}@endif</td>
+                    <td>@if($entry['movement'])<a class="font-semibold text-orange-700 underline" href="{{ route('cash-sessions.movements.show', [$session, $entry['movement']]) }}">{{ $entry['code'] }}</a>@else{{ $entry['code'] }}@endif</td>
                     <td>{{ $entry['occurred_at']->format('d/m/Y H:i') }}</td>
                     <td>{{ $entry['detail'] }}</td>
                     <td>{{ $entry['income'] !== null ? 'Bs '.\App\Services\MoneyAmount::localized($entry['income']) : '—' }}</td>
