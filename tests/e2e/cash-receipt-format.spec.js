@@ -74,6 +74,18 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
     await expect(form.locator('#initial-preview')).toHaveText('0,00');
     await expect(form.locator('#remaining-preview')).toHaveText('10.305,51');
     await expect(form.locator('#initial-payment-error')).toContainText('entregarás al cliente');
+    await initialPayment.fill('15000');
+    await expect(initialPayment).toHaveValue('15.000');
+    await initialPayment.evaluate((input) => input.setSelectionRange(4, 4));
+    await initialPayment.press('Backspace');
+    await expect(initialPayment).toHaveValue('1.500');
+
+    await initialPayment.fill('15000,50');
+    await expect(initialPayment).toHaveValue('15.000,50');
+    await initialPayment.evaluate((input) => input.setSelectionRange(4, 4));
+    await initialPayment.press('Backspace');
+    await expect(initialPayment).toHaveValue('1.500,50');
+
     await form.locator('[name="payment_option"][value="full"]').check();
     await expect(form.locator('#initial-preview')).toHaveText('10.305,51');
     await expect(initialPayment).toBeDisabled();

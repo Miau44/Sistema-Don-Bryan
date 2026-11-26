@@ -1,4 +1,4 @@
-const normalizeLocalizedNumber = (value, maxFractionDigits = null) => {
+const normalizeLocalizedNumber = (value, maxFractionDigits = null, dotsAreGrouping = false) => {
     const trimmed = String(value ?? '').trim().replace(/[\s\u00a0\u202f]/g, '');
     if (trimmed === '') return '';
     if (!/^\d*[.,]?\d*(?:[.,]\d*)*$/.test(trimmed)) return null;
@@ -11,7 +11,8 @@ const normalizeLocalizedNumber = (value, maxFractionDigits = null) => {
         if ((trimmed.match(/,/g) ?? []).length !== 1) return null;
         const [wholePart, fractionPart] = trimmed.split(',');
         const isGrouped = /^\d{1,3}(?:\.\d{3})+$/.test(wholePart);
-        if (wholePart !== '' && !/^\d+$/.test(wholePart) && !isGrouped) return null;
+        const incompleteGroupedWhole = dotsAreGrouping && /^\d+(?:\.\d+)*$/.test(wholePart);
+        if (wholePart !== '' && !/^\d+$/.test(wholePart) && !isGrouped && !incompleteGroupedWhole) return null;
         if (!/^\d*$/.test(fractionPart)) return null;
 
         whole = wholePart.replace(/\./g, '') || '0';
@@ -20,7 +21,8 @@ const normalizeLocalizedNumber = (value, maxFractionDigits = null) => {
     } else if (trimmed.includes('.')) {
         const isGrouped = /^\d{1,3}(?:\.\d{3})+$/.test(trimmed);
         const isGrowingGroupedNumber = /^\d{1,3}(?:\.\d{3})*\.\d{4,}$/.test(trimmed);
-        if (isGrouped || isGrowingGroupedNumber) {
+        const incompleteGroupedNumber = dotsAreGrouping && /^\d+(?:\.\d+)+$/.test(trimmed);
+        if (isGrouped || isGrowingGroupedNumber || incompleteGroupedNumber) {
             whole = trimmed.replace(/\./g, '');
         } else {
             if ((trimmed.match(/\./g) ?? []).length !== 1) return null;
@@ -69,6 +71,9 @@ const cursorAfterDigits = (value, digitCount, decimalWasBeforeCursor) => {
     return position;
 };
 
+const previousNumberDisplay = new WeakMap();
+const isGroupedNumberDisplay = (value) => /^\d{1,3}(?:\.\d{3})+(?:,\d*)?$/.test(value);
+
 const formatWhileTyping = (input, event) => {
     const scale = Number(input.dataset.formatNumber);
     const oldValue = input.value;
@@ -77,7 +82,8 @@ const formatWhileTyping = (input, event) => {
     const digitCount = (beforeCursor.match(/\d/g) ?? []).length;
     const decimalWasBeforeCursor = /[,.]/.test(beforeCursor);
     const hasTrailingDecimal = /[,.]$/.test(oldValue);
-    const canonical = normalizeLocalizedNumber(oldValue, scale);
+    const previousValue = previousNumberDisplay.get(input) ?? '';
+    const canonical = normalizeLocalizedNumber(oldValue, scale, isGroupedNumberDisplay(previousValue));
 
     input.setCustomValidity('');
     if (canonical === null) return;
@@ -88,6 +94,7 @@ const formatWhileTyping = (input, event) => {
         const cursor = cursorAfterDigits(formatted, digitCount, decimalWasBeforeCursor);
         input.setSelectionRange(cursor, cursor);
     }
+    previousNumberDisplay.set(input, formatted);
 };
 
 const canonicalServerNumber = (value, scale) => {
@@ -108,6 +115,7 @@ const initializeNumberInput = (input) => {
     if (canonical !== null && canonical !== '') {
         input.value = displayLocalizedNumber(canonical, /[.,]$/.test(value));
     }
+    previousNumberDisplay.set(input, input.value);
 };
 
 const scaledInteger = (canonical, scale) => {
