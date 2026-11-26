@@ -22,7 +22,7 @@ class OwnerDemonstrationSeederTest extends TestCase
         $this->seed(OwnerDemonstrationSeeder::class);
         $this->seed(OwnerDemonstrationSeeder::class);
 
-        $this->assertSame(5, CashSession::query()->count());
+        $this->assertSame(4, CashSession::query()->count());
         $this->assertSame(2, CashReceipt::query()->count());
         $this->assertSame(2, CashTransferRequest::query()->where('status', 'confirmed')->count());
         $this->assertSame(1, CashSession::query()->where('status', 'closed')->count());
@@ -43,5 +43,33 @@ class OwnerDemonstrationSeederTest extends TestCase
         $count = $closed->counts()->where('currency_code', 'BOB')->firstOrFail();
         $this->assertSame('20000.00', $count->counted_amount);
         $this->assertSame(200, $count->denomination_counts['100']);
+    }
+
+    public function test_confirmed_demo_staff_keep_distinct_offices_and_cash_drawers(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $confirmedStaff = [
+            'trabajador01@demo.local' => ['Gabriela', 'Oficina Garita 2'],
+            'trabajador02@demo.local' => ['Sonia', 'Oficina Garita 1'],
+            'trabajador03@demo.local' => ['Yuli', 'Oficina Garita 2'],
+            'trabajador04@demo.local' => ['Dana', 'Oficina Cementerio'],
+            'trabajador05@demo.local' => ['Jesús', 'Oficina Kollasuyo'],
+        ];
+
+        foreach ($confirmedStaff as $email => [$name, $office]) {
+            $worker = User::query()->where('email', $email)->firstOrFail();
+            $drawer = $worker->assignedCashDrawers()->with('branch')->firstOrFail();
+            $this->assertSame($name, $worker->name);
+            $this->assertSame($office, $drawer->branch->name);
+            $this->assertSame(1, $worker->assignedCashDrawers()->count());
+        }
+
+        $gabrielaDrawer = User::query()->where('email', 'trabajador01@demo.local')->firstOrFail()->assignedCashDrawers()->firstOrFail();
+        $yuliDrawer = User::query()->where('email', 'trabajador03@demo.local')->firstOrFail()->assignedCashDrawers()->firstOrFail();
+        $this->assertSame($gabrielaDrawer->branch_id, $yuliDrawer->branch_id);
+        $this->assertNotSame($gabrielaDrawer->id, $yuliDrawer->id);
+        $this->assertSame(4, \App\Models\Branch::query()->count());
+        $this->assertDatabaseMissing('users', ['email' => 'trabajador06@demo.local']);
     }
 }

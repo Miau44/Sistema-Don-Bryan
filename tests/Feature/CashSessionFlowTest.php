@@ -162,12 +162,12 @@ class CashSessionFlowTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_six_branch_workers_only_open_their_assigned_cash_session(): void
+    public function test_five_confirmed_workers_only_open_their_assigned_cash_session(): void
     {
         $this->seed(DatabaseSeeder::class);
         $sessions = [];
         $workers = [];
-        foreach (range(1, 6) as $number) {
+        foreach (range(1, 5) as $number) {
             $worker = User::query()->where('email', sprintf('trabajador%02d@demo.local', $number))->firstOrFail();
             $drawer = $worker->assignedCashDrawers()->firstOrFail();
             $sessions[$number] = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '100.00');
@@ -500,7 +500,7 @@ class CashSessionFlowTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
         $overview = app(CashOverviewService::class)->forManagement();
-        $this->assertCount(6, $overview['branches']);
+        $this->assertCount(4, $overview['branches']);
         $this->assertSame('0.00', $overview['totals']['BOB']['current']);
         $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
         $this->actingAs($admin)->get(route('cash-overview.index'))->assertOk()->assertSee('Sin saldo declarado');

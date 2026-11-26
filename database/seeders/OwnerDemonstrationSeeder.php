@@ -2,8 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Branch;
-use App\Models\CashDrawer;
 use App\Models\CashTransferRequest;
 use App\Models\User;
 use App\Services\CashClosureService;
@@ -26,14 +24,9 @@ class OwnerDemonstrationSeeder extends Seeder
         $sessions = [];
         $day = now()->format('Ymd');
 
-        foreach (range(1, 6) as $number) {
-            if ($number === 3) {
-                continue;
-            }
-
+        foreach ([1, 2, 4, 5] as $number) {
             $worker = User::query()->where('email', sprintf('trabajador%02d@demo.local', $number))->firstOrFail();
-            $branch = Branch::query()->where('code', sprintf('SUC-%02d', $number))->firstOrFail();
-            $drawer = CashDrawer::query()->where('branch_id', $branch->id)->where('code', 'CAJA-01')->firstOrFail();
+            $drawer = $worker->assignedCashDrawers()->orderBy('id')->firstOrFail();
             $sessions[$number] = app(CashSessionService::class)->open(
                 $worker,
                 (int) $drawer->id,
@@ -68,8 +61,8 @@ class OwnerDemonstrationSeeder extends Seeder
         $movements->record($sessions[1], $workerOne, 'income', '500.00', 'BOB', 'Ingreso demostrativo', 'DEMO-ING-500', $this->key("owner-demo-{$day}-income"), observations: 'Aporte ficticio para la presentación.');
         $movements->record($sessions[1], $workerOne, 'expense', '100.00', 'BOB', 'Gasto demostrativo', 'DEMO-EGR-100', $this->key("owner-demo-{$day}-expense"), observations: 'Compra ficticia de materiales.');
 
-        $branchOne = Branch::query()->where('code', 'SUC-01')->firstOrFail();
-        $branchTwo = Branch::query()->where('code', 'SUC-02')->firstOrFail();
+        $branchOne = $sessions[1]->cashDrawer->branch;
+        $branchTwo = $sessions[2]->cashDrawer->branch;
         $transfers = app(CashTransferService::class);
         $send = $transfers->declareFromTypedBranchName($sessions[1], $workerOne, 'send', $branchTwo->name, '200.00', 'DEMO-TR-200', $this->key("owner-demo-{$day}-send"), 'Traslado demostrativo', 'Declaración ficticia autorizada para la demostración.');
         $workerTwo = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
@@ -81,17 +74,17 @@ class OwnerDemonstrationSeeder extends Seeder
 
         $denominations = ['10' => 0, '20' => 0, '50' => 0, '100' => 200, '200' => 0, '0_5' => 0, '1' => 0, '2' => 0, '5' => 0];
         app(CashClosureService::class)->close(
-            $sessions[6],
-            User::query()->where('email', 'trabajador06@demo.local')->firstOrFail(),
+            $sessions[5],
+            User::query()->where('email', 'trabajador05@demo.local')->firstOrFail(),
             [],
             'Cierre ficticio para demostrar el arqueo completo.',
-            $this->key("owner-demo-{$day}-close-6"),
+            $this->key("owner-demo-{$day}-close-5"),
             null,
             $denominations,
-            'Trabajador Demo 06',
-            '11111106',
+            'Jesús',
+            '11111105',
             'Recepcionista de demostración',
-            '22222206',
+            '22222205',
         );
 
         if (CashTransferRequest::query()->whereIn('id', [$send->id, $receive->id])->where('status', 'confirmed')->count() !== 2) {
