@@ -19,7 +19,7 @@ class CashReportService
     ) {}
 
     /** @return array{session: CashSession, balances: array<string, array{opening: string, income: string, expense: string, theoretical: string}>, totals: array<string, array{income: string, expense: string}>, previous_differences: array<string, string>, movement_balances: array<int, string>} */
-    public function forSession(CashSession $session): array
+    public function forSession(CashSession $session, string $paymentFilter = 'pending'): array
     {
         $cutoff = $session->status === 'closed' && $session->closed_at ? $session->closed_at : now();
         $session->load([
@@ -126,7 +126,12 @@ class CashReportService
         $criticalCents = MoneyAmount::toCents((string) ($branch->cash_critical_threshold ?? '100.00'));
         $warningCents = MoneyAmount::toCents((string) ($branch->cash_warning_threshold ?? '500.00'));
         $cashStatus = $availableCents <= $criticalCents ? 'critical' : ($availableCents <= $warningCents ? 'low' : 'sufficient');
-        $pendingSnapshot = $this->pendingReceipts->snapshotForDrawer($session, $cutoff);
+        $pendingSnapshot = $this->pendingReceipts->snapshotForBranch($session, $cutoff);
+        $controlReceipts = match ($paymentFilter) {
+            'paid' => $pendingSnapshot['receipts']->reject(fn (CashReceipt $receipt) => MoneyAmount::toCents($receipt->remaining_amount) > 0)->values(),
+            'all' => $pendingSnapshot['receipts'],
+            default => $pendingSnapshot['pending_receipts'],
+        };
         $bobCount = $session->counts->firstWhere('currency_code', 'BOB');
         $cashTheoretical = $session->status === 'closed' && $bobCount
             ? MoneyAmount::fromCents(MoneyAmount::signedCents($bobCount->theoretical_amount))
@@ -182,6 +187,8 @@ class CashReportService
                 'average_purity' => $averagePurity,
             ],
             'pending_receipts' => $pendingSnapshot['pending_receipts'],
+            'control_receipts' => $controlReceipts,
+            'payment_filter' => $paymentFilter,
             'pending_totals' => [
                 'count' => $pendingSnapshot['count'],
                 'amount' => $pendingSnapshot['amount'],

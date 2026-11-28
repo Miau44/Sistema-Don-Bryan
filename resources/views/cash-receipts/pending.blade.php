@@ -12,6 +12,13 @@
 </section>
 
 <form class="form-card mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5" method="get" action="{{ route('cash-receipts.pending') }}">
+    <label class="field-label">Estado
+        <select class="field-input" name="status">
+            <option value="pending" @selected(($filters['status'] ?? 'pending') === 'pending')>Pendientes</option>
+            <option value="paid" @selected(($filters['status'] ?? '') === 'paid')>Pagados</option>
+            <option value="all" @selected(($filters['status'] ?? '') === 'all')>Todos</option>
+        </select>
+    </label>
     <label class="field-label">Sucursal
         <select class="field-input" name="branch_id">
             <option value="">Todas</option>

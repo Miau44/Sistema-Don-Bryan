@@ -105,13 +105,14 @@ class CashSessionController extends Controller
         return redirect()->route('cash-sessions.show', $session)->with('status', 'Jornada abierta.');
     }
 
-    public function show(CashSession $cashSession, CashReportService $reports): View
+    public function show(Request $request, CashSession $cashSession, CashReportService $reports): View
     {
         Gate::authorize('view', $cashSession);
+        $filter = $request->validate(['payment_filter' => ['nullable', Rule::in(['pending', 'paid', 'all'])]])['payment_filter'] ?? 'pending';
         $currentBranchId = $cashSession->cashDrawer->branch_id;
 
         return view('cash-sessions.show', [
-            ...$reports->forSession($cashSession),
+            ...$reports->forSession($cashSession, $filter),
             'movementWorkers' => User::query()
                 ->where('role', 'trabajador')
                 ->where('is_active', true)

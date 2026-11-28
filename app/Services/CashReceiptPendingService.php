@@ -12,7 +12,7 @@ class CashReceiptPendingService
     /** @return array{receipts: \Illuminate\Contracts\Pagination\LengthAwarePaginator, pending_count: int, pending_amount: string, filters: array<string, mixed>} */
     public function forManagement(array $filters): array
     {
-        $query = $this->pendingQuery()
+        $query = $this->purchaseQuery()
             ->with(['identifier', 'cashSession.cashDrawer.branch'])
             ->withMax('payments as last_paid_at', 'paid_at')
             ->when($filters['branch_id'] ?? null, fn (Builder $builder, int $branchId) => $builder->whereHas(
@@ -46,6 +46,11 @@ class CashReceiptPendingService
             }
         }
 
+        $status = $filters['status'] ?? 'pending';
+        if ($status !== 'all') {
+            $query->whereRaw('COALESCE(cash_receipts.subtotal, cash_receipts.cancelled_total) '.($status === 'paid' ? '<=' : '>').' COALESCE((SELECT SUM(cash_receipt_payments.amount) FROM cash_receipt_payments WHERE cash_receipt_payments.cash_receipt_id = cash_receipts.id), 0)');
+        }
+
         return [
             'receipts' => (clone $query)->paginate(25)->withQueryString(),
             'pending_count' => $pendingCount,
@@ -73,13 +78,13 @@ class CashReceiptPendingService
     /**
      * @return array{receipts: \Illuminate\Support\Collection<int, CashReceipt>, pending_receipts: \Illuminate\Support\Collection<int, CashReceipt>, count: int, amount: string, paid_amount: string}
      */
-    public function snapshotForDrawer(CashSession $session, Carbon $cutoff): array
+    public function snapshotForBranch(CashSession $session, Carbon $cutoff): array
     {
         $receipts = CashReceipt::query()
             ->where('operation_type', 'purchase')
             ->where('currency_code', 'BOB')
             ->where('cash_receipts.created_at', '<=', $cutoff)
-            ->whereHas('cashSession', fn (Builder $query) => $query->where('cash_drawer_id', $session->cash_drawer_id))
+            ->whereHas('cashSession.cashDrawer', fn (Builder $query) => $query->where('branch_id', $session->cashDrawer->branch_id))
             ->with([
                 'identifier',
                 'cashSession.cashDrawer.branch',
@@ -123,10 +128,15 @@ class CashReceiptPendingService
 
     private function pendingQuery(): Builder
     {
+        return $this->purchaseQuery()
+            ->whereRaw('COALESCE(cash_receipts.subtotal, cash_receipts.cancelled_total) > COALESCE((SELECT SUM(cash_receipt_payments.amount) FROM cash_receipt_payments WHERE cash_receipt_payments.cash_receipt_id = cash_receipts.id), 0)');
+    }
+
+    private function purchaseQuery(): Builder
+    {
         return CashReceipt::query()
             ->where('cash_receipts.operation_type', 'purchase')
             ->where('cash_receipts.currency_code', 'BOB')
-            ->withSum('payments as paid_total', 'amount')
-            ->whereRaw('COALESCE(cash_receipts.subtotal, cash_receipts.cancelled_total) > COALESCE((SELECT SUM(cash_receipt_payments.amount) FROM cash_receipt_payments WHERE cash_receipt_payments.cash_receipt_id = cash_receipts.id), 0)');
+            ->withSum('payments as paid_total', 'amount');
     }
 }

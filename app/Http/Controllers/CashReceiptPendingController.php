@@ -21,6 +21,7 @@ class CashReceiptPendingController extends Controller
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'customer' => ['nullable', 'string', 'max:160'],
             'code' => ['nullable', 'string', 'max:64'],
+            'status' => ['nullable', Rule::in(['pending', 'paid', 'all'])],
         ]);
 
         return view('cash-receipts.pending', [

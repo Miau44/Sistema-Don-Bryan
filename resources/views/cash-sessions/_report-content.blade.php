@@ -58,8 +58,15 @@
 </section>
 
 <section class="report-section">
-    <h2>Control de pendientes</h2>
-    @include('cash-receipts._pending-table', ['pending_receipts' => $pending_receipts])
+    <h2>{{ $session->status === 'closed' ? 'Pendientes al cierre de esa jornada' : 'Control de pendientes' }}</h2>
+    @if(!($isPdf ?? false))
+        <nav class="mb-3 flex flex-wrap gap-2" aria-label="Filtrar compras por estado de pago">
+            @foreach(['pending' => 'Pendientes', 'paid' => 'Pagados', 'all' => 'Todos'] as $value => $label)
+                <a class="{{ ($payment_filter ?? 'pending') === $value ? 'button-primary' : 'button-secondary' }}" href="{{ route('cash-sessions.show', ['cashSession' => $session, 'payment_filter' => $value]) }}">{{ $label }}</a>
+            @endforeach
+        </nav>
+    @endif
+    @include('cash-receipts._pending-table', ['pending_receipts' => ($isPdf ?? false) ? $pending_receipts : $control_receipts, 'showBranch' => false, 'historical' => $session->status === 'closed'])
 </section>
 
 @if($legacy_receipts->isNotEmpty())
