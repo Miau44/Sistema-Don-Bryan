@@ -12,7 +12,9 @@ Los indicadores del panel leen los servicios actuales de reporte y consolidació
 
 Se conserva el tamaño A3 horizontal y las diez columnas de movimientos. El PDF no presenta la sección de histórico y auditoría; los datos históricos y la auditoría permanecen en sus tablas y vistas correspondientes. Resumen y conteo aprovechan el ancho en dos columnas.
 
-Los PNG fuente se conservan en `public/images/pdf-watermarks/`. Las imágenes `*_marca_de_agua.png` son derivados con alfa incorporada para Dompdf: símbolo al 8 % y olla al 6 %. No se aplican al recibo térmico. Las imágenes originales no se alteraron.
+Los PNG fuente se conservan en `public/images/pdf-watermarks/`. Las imágenes `*_marca_de_agua.png` son derivados con alfa incorporada para Dompdf: símbolo al 18 % y olla al 13 %. Se regeneran con `php scripts/generate-cash-report-watermarks.php`; el script conserva las proporciones, colores y transparencia de los originales. No se aplican al recibo térmico y las imágenes fuente no se alteran.
+
+El fondo del PDF coloca las imágenes en una capa fija con el contenido por delante y usa paneles semitransparentes para que las marcas sigan visibles debajo de tablas sin perder contraste. Dompdf declara soporte para `position`, `z-index`, `opacity` y fondos transparentes; se valida además el archivo renderizado, porque el orden real de capas depende de la composición HTML.
 
 ## Verificación visual
 

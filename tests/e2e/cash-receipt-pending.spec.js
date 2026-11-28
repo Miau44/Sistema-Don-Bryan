@@ -131,8 +131,8 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(managerPage.locator('body')).toContainText(customer);
     await expect(managerPage.locator('body')).not.toContainText('Solicitudes a Gerencia');
     await expect(managerPage.locator('body')).toContainText('15.733,00');
-    const branchThree = mysql('branch', database, 'SUC-03');
-    await managerPage.goto(`/gerencia/pendientes?branch_id=${branchThree.id}&customer=${encodeURIComponent(customer)}`);
+    const workerBranch = mysql('session-user', database, workerThree);
+    await managerPage.goto(`/gerencia/pendientes?branch_id=${workerBranch.branch_id}&customer=${encodeURIComponent(customer)}`);
     await expect(managerPage.locator('body')).toContainText(customer);
     
     const branchTwo = mysql('branch', database, 'SUC-02');
@@ -153,8 +153,8 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(branchSelect).toBeEnabled();
     await expect(branchSelect).toHaveAttribute('required', '');
     await expect(receiveForm.locator('[data-branch-label]')).toHaveText('Sucursal de donde recibiste dinero');
-    await expect(branchSelect.locator('option')).toHaveCount(4);
-    await expect(branchSelect).not.toContainText(branchThree.name);
+    await expect(branchSelect.locator('option')).toHaveCount(6);
+    await expect(branchSelect).not.toContainText(workerBranch.branch_name);
     await expect(branchSelect).toContainText(branchTwo.name);
     await branchSelect.selectOption({ label: branchTwo.name });
     await receiveForm.locator('[name="amount"]').fill('15733');
@@ -416,7 +416,9 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await sendForm.locator('[name="amount"]').fill('1000');
     await sendForm.locator('[name="concept"]').fill('Envio manual confirmado');
     const finalSendKey = await sendForm.locator('[name="idempotency_key"]').inputValue();
+    expect(await sendForm.evaluate((form) => form.checkValidity())).toBe(true);
     await sendForm.getByRole('button', { name: 'Guardar movimiento' }).click();
+    await expect(page.locator('body')).toContainText('Movimiento guardado; el saldo de esta caja se actualizó.');
     expect(mysql('cash-movement', database, finalSendKey)).toMatchObject({
         direction: 'expense', amount: '1000.00', movement_reason: 'branch_send',
         counterparty_name: 'Dana', counterparty_branch_id: branchFour.id, sent_branch_name: 'Oficina Cementerio', source_type: 'manual',
@@ -461,11 +463,11 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(page.locator('.cash-movement-table tbody tr').first().locator('td').nth(6)).toHaveText('Bs 20.000,00');
     await expect(page.locator('.cash-movement-table tbody tr').last().locator('td').nth(6)).toHaveText('Bs 3.900,00');
     const countForm = page.locator('form[action$="/cierre"]');
-    await countForm.locator('[name="denominations[100]"]').fill('3');
-    await countForm.locator('[name="bundles[100][fajos]"]').fill('2');
-    await countForm.locator('[name="bundles[100][paquetes]"]').fill('1');
-    await expect(page.locator('#notes-total')).toHaveText('120.300,00');
-    await expect(page.locator('#cash-total')).toHaveText('120.300,00');
+    await countForm.locator('[name="denominations[10]"]').fill('290');
+    await countForm.locator('[name="bundles[10][fajos]"]').fill('1');
+    await countForm.locator('[name="bundles[10][paquetes]"]').fill('0');
+    await expect(page.locator('#notes-total')).toHaveText('3.900,00');
+    await expect(page.locator('#cash-total')).toHaveText('3.900,00');
     mkdirSync('storage/app/testing', { recursive: true });
     const countSection = page.locator('.report-section').filter({ has: page.getByRole('heading', { name: 'Conteo de efectivo en bolivianos' }) });
     await countSection.screenshot({ path: 'storage/app/testing/conteo-efectivo-fajos-paquetes.png' });
@@ -473,12 +475,12 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await countForm.locator('[name="received_by_name"]').fill('Revisora E2E');
     await countForm.locator('[name="received_by_document"]').fill('456');
     await countForm.getByRole('button', { name: 'Confirmar conteo y cerrar jornada' }).click();
-    await expect(page.locator('body')).toContainText('1.203');
-    await expect(page.locator('body')).toContainText('120.300,00');
+    await expect(page.locator('body')).toContainText('390');
+    await expect(page.locator('body')).toContainText('3.900,00');
     const persistedCount = mysql('cash-count', database, String(sessionId));
-    expect(persistedCount.counted_amount).toBe('120300.00');
-    expect(JSON.parse(persistedCount.denomination_counts)['100']).toBe(1203);
-    expect(JSON.parse(persistedCount.denomination_bundles)['100']).toEqual({ fajos: 2, manual: 3, paquetes: 1 });
+    expect(persistedCount.counted_amount).toBe('3900.00');
+    expect(JSON.parse(persistedCount.denomination_counts)['10']).toBe(390);
+    expect(JSON.parse(persistedCount.denomination_bundles)['10']).toEqual({ fajos: 1, manual: 290, paquetes: 0 });
     const closedCountSection = page.locator('.report-section').filter({ has: page.getByRole('heading', { name: 'Conteo de efectivo en bolivianos' }) });
     await closedCountSection.screenshot({ path: 'storage/app/testing/conteo-efectivo-cerrado.png' });
 });

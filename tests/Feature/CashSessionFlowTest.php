@@ -76,7 +76,7 @@ class CashSessionFlowTest extends TestCase
         [$worker, $drawer, $session] = $this->openedSession('2000.00');
         app(CashMovementService::class)->record($session, $worker, 'expense', '50.00', 'BOB', 'Compra de caja menor', null, (string) Str::uuid());
         $denominations = ['10' => 0, '20' => 0, '50' => 0, '100' => 19, '200' => 0, '0_5' => 0, '1' => 0, '2' => 0, '5' => 0];
-        $closed = app(CashClosureService::class)->close($session, $worker, [], 'Diferencia de arqueo registrada', (string) Str::uuid(), null, $denominations, $worker->name, '100', 'Recepcionista Demo', '200');
+        $closed = app(CashClosureService::class)->close($session, $worker, [], 'Diferencia de arqueo registrada', (string) Str::uuid(), null, $denominations, $worker->name, '100', 'Recepcionista Demo', '200', null, true);
         $count = $closed->counts()->where('currency_code', 'BOB')->firstOrFail();
         $this->assertSame('1900.00', $count->counted_amount);
         $this->assertSame('-50.00', $count->difference_amount);
@@ -95,7 +95,7 @@ class CashSessionFlowTest extends TestCase
 
     public function test_billetes_in_fajos_and_paquetes_are_counted_saved_and_exported_without_duplicates(): void
     {
-        [$worker, , $session] = $this->openedSession('2000.00');
+        [$worker, , $session] = $this->openedSession('120300.00');
         $denominations = array_fill_keys(['10', '20', '50', '100', '200', '0_5', '1', '2', '5'], 0);
         $denominations['100'] = 3;
         $bundles = [
@@ -182,6 +182,155 @@ class CashSessionFlowTest extends TestCase
         }
         $next = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '650.00', 'Faltan Bs 50, se informa a gerencia.');
         $this->assertSame('-50.00', $next->balances()->where('currency_code', 'BOB')->value('opening_difference'));
+    }
+
+    public function test_close_with_difference_requires_reason_and_explicit_confirmation_and_keeps_both_amounts_visible(): void
+    {
+        [$worker, , $session] = $this->openedSession('9087.00');
+        $zeroCount = ['10' => 0, '20' => 0, '50' => 0, '100' => 0, '200' => 0, '0_5' => 0, '1' => 0, '2' => 0, '5' => 0];
+        $service = app(CashClosureService::class);
+
+        try {
+            $service->close($session, $worker, ['BOB' => '0.00'], null, (string) Str::uuid(), null);
+            $this->fail('Un conteo distinto al saldo esperado debe exigir explicación y confirmación.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('observations', $exception->errors());
+            $this->assertSame('open', $session->fresh()->status);
+            $this->assertSame(0, $session->counts()->count());
+        }
+
+        $closed = $service->close($session, $worker, [], 'No se encontró el efectivo durante el arqueo.', (string) Str::uuid(), null, $zeroCount, $worker->name, '123', 'Revisora', '456', null, true);
+        $count = $closed->counts()->where('currency_code', 'BOB')->firstOrFail();
+        $this->assertSame('9087.00', $count->theoretical_amount);
+        $this->assertSame('0.00', $count->counted_amount);
+        $this->assertSame('-9087.00', $count->difference_amount);
+        $this->assertSame($worker->id, $count->difference_confirmed_by);
+        $this->assertNotNull($count->difference_confirmed_at);
+
+        $report = app(CashReportService::class)->forSession($closed);
+        $this->assertSame('9087.00', $report['cash_theoretical']);
+        $this->assertSame('0.00', $report['cash_counted']);
+        $this->assertSame('-9087.00', $report['cash_close_difference']);
+        $this->actingAs($worker)->get(route('cash-sessions.show', $closed))->assertOk()
+            ->assertSee('Resumen del cierre')->assertDontSee('Caja en vivo')
+            ->assertSee('9.087,00')->assertSee('0,00')->assertSee('-9.087,00')
+            ->assertSee('No se encontró el efectivo durante el arqueo.');
+    }
+
+    public function test_balanced_close_suggests_same_drawer_physical_count_for_next_opening(): void
+    {
+        [$worker, $drawer, $session] = $this->openedSession('20000.00');
+        app(CashMovementService::class)->record($session, $worker, 'expense', '10913.00', 'BOB', 'Movimientos del día', null, (string) Str::uuid());
+        $denominations = ['10' => 1, '20' => 1, '50' => 1, '100' => 0, '200' => 45, '0_5' => 0, '1' => 0, '2' => 1, '5' => 1];
+        app(CashClosureService::class)->close($session, $worker, [], null, (string) Str::uuid(), null, $denominations, $worker->name, '123', 'Revisora', '456');
+        $count = $session->counts()->where('currency_code', 'BOB')->firstOrFail();
+        $this->assertSame('9087.00', $count->theoretical_amount);
+        $this->assertSame('9087.00', $count->counted_amount);
+        $this->assertSame('0.00', $count->difference_amount);
+
+        $this->travel(1)->days();
+        $next = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '9087.00');
+        $opening = $next->balances()->where('currency_code', 'BOB')->firstOrFail();
+        $this->assertSame($session->id, $opening->previous_session_id);
+        $this->assertSame('previous_close_declared', $opening->opening_source);
+        $this->assertSame('9087.00', $opening->inherited_amount);
+        $this->assertSame('9087.00', $opening->opening_amount);
+    }
+
+    public function test_rectification_is_admin_audited_preserves_original_count_and_is_used_by_future_same_drawer_opening(): void
+    {
+        [$worker, $drawer, $session] = $this->openedSession('9087.00');
+        $zeroCount = ['10' => 0, '20' => 0, '50' => 0, '100' => 0, '200' => 0, '0_5' => 0, '1' => 0, '2' => 0, '5' => 0];
+        app(CashClosureService::class)->close($session, $worker, [], 'Conteo que se revisará con respaldo.', (string) Str::uuid(), null, $zeroCount, $worker->name, '123', 'Revisora', '456', null, true);
+        $count = $session->counts()->where('currency_code', 'BOB')->firstOrFail();
+        $manager = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        $key = (string) Str::uuid();
+        $payload = ['corrected_amount' => '9087.00', 'reason' => 'Se verificó el sobre sellado y el acta física firmada.', 'idempotency_key' => $key];
+
+        $this->actingAs($worker)->post(route('cash-sessions.counts.rectify', $session), $payload)->assertForbidden();
+        $this->actingAs($manager)->post(route('cash-sessions.counts.rectify', $session), $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('cash-sessions.counts.rectify', $session), $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('0.00', $count->fresh()->counted_amount);
+        $this->assertSame(1, $session->countRectifications()->count());
+        $rectification = $session->countRectifications()->firstOrFail();
+        $this->assertSame('0.00', $rectification->previous_counted_amount);
+        $this->assertSame('9087.00', $rectification->corrected_counted_amount);
+        $this->assertSame('-9087.00', $rectification->previous_difference_amount);
+        $this->assertSame('0.00', $rectification->corrected_difference_amount);
+        $this->assertSame(0, $session->movements()->count());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'arqueo_rectificado', 'entity_id' => (string) $rectification->id]);
+
+        $this->travel(1)->days();
+        $next = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '9087.00');
+        $opening = $next->balances()->where('currency_code', 'BOB')->firstOrFail();
+        $this->assertSame('previous_close_rectified', $opening->opening_source);
+        $this->assertSame($session->id, $opening->previous_session_id);
+        $this->assertSame('9087.00', $opening->inherited_amount);
+    }
+
+    public function test_previous_closed_session_without_count_never_prefills_zero_or_opens_without_explanation(): void
+    {
+        [$worker, $drawer, $session] = $this->openedSession('1200.00');
+        $session->update(['status' => 'closed', 'closed_at' => now(), 'closed_by' => $worker->id]);
+        $this->travel(1)->days();
+        try {
+            app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '0.00');
+            $this->fail('Un cierre sin conteo no debe aceptar una apertura sin explicación.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('opening_observations', $exception->errors());
+        }
+
+        $next = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '0.00', 'Conteo anterior no disponible; se recibe caja vacía.');
+        $balance = $next->balances()->where('currency_code', 'BOB')->firstOrFail();
+        $this->assertSame($session->id, $balance->previous_session_id);
+        $this->assertSame('previous_close_missing_count', $balance->opening_source);
+        $this->assertNull($balance->inherited_amount);
+        $this->assertSame('0.00', $balance->opening_amount);
+    }
+
+    public function test_previous_count_follows_the_cash_drawer_across_workers_but_is_not_copied_to_another_drawer(): void
+    {
+        [$firstWorker, $drawer, $firstSession] = $this->openedSession('1000.00');
+        app(CashClosureService::class)->close($firstSession, $firstWorker, ['BOB' => '1000.00'], null, (string) Str::uuid(), null);
+        $secondWorker = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        CashDrawerAssignment::query()->create([
+            'cash_drawer_id' => $drawer->id,
+            'user_id' => $secondWorker->id,
+            'starts_at' => now()->subDay(),
+            'assigned_by' => $admin->id,
+        ]);
+
+        $this->travel(1)->days();
+        $sameDrawerSession = app(CashSessionService::class)->open($secondWorker, $drawer->id, (string) Str::uuid(), '1000.00');
+        $sameDrawerOpening = $sameDrawerSession->balances()->where('currency_code', 'BOB')->firstOrFail();
+        $this->assertSame($firstSession->id, $sameDrawerOpening->previous_session_id);
+        $this->assertSame('1000.00', $sameDrawerOpening->inherited_amount);
+        app(CashClosureService::class)->close($sameDrawerSession, $secondWorker, ['BOB' => '1000.00'], null, (string) Str::uuid(), null);
+
+        $otherDrawer = CashDrawer::query()->create([
+            'branch_id' => $drawer->branch_id,
+            'code' => 'CAJA-ALTERNATIVA',
+            'name' => 'Caja alternativa',
+            'is_active' => true,
+        ]);
+        $otherDrawer->currencies()->attach('BOB');
+        CashDrawerAssignment::query()->create([
+            'cash_drawer_id' => $otherDrawer->id,
+            'user_id' => $secondWorker->id,
+            'starts_at' => now()->subDay(),
+            'assigned_by' => $admin->id,
+        ]);
+
+        $this->actingAs($secondWorker)->get(route('cash-sessions.index'))->assertOk()
+            ->assertSee('Caja alternativa')->assertSee('Son cajas distintas y no se transfiere saldo automáticamente.');
+        $otherSession = app(CashSessionService::class)->open($secondWorker, $otherDrawer->id, (string) Str::uuid(), '0.00');
+        $otherOpening = $otherSession->balances()->where('currency_code', 'BOB')->firstOrFail();
+        $this->assertNull($otherOpening->previous_session_id);
+        $this->assertNull($otherOpening->inherited_amount);
+        $this->assertSame('worker_declared', $otherOpening->opening_source);
+        $this->assertSame('0.00', $otherOpening->opening_amount);
     }
 
     public function test_closed_session_counts_and_persists_bolivianos_only(): void
