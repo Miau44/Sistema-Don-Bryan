@@ -5,19 +5,28 @@
 @php($bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'])
 @php($bobCount = $session->counts->firstWhere('currency_code', 'BOB'))
 <section class="report-section" data-cash-dashboard>
-    <h2>Caja en vivo</h2>
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <article class="currency-card"><span>Dinero disponible según caja · Bs</span><strong data-cash-available>{{ \App\Services\MoneyAmount::localized($cash_real) }}</strong>
-            @if($session->status === 'open')<small data-cash-status class="font-semibold">{{ $cash_status === 'critical' ? 'Requiere reposición' : ($cash_status === 'low' ? 'Saldo bajo' : 'Disponible') }}</small>@endif
-        </article>
-        <article class="currency-card"><span>Dinero que debemos a clientes · Bs</span><strong class="text-red-800" data-cash-pending>{{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong><small>{{ $pending_totals['count'] }} compra(s) pendiente(s)</small></article>
-        <article class="currency-card"><span>Dinero que falta conseguir · Bs</span><strong class="{{ \App\Services\MoneyAmount::toCents($cash_to_get) > 0 ? 'text-red-800' : 'text-stone-900' }}" data-cash-to-get>{{ \App\Services\MoneyAmount::localized($cash_to_get) }}</strong></article>
-        <article class="currency-card"><span>Total comprado hoy · Bs</span><strong data-purchased-today>{{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong><small>{{ count($bob_receipts) }} compra(s)</small></article>
-    </div>
-    <div class="mt-3 flex flex-wrap gap-x-8 gap-y-2 rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-700">
-        <span>Saldo inicial: <strong data-opening-cash>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></span>
-        <span>Pagos realizados hoy desde caja: <strong data-paid-today>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></span>
-    </div>
+    @if($session->status === 'open')
+        <h2>Caja en vivo</h2>
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <article class="currency-card"><span>Dinero disponible según caja · Bs</span><strong data-cash-available>{{ \App\Services\MoneyAmount::localized($cash_real) }}</strong><small data-cash-status class="font-semibold">{{ $cash_status === 'critical' ? 'Requiere reposición' : ($cash_status === 'low' ? 'Saldo bajo' : 'Disponible') }}</small></article>
+            <article class="currency-card"><span>Dinero que debemos a clientes · Bs</span><strong class="text-red-800" data-cash-pending>{{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong><small>{{ $pending_totals['count'] }} compra(s) pendiente(s)</small></article>
+            <article class="currency-card"><span>Dinero que falta conseguir · Bs</span><strong class="{{ \App\Services\MoneyAmount::toCents($cash_to_get) > 0 ? 'text-red-800' : 'text-stone-900' }}" data-cash-to-get>{{ \App\Services\MoneyAmount::localized($cash_to_get) }}</strong></article>
+            <article class="currency-card"><span>Total comprado hoy · Bs</span><strong data-purchased-today>{{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong><small>{{ count($bob_receipts) }} compra(s)</small></article>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-x-8 gap-y-2 rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-700">
+            <span>Saldo inicial: <strong data-opening-cash>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></span>
+            <span>Pagos realizados hoy desde caja: <strong data-paid-today>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></span>
+        </div>
+    @else
+        <h2>Resumen del cierre</h2>
+        <div class="grid gap-3 sm:grid-cols-3">
+            <article class="currency-card"><span>Dinero que debería haber en caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_theoretical) }}</strong><small>Saldo inicial + ingresos − egresos</small></article>
+            <article class="currency-card"><span>Dinero contado al cerrar</span><strong>{{ $cash_counted !== null ? 'Bs '.\App\Services\MoneyAmount::localized($cash_counted) : 'Sin conteo registrado' }}</strong>@if($cash_count_rectification)<small>Conteo corregido con rectificación administrativa auditada.</small>@endif</article>
+            @php($closeDifferenceCents = $cash_close_difference === null ? null : \App\Services\MoneyAmount::signedCents($cash_close_difference))
+            <article class="currency-card"><span>Diferencia del cierre</span><strong class="{{ $closeDifferenceCents !== null && $closeDifferenceCents !== 0 ? 'text-red-800' : 'text-green-800' }}">{{ $cash_close_difference !== null ? 'Bs '.\App\Services\MoneyAmount::localized($cash_close_difference) : 'No calculable' }}</strong></article>
+        </div>
+        @if($session->close_observations)<p class="mt-3 rounded-lg bg-slate-50 p-3 text-sm"><strong>Observaciones del cierre:</strong> {{ $session->close_observations }}</p>@endif
+    @endif
 </section>
 
 <section class="report-section">
@@ -138,9 +147,14 @@
                 <div class="md:col-span-2 xl:col-span-4"><button class="button-primary" type="submit">Guardar movimiento</button></div>
                 @error('movement_type')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
                 @error('movement_reason')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('amount')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('currency_code')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('cash_session')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
                 @error('counterparty_selection')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
                 @error('other_person_name')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
                 @error('counterparty_branch_id')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('concept')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
+                @error('idempotency_key')<p class="text-sm text-rose-700 md:col-span-2">{{ $message }}</p>@enderror
             </form>
             <script>
                 (() => {
@@ -233,12 +247,15 @@
                 @php($coinsCents += $unit * $pieces)
             @endif
         @endforeach
-        <p class="mt-3 text-sm">Subtotal billetes: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents)) }} · Subtotal monedas: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($coinsCents)) }} · Total contado: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->counted_amount ?? '0.00') }} · Diferencia: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</p>
+        <p class="mt-3 text-sm">Subtotal billetes: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents)) }} · Subtotal monedas: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($coinsCents)) }} · Total contado originalmente: {{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->counted_amount) : 'Sin conteo' }} · Diferencia original: {{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->difference_amount) : 'No calculable' }}</p>
+        @if($cash_count_rectification)
+            <p class="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950">Conteo efectivo rectificado: <strong>Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</strong> · Diferencia rectificada: <strong>Bs {{ \App\Services\MoneyAmount::localized($cash_close_difference) }}</strong> · Rectificó {{ $cash_count_rectification->rectifiedBy->name }} el {{ $cash_count_rectification->rectified_at->format('d/m/Y H:i') }}. Conteo original: Bs {{ \App\Services\MoneyAmount::localized($cash_counted_original) }}.</p>
+        @endif
     @elseif(!($isPdf ?? false))
         @can('close', $session)
-            <form class="form-card" method="post" action="{{ route('cash-sessions.close', $session) }}">
+            <form id="cash-close-form" class="form-card" method="post" action="{{ route('cash-sessions.close', $session) }}">
                 @csrf<input type="hidden" name="closing_idempotency_key" value="{{ $closingIdempotencyKey }}">
-                <p class="mb-3 text-sm text-stone-600">Teórico actual: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong>. Ingresa billetes sueltos, fajos y paquetes; el total se calcula automáticamente.</p>
+                <p class="mb-3 text-sm text-stone-600">Saldo esperado: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong>. Ingresa billetes sueltos, fajos y paquetes; el dinero contado y la diferencia se actualizan automáticamente.</p>
                 <p class="mb-3 text-sm text-stone-600">1 fajo = {{ \App\Services\MoneyAmount::localizedInteger(config('cash_count.bundle_sizes.fajo')) }} billetes · 1 paquete = {{ \App\Services\MoneyAmount::localizedInteger(config('cash_count.bundle_sizes.paquete')) }} billetes.</p>
                 <div class="overflow-x-auto">
                     <table class="report-table">
@@ -262,29 +279,40 @@
                         </tbody>
                     </table>
                 </div>
-                <p class="mt-3 rounded-lg bg-stone-50 p-3">Subtotal billetes: Bs <strong id="notes-total">0,00</strong> · Subtotal monedas: Bs <strong id="coins-total">0,00</strong> · Total contado: Bs <strong id="cash-total">0,00</strong></p>
+                <p class="mt-3 rounded-lg bg-stone-50 p-3">Saldo esperado: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong> · Subtotal billetes: Bs <strong id="notes-total">0,00</strong> · Subtotal monedas: Bs <strong id="coins-total">0,00</strong> · Dinero contado: Bs <strong id="cash-total">0,00</strong> · Diferencia: Bs <strong id="cash-difference">0,00</strong></p>
+                <div id="difference-warning" class="mt-3 rounded-lg border border-red-400 bg-red-50 p-4 text-sm text-red-950" role="alert" hidden>
+                    <p class="font-bold">El dinero contado no coincide con el saldo esperado.</p>
+                    <p>Saldo esperado: Bs <strong id="difference-expected">0,00</strong> · Dinero contado: Bs <strong id="difference-counted">0,00</strong> · Diferencia: Bs <strong id="difference-amount">0,00</strong></p>
+                    <p class="mt-1">Antes de cerrar, explica la diferencia y confirma expresamente que el conteo físico es correcto.</p>
+                </div>
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <label class="field-label">Entrega · nombre<input class="field-input" name="handed_by_name" maxlength="160" value="{{ old('handed_by_name', $session->user->name) }}" required></label>
                     <label class="field-label">Entrega · CI<input class="field-input" name="handed_by_document" maxlength="40" required></label>
                     <label class="field-label">Recepción · nombre<input class="field-input" name="received_by_name" maxlength="160" required></label>
                     <label class="field-label">Recepción · CI<input class="field-input" name="received_by_document" maxlength="40" required></label>
                 </div>
-                <label class="field-label mt-4">Observaciones<textarea class="field-input" name="observations" rows="2" maxlength="1000">{{ old('observations') }}</textarea></label>
+                <label class="field-label mt-4">Observaciones del cierre<textarea class="field-input" name="observations" rows="2" maxlength="1000">{{ old('observations') }}</textarea></label>
+                <label id="difference-confirmation" class="mt-3 flex items-start gap-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-950" hidden>
+                    <input class="mt-1" type="checkbox" name="confirm_difference" value="1" {{ old('confirm_difference') ? 'checked' : '' }}>
+                    <span>Confirmo que revisé el saldo esperado y que el importe declarado corresponde al dinero contado físicamente. Entiendo que la diferencia quedará registrada con mi usuario.</span>
+                </label>
                 <p class="mt-4 grid gap-4 sm:grid-cols-3 text-center text-sm"><span class="border-t pt-2">Firma de quien entrega</span><span class="border-t pt-2">Firma de quien recibe</span><span class="border-t pt-2">Sello de la comercializadora</span></p>
                 <button class="button-primary mt-4" type="submit">Confirmar conteo y cerrar jornada</button>
             </form>
             <script>
                 const denominations = {'10':1000,'20':2000,'50':5000,'100':10000,'200':20000,'0_5':50,'1':100,'2':200,'5':500};
                 const bundleSizes = @json(config('cash_count.bundle_sizes'));
+                const expectedCashCents = {{ \App\Services\MoneyAmount::signedCents($bob['theoretical']) }};
+                const closeForm = document.getElementById('cash-close-form');
                 const bolivianos = cents => new Intl.NumberFormat('es-BO',{minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
                 const refreshCashCount = () => {
                     let notes = 0, coins = 0;
-                    document.querySelectorAll('.denomination').forEach(input => {
+                    closeForm.querySelectorAll('.denomination').forEach(input => {
                         const key = input.dataset.denomination;
                         let pieces = Number(input.value) || 0;
                         if (['10','20','50','100','200'].includes(key)) {
-                            const fajoInput = document.querySelector('[data-bundle-denomination="' + key + '"][data-bundle-type="fajos"]');
-                            const packageInput = document.querySelector('[data-bundle-denomination="' + key + '"][data-bundle-type="paquetes"]');
+                            const fajoInput = closeForm.querySelector('[data-bundle-denomination="' + key + '"][data-bundle-type="fajos"]');
+                            const packageInput = closeForm.querySelector('[data-bundle-denomination="' + key + '"][data-bundle-type="paquetes"]');
                             pieces += (Number(fajoInput?.value) || 0) * bundleSizes.fajo;
                             pieces += (Number(packageInput?.value) || 0) * bundleSizes.paquete;
                         }
@@ -294,15 +322,58 @@
                     document.getElementById('notes-total').textContent = bolivianos(notes);
                     document.getElementById('coins-total').textContent = bolivianos(coins);
                     document.getElementById('cash-total').textContent = bolivianos(notes + coins);
+                    const counted = notes + coins;
+                    const difference = counted - expectedCashCents;
+                    const differs = difference !== 0;
+                    const warning = document.getElementById('difference-warning');
+                    const confirmation = document.getElementById('difference-confirmation');
+                    const checkbox = confirmation.querySelector('input[type="checkbox"]');
+                    const observations = closeForm.querySelector('[name="observations"]');
+                    document.getElementById('cash-difference').textContent = bolivianos(difference);
+                    document.getElementById('difference-expected').textContent = bolivianos(expectedCashCents);
+                    document.getElementById('difference-counted').textContent = bolivianos(counted);
+                    document.getElementById('difference-amount').textContent = bolivianos(difference);
+                    warning.hidden = !differs;
+                    confirmation.hidden = !differs;
+                    observations.required = differs;
+                    if (!differs) checkbox.checked = false;
                 };
-                document.querySelectorAll('.denomination, .denomination-bundle').forEach(input => input.addEventListener('input', refreshCashCount));
+                closeForm.querySelectorAll('.denomination, .denomination-bundle').forEach(input => input.addEventListener('input', refreshCashCount));
+                refreshCashCount();
             </script>
         @endcan
     @endif
 </section>
 
 @if($session->status === 'closed')
-    <section class="report-section"><h2>Cierre y trazabilidad</h2><p><strong>Entrega:</strong> {{ $bobCount?->handed_by_name }} · CI {{ $bobCount?->handed_by_document }} · <strong>Recepción:</strong> {{ $bobCount?->received_by_name }} · CI {{ $bobCount?->received_by_document }}</p><p class="mt-2 text-sm">Jornada cerrada {{ $session->closed_at?->format('d/m/Y H:i') }} · Confirmada por {{ $session->closedBy?->name }}.</p>@if($session->close_observations)<p class="mt-2 text-sm"><strong>Observaciones:</strong> {{ $session->close_observations }}</p>@endif
+    <section class="report-section"><h2>Cierre y trazabilidad</h2><p><strong>Entrega:</strong> {{ $bobCount?->handed_by_name ?? '—' }} · CI {{ $bobCount?->handed_by_document ?? '—' }} · <strong>Recepción:</strong> {{ $bobCount?->received_by_name ?? '—' }} · CI {{ $bobCount?->received_by_document ?? '—' }}</p><p class="mt-2 text-sm">Jornada cerrada {{ $session->closed_at?->format('d/m/Y H:i') }} · Confirmada por {{ $session->closedBy?->name }}.</p>@if($session->close_observations)<p class="mt-2 text-sm"><strong>Observaciones del cierre:</strong> {{ $session->close_observations }}</p>@endif
+        @if($bobCount?->difference_amount && \App\Services\MoneyAmount::signedCents($bobCount->difference_amount) !== 0)
+            <p class="mt-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-950"><strong>Diferencia registrada al cierre:</strong> Bs {{ \App\Services\MoneyAmount::localized($bobCount->difference_amount) }}.
+                @if($bobCount->difference_confirmed_at)
+                    Revisada y confirmada por {{ $bobCount->differenceConfirmedBy?->name ?? 'usuario '.$bobCount->difference_confirmed_by }} el {{ $bobCount->difference_confirmed_at->format('d/m/Y H:i') }}.
+                @else
+                    Este registro histórico no contiene una confirmación expresa de la diferencia.
+                @endif
+            </p>
+        @endif
+        @if($cash_count_rectification)
+            <p class="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950"><strong>Rectificación administrativa:</strong> Bs {{ \App\Services\MoneyAmount::localized($cash_count_rectification->previous_counted_amount) }} → Bs {{ \App\Services\MoneyAmount::localized($cash_count_rectification->corrected_counted_amount) }} · {{ $cash_count_rectification->reason }} · {{ $cash_count_rectification->rectifiedBy->name }} · {{ $cash_count_rectification->rectified_at->format('d/m/Y H:i') }}.</p>
+        @endif
+        @if(!($isPdf ?? false) && $bobCount)
+            @can('cajas.administrar')
+                <details class="mt-4 rounded-xl border border-slate-200 p-4">
+                    <summary class="cursor-pointer font-semibold">Rectificar conteo con autorización administrativa</summary>
+                    <p class="mt-2 text-sm text-slate-600">Registra el conteo físico corregido y el motivo. El cierre original no se sobrescribe ni se crea un movimiento de caja.</p>
+                    <form class="mt-3 grid gap-3 md:grid-cols-2" method="post" action="{{ route('cash-sessions.counts.rectify', $session) }}">
+                        @csrf
+                        <input type="hidden" name="idempotency_key" value="{{ $rectificationIdempotencyKey }}">
+                        <label class="field-label">Conteo físico corregido (Bs)<input class="field-input" type="text" inputmode="decimal" name="corrected_amount" placeholder="Ej.: 9.087,00" required></label>
+                        <label class="field-label md:col-span-2">Motivo y evidencia de la rectificación<textarea class="field-input" name="reason" rows="3" maxlength="1000" required></textarea></label>
+                        <button class="button-primary md:col-span-2" type="submit">Guardar rectificación auditada</button>
+                    </form>
+                </details>
+            @endcan
+        @endif
     </section>
 @endif
 

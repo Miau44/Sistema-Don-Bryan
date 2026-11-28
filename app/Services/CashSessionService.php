@@ -112,9 +112,12 @@ class CashSessionService
             }
 
             $previousCount = $previous?->counts->firstWhere('currency_code', 'BOB');
-            $inheritedAmount = $previousCount?->counted_amount;
+            $rectification = $previousCount
+                ? $previous?->countRectifications()->where('cash_session_count_id', $previousCount->id)->orderByDesc('id')->first()
+                : null;
+            $inheritedAmount = $rectification?->corrected_counted_amount ?? $previousCount?->counted_amount;
             $differenceCents = $inheritedAmount === null ? 0 : $declaredCents - MoneyAmount::toCents($inheritedAmount);
-            if ($differenceCents !== 0 && blank($observations)) {
+            if (($differenceCents !== 0 || ($previous && $inheritedAmount === null)) && blank($observations)) {
                 throw ValidationException::withMessages(['opening_observations' => 'Explica la diferencia con el cierre anterior para dejarla registrada.']);
             }
 
@@ -122,8 +125,10 @@ class CashSessionService
                 'cash_session_id' => $session->id,
                 'currency_code' => 'BOB',
                 'opening_amount' => MoneyAmount::fromCents($declaredCents),
-                'opening_source' => $previousCount ? 'previous_close_declared' : 'worker_declared',
-                'previous_session_id' => $previousCount ? $previous->id : null,
+                'opening_source' => $rectification
+                    ? 'previous_close_rectified'
+                    : ($previousCount ? 'previous_close_declared' : ($previous ? 'previous_close_missing_count' : 'worker_declared')),
+                'previous_session_id' => $previous?->id,
                 'inherited_amount' => $inheritedAmount,
                 'opening_difference' => MoneyAmount::fromCents($differenceCents),
                 'opening_observations' => $observations,
@@ -137,6 +142,9 @@ class CashSessionService
                 'inherited_amount' => $inheritedAmount,
                 'opening_difference' => MoneyAmount::fromCents($differenceCents),
                 'opening_observations' => $observations,
+                'previous_session_id' => $previous?->id,
+                'previous_count_available' => $inheritedAmount !== null,
+                'previous_count_rectified' => $rectification !== null,
             ]);
 
             return $session;

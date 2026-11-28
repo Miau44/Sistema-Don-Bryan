@@ -54,6 +54,7 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::post('/jornadas/{cashSession}/movimientos', [CashSessionController::class, 'storeMovement'])->name('cash-sessions.movements.store');
     Route::post('/jornadas/{cashSession}/traslados', [CashSessionController::class, 'storeTransferDeclaration'])->name('cash-sessions.transfers.store');
     Route::post('/jornadas/{cashSession}/cierre', [CashSessionController::class, 'close'])->name('cash-sessions.close');
+    Route::post('/jornadas/{cashSession}/rectificar-conteo', [CashSessionController::class, 'rectifyCount'])->middleware('can:cajas.administrar')->name('cash-sessions.counts.rectify');
     Route::get('/jornadas/{cashSession}/fotografia', [CashSessionController::class, 'photo'])->name('cash-sessions.photo');
     Route::get('/jornadas/{cashSession}/pdf', [CashSessionController::class, 'pdf'])->name('cash-sessions.pdf');
     Route::get('/jornadas/{cashSession}/excel', [CashSessionController::class, 'excel'])->name('cash-sessions.excel');

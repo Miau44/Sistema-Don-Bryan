@@ -32,11 +32,12 @@ class CashClosureService
         ?string $receivedByName = null,
         ?string $receivedByDocument = null,
         ?array $bundles = null,
+        bool $confirmDifference = false,
     ): CashSession {
         $photoPath = null;
 
         try {
-            return DB::transaction(function () use ($session, $user, $countedAmounts, $observations, $idempotencyKey, $photo, $denominations, $bundles, $handedByName, $handedByDocument, $receivedByName, $receivedByDocument, &$photoPath): CashSession {
+            return DB::transaction(function () use ($session, $user, $countedAmounts, $observations, $idempotencyKey, $photo, $denominations, $bundles, $handedByName, $handedByDocument, $receivedByName, $receivedByDocument, $confirmDifference, &$photoPath): CashSession {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $bundleCounts = null;
                 if ($denominations !== null) {
@@ -56,7 +57,8 @@ class CashClosureService
                                 || $count?->handed_by_name !== $handedByName
                                 || $count?->handed_by_document !== $handedByDocument
                                 || $count?->received_by_name !== $receivedByName
-                                || $count?->received_by_document !== $receivedByDocument) {
+                                || $count?->received_by_document !== $receivedByDocument
+                                || (bool) $count?->difference_confirmed_at !== $confirmDifference) {
                                 throw ValidationException::withMessages(['closing_idempotency_key' => 'La clave ya se usó para un cierre con otro conteo.']);
                             }
 
@@ -73,7 +75,8 @@ class CashClosureService
                         }
                         if (! $sameCounts
                             || $lockedSession->close_observations !== $observations
-                            || (bool) $lockedSession->photo_path !== (bool) $photo) {
+                            || (bool) $lockedSession->photo_path !== (bool) $photo
+                            || (bool) $lockedSession->counts()->whereNotNull('difference_confirmed_at')->exists() !== $confirmDifference) {
                             throw ValidationException::withMessages(['closing_idempotency_key' => 'La clave ya se usó para un cierre con otros datos.']);
                         }
 
@@ -129,6 +132,22 @@ class CashClosureService
                     $auditDifferences[$currencyCode] = MoneyAmount::fromCents($differenceCents);
                 }
 
+                $hasDifference = collect($auditDifferences)->contains(fn (string $difference): bool => MoneyAmount::signedCents($difference) !== 0);
+                if ($hasDifference && (! $confirmDifference || blank($observations))) {
+                    throw ValidationException::withMessages([
+                        'confirm_difference' => 'La diferencia no puede confirmarse sin marcar la casilla de revisión.',
+                        'observations' => 'Explica la diferencia entre el saldo esperado y el dinero contado.',
+                    ]);
+                }
+                $differenceConfirmedAt = $hasDifference ? now() : null;
+                foreach ($countRows as &$countRow) {
+                    if (MoneyAmount::signedCents($countRow['difference_amount']) !== 0) {
+                        $countRow['difference_confirmed_by'] = $user->id;
+                        $countRow['difference_confirmed_at'] = $differenceConfirmedAt;
+                    }
+                }
+                unset($countRow);
+
                 if ($photo) {
                     $photoPath = $photo->store('cash-counts/'.$lockedSession->uuid, 'local');
                 }
@@ -145,7 +164,13 @@ class CashClosureService
                     CashSessionCount::query()->create($countRow);
                 }
 
-                $this->audit->record('jornada_cerrada', $lockedSession, metadata: ['differences' => $auditDifferences]);
+                $this->audit->record('jornada_cerrada', $lockedSession, metadata: [
+                    'differences' => $auditDifferences,
+                    'difference_confirmed' => $hasDifference && $confirmDifference,
+                    'difference_confirmed_by' => $hasDifference ? $user->id : null,
+                    'difference_confirmed_at' => $differenceConfirmedAt?->toISOString(),
+                    'close_observations' => $observations,
+                ]);
 
                 return $lockedSession;
             }, 5);

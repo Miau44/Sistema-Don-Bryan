@@ -45,6 +45,11 @@ class CashSession extends Model
         return $this->hasMany(CashSessionCount::class);
     }
 
+    public function countRectifications(): HasMany
+    {
+        return $this->hasMany(CashSessionCountRectification::class);
+    }
+
     public function receipts(): HasMany
     {
         return $this->hasMany(CashReceipt::class);

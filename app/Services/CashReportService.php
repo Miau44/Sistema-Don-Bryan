@@ -29,6 +29,7 @@ class CashReportService
             'balances' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
             'balances.previousSession.counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
             'counts' => fn ($query) => $query->where('currency_code', 'BOB')->with('currency'),
+            'countRectifications' => fn ($query) => $query->orderBy('id'),
             'movements' => fn ($query) => $query->where('currency_code', 'BOB')->with(['currency', 'createdBy', 'counterpartyUser', 'receipt.identifier', 'receiptPayment.receipt.identifier'])->orderBy('occurred_at')->orderBy('id'),
             'receipts' => fn ($query) => $query->where('currency_code', 'BOB')->with([
                 'identifier',
@@ -127,8 +128,20 @@ class CashReportService
         $cashStatus = $availableCents <= $criticalCents ? 'critical' : ($availableCents <= $warningCents ? 'low' : 'sufficient');
         $pendingSnapshot = $this->pendingReceipts->snapshotForDrawer($session, $cutoff);
         $bobCount = $session->counts->firstWhere('currency_code', 'BOB');
+        $cashTheoretical = $session->status === 'closed' && $bobCount
+            ? MoneyAmount::fromCents(MoneyAmount::signedCents($bobCount->theoretical_amount))
+            : $bob['theoretical'];
+        $countRectification = $bobCount
+            ? $session->countRectifications->where('cash_session_count_id', $bobCount->id)->last()
+            : null;
+        $effectiveCountCents = $countRectification
+            ? MoneyAmount::toCents($countRectification->corrected_counted_amount)
+            : ($bobCount ? MoneyAmount::toCents($bobCount->counted_amount) : null);
+        $closeDifferenceCents = $countRectification
+            ? MoneyAmount::signedCents($countRectification->corrected_difference_amount)
+            : ($bobCount ? MoneyAmount::signedCents($bobCount->difference_amount) : null);
         $realCashCents = $session->status === 'closed' && $bobCount
-            ? MoneyAmount::toCents($bobCount->counted_amount)
+            ? ($effectiveCountCents ?? $availableCents)
             : $availableCents;
         $pendingCents = MoneyAmount::toCents($pendingSnapshot['amount']);
         $projectedCents = $realCashCents - $pendingCents;
@@ -175,6 +188,11 @@ class CashReportService
                 'paid_accumulated' => $pendingSnapshot['paid_amount'],
             ],
             'cash_real' => MoneyAmount::fromCents($realCashCents),
+            'cash_theoretical' => $cashTheoretical,
+            'cash_counted_original' => $bobCount?->counted_amount,
+            'cash_counted' => $effectiveCountCents === null ? null : MoneyAmount::fromCents($effectiveCountCents),
+            'cash_close_difference' => $closeDifferenceCents === null ? null : MoneyAmount::fromCents($closeDifferenceCents),
+            'cash_count_rectification' => $countRectification,
             'cash_projected' => MoneyAmount::fromCents($projectedCents),
             'cash_to_get' => MoneyAmount::fromCents($cashToGetCents),
             'cash_status' => $cashStatus,

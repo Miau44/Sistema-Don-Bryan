@@ -6,12 +6,14 @@ use App\Models\Branch;
 use App\Models\CashDrawer;
 use App\Models\CashMovement;
 use App\Models\CashSession;
+use App\Models\CashSessionCountRectification;
 use App\Models\User;
 use App\Services\CashClosureService;
 use App\Services\CashExcelExportService;
 use App\Services\CashMovementService;
 use App\Services\CashReportService;
 use App\Services\CashSessionService;
+use App\Services\CashSessionCountRectificationService;
 use App\Services\CashTransferService;
 use App\Services\MoneyAmount;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -50,11 +52,33 @@ class CashSessionController extends Controller
         $availableDrawers = $hasOpenSession
             ? $drawers->take(0)
             : $drawers->reject(fn (CashDrawer $drawer) => in_array($drawer->id, $openDrawerIds, true) || in_array($drawer->id, $todaySessionDrawerIds, true));
-        $openingSuggestions = $availableDrawers->mapWithKeys(function (CashDrawer $drawer): array {
+        $openingContexts = $availableDrawers->mapWithKeys(function (CashDrawer $drawer): array {
             $previous = CashSession::query()->where('cash_drawer_id', $drawer->id)->where('status', 'closed')
-                ->whereDate('work_date', '<', now()->toDateString())->with('counts')->orderByDesc('work_date')->first();
+                ->whereDate('work_date', '<', now()->toDateString())->with(['counts', 'cashDrawer.branch'])->orderByDesc('work_date')->first();
+            $count = $previous?->counts->firstWhere('currency_code', 'BOB');
+            $rectification = $count
+                ? CashSessionCountRectification::query()->where('cash_session_count_id', $count->id)->orderByDesc('id')->first()
+                : null;
+            $differentDrawerPrevious = null;
+            if (! $previous) {
+                $differentDrawerPrevious = CashSession::query()
+                    ->where('status', 'closed')
+                    ->whereDate('work_date', '<', now()->toDateString())
+                    ->whereHas('cashDrawer', fn ($query) => $query->where('branch_id', $drawer->branch_id))
+                    ->with('cashDrawer.branch')
+                    ->orderByDesc('work_date')
+                    ->orderByDesc('id')
+                    ->first();
+            }
+            $effectiveCount = $rectification?->corrected_counted_amount ?? $count?->counted_amount;
 
-            return [$drawer->id => $previous?->counts->firstWhere('currency_code', 'BOB')?->counted_amount ?? '0.00'];
+            return [$drawer->id => [
+                'suggested_amount' => $effectiveCount,
+                'previous_session' => $previous,
+                'previous_count' => $count,
+                'rectification' => $rectification,
+                'different_drawer_previous' => $differentDrawerPrevious,
+            ]];
         });
 
         return view('cash-sessions.index', [
@@ -62,7 +86,7 @@ class CashSessionController extends Controller
             'availableDrawers' => $availableDrawers,
             'hasOpenSession' => $hasOpenSession,
             'openingKeys' => $availableDrawers->mapWithKeys(fn (CashDrawer $drawer) => [$drawer->id => (string) Str::uuid()]),
-            'openingSuggestions' => $openingSuggestions,
+            'openingContexts' => $openingContexts,
         ]);
     }
 
@@ -102,6 +126,7 @@ class CashSessionController extends Controller
             'movementIdempotencyKey' => (string) Str::uuid(),
             'transferIdempotencyKey' => (string) Str::uuid(),
             'closingIdempotencyKey' => (string) Str::uuid(),
+            'rectificationIdempotencyKey' => (string) Str::uuid(),
         ]);
     }
 
@@ -255,6 +280,7 @@ class CashSessionController extends Controller
         $rules = [
             'observations' => ['nullable', 'string', 'max:1000'],
             'closing_idempotency_key' => ['required', 'uuid'],
+            'confirm_difference' => ['sometimes', 'accepted'],
             'handed_by_name' => ['required', 'string', 'max:160'],
             'handed_by_document' => ['required', 'string', 'max:40'],
             'received_by_name' => ['required', 'string', 'max:160'],
@@ -280,9 +306,24 @@ class CashSessionController extends Controller
             null,
             $data['denominations'],
             $data['handed_by_name'], $data['handed_by_document'], $data['received_by_name'], $data['received_by_document'], $data['bundles'] ?? null,
+            $request->boolean('confirm_difference'),
         );
 
         return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Jornada cerrada. El conteo y cualquier diferencia quedaron registrados.');
+    }
+
+    public function rectifyCount(Request $request, CashSession $cashSession, CashSessionCountRectificationService $service): RedirectResponse
+    {
+        Gate::authorize('view', $cashSession);
+        $data = $request->validate([
+            'corrected_amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'reason' => ['required', 'string', 'max:1000'],
+            'idempotency_key' => ['required', 'uuid'],
+        ]);
+
+        $rectification = $service->rectify($cashSession, auth()->user(), $data['corrected_amount'], $data['reason'], $data['idempotency_key']);
+
+        return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Rectificación auditada. El conteo original se conserva y no se creó ningún movimiento de caja.')->with('rectification_id', $rectification->id);
     }
 
     public function photo(CashSession $cashSession)
