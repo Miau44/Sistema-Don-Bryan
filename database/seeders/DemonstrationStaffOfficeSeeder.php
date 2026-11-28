@@ -20,6 +20,7 @@ class DemonstrationStaffOfficeSeeder extends Seeder
         3 => ['name' => 'Yuli', 'branch' => 'SUC-03', 'drawer' => 'CAJA-02'],
         4 => ['name' => 'Dana', 'branch' => 'SUC-04', 'drawer' => 'CAJA-01'],
         5 => ['name' => 'Jesús', 'branch' => 'SUC-01', 'drawer' => 'CAJA-01'],
+        6 => ['name' => 'Viki', 'branch' => 'SUC-06', 'drawer' => 'CAJA-01'],
     ];
 
     private const OFFICES = [
@@ -27,6 +28,7 @@ class DemonstrationStaffOfficeSeeder extends Seeder
         'SUC-02' => 'Oficina Garita 1',
         'SUC-03' => 'Oficina Garita 2',
         'SUC-04' => 'Oficina Cementerio',
+        'SUC-06' => 'Oficina Ceja 1',
     ];
 
     public function run(): void
@@ -145,22 +147,12 @@ class DemonstrationStaffOfficeSeeder extends Seeder
             }
         }
 
-        $unidentifiedWorker = User::query()->withTrashed()->where('email', 'trabajador06@demo.local')->first();
-        if ($unidentifiedWorker) {
-            $unidentifiedWorker->forceFill(['is_active' => false])->save();
-            CashDrawerAssignment::query()
-                ->where('user_id', $unidentifiedWorker->id)
-                ->where('starts_at', '<=', $now)
-                ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', $now))
-                ->update(['ends_at' => $now]);
-        }
     }
 
     private function labelUnidentifiedDemoOffices(): void
     {
         foreach ([
             'SUC-05' => 'Oficina pendiente de identificar (SUC-05)',
-            'SUC-06' => 'Oficina pendiente de identificar (SUC-06)',
         ] as $code => $placeholderName) {
             $branch = Branch::query()->where('code', $code)->first();
 
