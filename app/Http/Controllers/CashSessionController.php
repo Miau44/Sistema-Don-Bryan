@@ -30,9 +30,16 @@ class CashSessionController extends Controller
     {
         Gate::authorize('viewAny', CashSession::class);
         $user = auth()->user();
+        $hasOpenSession = CashSession::query()
+            ->where('user_id', $user->id)
+            ->where('status', 'open')
+            ->exists();
         $sessions = CashSession::query()
             ->with(['cashDrawer.branch', 'user', 'closedBy'])
-            ->when(! $user->hasPermission('cajas.ver_todas'), fn ($query) => $query->whereIn('cash_drawer_id', $user->assignedCashDrawers()->select('cash_drawers.id')))
+            ->when(! $user->hasPermission('cajas.ver_todas'), fn ($query) => $query->where(function ($query) use ($user): void {
+                $query->whereIn('cash_drawer_id', $user->assignedCashDrawers()->select('cash_drawers.id'))
+                    ->orWhere('user_id', $user->id);
+            }))
             ->orderByDesc('work_date')
             ->orderByDesc('id')
             ->paginate(30);
@@ -40,7 +47,9 @@ class CashSessionController extends Controller
         $drawers = $user->assignedCashDrawers()->with(['branch', 'currencies'])->get();
         $openDrawerIds = CashSession::query()->where('status', 'open')->pluck('cash_drawer_id')->all();
         $todaySessionDrawerIds = CashSession::query()->whereDate('work_date', now()->toDateString())->pluck('cash_drawer_id')->all();
-        $availableDrawers = $drawers->reject(fn (CashDrawer $drawer) => in_array($drawer->id, $openDrawerIds, true) || in_array($drawer->id, $todaySessionDrawerIds, true));
+        $availableDrawers = $hasOpenSession
+            ? $drawers->take(0)
+            : $drawers->reject(fn (CashDrawer $drawer) => in_array($drawer->id, $openDrawerIds, true) || in_array($drawer->id, $todaySessionDrawerIds, true));
         $openingSuggestions = $availableDrawers->mapWithKeys(function (CashDrawer $drawer): array {
             $previous = CashSession::query()->where('cash_drawer_id', $drawer->id)->where('status', 'closed')
                 ->whereDate('work_date', '<', now()->toDateString())->with('counts')->orderByDesc('work_date')->first();
@@ -51,6 +60,7 @@ class CashSessionController extends Controller
         return view('cash-sessions.index', [
             'sessions' => $sessions,
             'availableDrawers' => $availableDrawers,
+            'hasOpenSession' => $hasOpenSession,
             'openingKeys' => $availableDrawers->mapWithKeys(fn (CashDrawer $drawer) => [$drawer->id => (string) Str::uuid()]),
             'openingSuggestions' => $openingSuggestions,
         ]);
@@ -241,7 +251,7 @@ class CashSessionController extends Controller
 
     public function close(Request $request, CashSession $cashSession, CashClosureService $service): RedirectResponse
     {
-        Gate::authorize('operate', $cashSession);
+        Gate::authorize('close', $cashSession);
         $rules = [
             'observations' => ['nullable', 'string', 'max:1000'],
             'closing_idempotency_key' => ['required', 'uuid'],

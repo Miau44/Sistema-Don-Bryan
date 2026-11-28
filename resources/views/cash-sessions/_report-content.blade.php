@@ -235,7 +235,7 @@
         @endforeach
         <p class="mt-3 text-sm">Subtotal billetes: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents)) }} · Subtotal monedas: Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($coinsCents)) }} · Total contado: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->counted_amount ?? '0.00') }} · Diferencia: Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</p>
     @elseif(!($isPdf ?? false))
-        @can('operate', $session)
+        @can('close', $session)
             <form class="form-card" method="post" action="{{ route('cash-sessions.close', $session) }}">
                 @csrf<input type="hidden" name="closing_idempotency_key" value="{{ $closingIdempotencyKey }}">
                 <p class="mb-3 text-sm text-stone-600">Teórico actual: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong>. Ingresa billetes sueltos, fajos y paquetes; el total se calcula automáticamente.</p>

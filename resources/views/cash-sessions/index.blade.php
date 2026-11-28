@@ -4,6 +4,11 @@
     <div><p class="eyebrow">Caja y trabajadores</p><h1 class="page-title">Reporte diario</h1><p class="mt-2 text-sm text-stone-600">Las jornadas y movimientos operan en BOB.</p></div>
     <span class="status-pill status-active">{{ now()->format('d/m/Y') }} · America/La_Paz</span>
 </div>
+@if($hasOpenSession)
+    <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
+        Tienes una jornada abierta. Revísala y ciérrala antes de iniciar otra en tu sucursal asignada.
+    </div>
+@endif
 @if($availableDrawers->isNotEmpty())
     <section class="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5">
         <div class="mb-4"><h2 class="font-semibold">Abrir jornada de hoy</h2><p class="mt-1 text-sm text-stone-600">Declara el efectivo físico en Bs. El conteo del cierre anterior se propone para confirmación.</p></div>

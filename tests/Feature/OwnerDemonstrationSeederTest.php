@@ -53,9 +53,10 @@ class OwnerDemonstrationSeederTest extends TestCase
         $confirmedStaff = [
             'trabajador01@demo.local' => ['Gabriela', 'Oficina Garita 2'],
             'trabajador02@demo.local' => ['Sonia', 'Oficina Garita 1'],
-            'trabajador03@demo.local' => ['Yuli', 'Oficina Garita 2'],
+            'trabajador03@demo.local' => ['Yuli', 'Oficina Garita 3'],
             'trabajador04@demo.local' => ['Dana', 'Oficina Cementerio'],
             'trabajador05@demo.local' => ['Jesús', 'Oficina Kollasuyo'],
+            'trabajador06@demo.local' => ['Viki', 'Oficina Ceja 1'],
         ];
 
         foreach ($confirmedStaff as $email => [$name, $office]) {
@@ -68,9 +69,9 @@ class OwnerDemonstrationSeederTest extends TestCase
 
         $gabrielaDrawer = User::query()->where('email', 'trabajador01@demo.local')->firstOrFail()->assignedCashDrawers()->firstOrFail();
         $yuliDrawer = User::query()->where('email', 'trabajador03@demo.local')->firstOrFail()->assignedCashDrawers()->firstOrFail();
-        $this->assertSame($gabrielaDrawer->branch_id, $yuliDrawer->branch_id);
+        $this->assertNotSame($gabrielaDrawer->branch_id, $yuliDrawer->branch_id);
         $this->assertNotSame($gabrielaDrawer->id, $yuliDrawer->id);
-        $this->assertSame(4, Branch::query()->count());
-        $this->assertDatabaseMissing('users', ['email' => 'trabajador06@demo.local']);
+        $this->assertSame(6, Branch::query()->count());
+        $this->assertDatabaseHas('users', ['email' => 'trabajador06@demo.local', 'name' => 'Viki', 'is_active' => true]);
     }
 }

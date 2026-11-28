@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\Branch;
 use App\Models\CashDrawer;
 use App\Models\CashDrawerAssignment;
-use App\Models\CashSession;
 use App\Models\Currency;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -15,7 +14,7 @@ use LogicException;
 class DemonstrationStaffOfficeSeeder extends Seeder
 {
     private const STAFF = [
-        1 => ['name' => 'Gabriela', 'branch' => 'SUC-03', 'drawer' => 'CAJA-01'],
+        1 => ['name' => 'Gabriela', 'branch' => 'SUC-03', 'drawer' => 'CAJA-02'],
         2 => ['name' => 'Sonia', 'branch' => 'SUC-02', 'drawer' => 'CAJA-01'],
         3 => ['name' => 'Yuli', 'branch' => 'SUC-07', 'drawer' => 'CAJA-01'],
         4 => ['name' => 'Dana', 'branch' => 'SUC-04', 'drawer' => 'CAJA-01'],
@@ -46,7 +45,7 @@ class DemonstrationStaffOfficeSeeder extends Seeder
             );
         }
 
-        $this->labelUnidentifiedDemoOffices();
+        $this->retireUnmappedDemoOffice();
 
         $workers = [];
         foreach (self::STAFF as $number => $configuration) {
@@ -87,47 +86,12 @@ class DemonstrationStaffOfficeSeeder extends Seeder
         foreach (self::STAFF as $number => $configuration) {
             $worker = $workers[$number];
             $targetDrawer = $drawers[$configuration['branch']][$configuration['drawer']];
-            $openDrawerIds = CashSession::query()
-                ->where('user_id', $worker->id)
-                ->where('status', 'open')
-                ->pluck('cash_drawer_id')
-                ->map(fn ($id) => (int) $id)
-                ->unique()
-                ->values();
             $activeAssignments = CashDrawerAssignment::query()
                 ->where('user_id', $worker->id)
                 ->where('starts_at', '<=', $now)
                 ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', $now))
                 ->orderBy('id')
                 ->get();
-
-            // Keep access to any drawer with an open session. Re-run this seeder
-            // after those sessions close to apply the configured assignment.
-            if ($openDrawerIds->isNotEmpty()) {
-                $currentlyAssignedDrawerIds = $activeAssignments
-                    ->pluck('cash_drawer_id')
-                    ->map(fn ($id) => (int) $id);
-
-                foreach ($activeAssignments as $assignment) {
-                    if (! $openDrawerIds->contains((int) $assignment->cash_drawer_id)) {
-                        $assignment->update(['ends_at' => $now]);
-                    }
-                }
-
-                foreach ($openDrawerIds as $openDrawerId) {
-                    if (! $currentlyAssignedDrawerIds->contains($openDrawerId)) {
-                        CashDrawerAssignment::query()->create([
-                            'cash_drawer_id' => $openDrawerId,
-                            'user_id' => $worker->id,
-                            'starts_at' => $now,
-                            'assigned_by' => $adminId,
-                        ]);
-                    }
-                }
-
-                continue;
-            }
-
             $keptTargetAssignment = false;
             foreach ($activeAssignments as $assignment) {
                 if ((int) $assignment->cash_drawer_id === (int) $targetDrawer->id && ! $keptTargetAssignment) {
@@ -150,26 +114,18 @@ class DemonstrationStaffOfficeSeeder extends Seeder
 
     }
 
-    private function labelUnidentifiedDemoOffices(): void
+    private function retireUnmappedDemoOffice(): void
     {
-        foreach ([
-            'SUC-05' => 'Oficina pendiente de identificar (SUC-05)',
-        ] as $code => $placeholderName) {
-            $branch = Branch::query()->where('code', $code)->first();
-
-            if (! $branch || (! str_starts_with($branch->name, 'Sucursal Demo') && $branch->name !== $placeholderName)) {
-                continue;
-            }
-
-            $hasOpenSession = CashSession::query()
-                ->where('status', 'open')
-                ->whereIn('cash_drawer_id', CashDrawer::query()->select('id')->where('branch_id', $branch->id))
-                ->exists();
-
-            $branch->update([
-                'name' => $placeholderName,
-                'is_active' => $hasOpenSession,
-            ]);
+        $branch = Branch::query()->where('code', 'SUC-05')->first();
+        if (! $branch || ! in_array($branch->name, [
+            'Sucursal Demo 05',
+            'Oficina pendiente de identificar (SUC-05)',
+            'Sucursal fuera de operación (SUC-05)',
+        ], true)) {
+            return;
         }
+
+        $branch->update(['name' => 'Sucursal fuera de operación (SUC-05)', 'is_active' => false]);
+        $branch->cashDrawers()->update(['is_active' => false]);
     }
 }

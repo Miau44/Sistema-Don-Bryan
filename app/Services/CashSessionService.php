@@ -41,6 +41,15 @@ class CashSessionService
                 throw ValidationException::withMessages(['cash_drawer_id' => 'La cuenta está inactiva.']);
             }
 
+            $existingOpenSession = CashSession::query()
+                ->where('user_id', $lockedUser->id)
+                ->where('status', 'open')
+                ->lockForUpdate()
+                ->first();
+            if ($existingOpenSession) {
+                throw ValidationException::withMessages(['cash_session' => 'Cierra tu jornada abierta antes de iniciar otra.']);
+            }
+
             $branch = $drawer->branch()->lockForUpdate()->firstOrFail();
             if (! $drawer->is_active || ! $branch->is_active) {
                 throw ValidationException::withMessages(['cash_drawer_id' => 'La caja o sucursal está inactiva.']);

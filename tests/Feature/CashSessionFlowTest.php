@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
+use App\Models\CashDrawer;
+use App\Models\CashDrawerAssignment;
 use App\Models\CashReceipt;
 use App\Models\CashSession;
 use App\Models\CashSessionCount;
@@ -15,6 +17,7 @@ use App\Services\CashReportService;
 use App\Services\CashSessionService;
 use App\Services\CashTransferService;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DemonstrationStaffOfficeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -239,12 +242,12 @@ class CashSessionFlowTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_five_confirmed_workers_only_open_their_assigned_cash_session(): void
+    public function test_six_confirmed_workers_only_open_their_assigned_cash_session(): void
     {
         $this->seed(DatabaseSeeder::class);
         $sessions = [];
         $workers = [];
-        foreach (range(1, 5) as $number) {
+        foreach (range(1, 6) as $number) {
             $worker = User::query()->where('email', sprintf('trabajador%02d@demo.local', $number))->firstOrFail();
             $drawer = $worker->assignedCashDrawers()->firstOrFail();
             $sessions[$number] = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '100.00');
@@ -264,6 +267,78 @@ class CashSessionFlowTest extends TestCase
         foreach ($sessions as $session) {
             $this->actingAs($admin)->get(route('cash-sessions.show', $session))->assertOk();
         }
+    }
+
+    public function test_reassigned_worker_can_only_close_an_open_session_on_a_retired_drawer(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $worker = User::query()->where('email', 'trabajador01@demo.local')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        $legacyBranch = Branch::query()->create(['code' => 'SUC-05', 'name' => 'Sucursal Demo 05', 'is_active' => true]);
+        $legacyDrawer = CashDrawer::query()->create(['branch_id' => $legacyBranch->id, 'code' => 'CAJA-01', 'name' => 'Caja principal', 'is_active' => true]);
+        $legacyDrawer->currencies()->syncWithoutDetaching(['BOB']);
+        $legacyBranch->update(['name' => 'Sucursal Demo 05', 'is_active' => true]);
+        $legacyDrawer->update(['is_active' => true]);
+
+        CashDrawerAssignment::query()->create([
+            'cash_drawer_id' => $legacyDrawer->id,
+            'user_id' => $worker->id,
+            'starts_at' => now()->subMinute(),
+            'assigned_by' => $admin->id,
+        ]);
+        $session = app(CashSessionService::class)->open($worker, $legacyDrawer->id, (string) Str::uuid(), '0.00');
+        $legacySnapshot = $session->branch_name_snapshot;
+
+        $this->seed(DemonstrationStaffOfficeSeeder::class);
+
+        $worker->refresh();
+        $assignedDrawer = $worker->assignedCashDrawers()->firstOrFail();
+        $this->assertSame('SUC-03', $assignedDrawer->branch->code);
+        $this->assertSame('CAJA-02', $assignedDrawer->code);
+        $this->assertDatabaseHas('branches', ['code' => 'SUC-05', 'name' => 'Sucursal fuera de operación (SUC-05)', 'is_active' => false]);
+        $this->assertDatabaseHas('cash_drawers', ['id' => $legacyDrawer->id, 'is_active' => false]);
+        $this->assertSame($legacySnapshot, $session->fresh()->branch_name_snapshot, 'La jornada conserva su sucursal histórica.');
+
+        $this->actingAs($worker)
+            ->get(route('cash-sessions.index'))
+            ->assertOk()
+            ->assertSee($session->branch_code_snapshot)
+            ->assertSee('Tienes una jornada abierta');
+        $this->get(route('cash-sessions.show', $session))
+            ->assertOk()
+            ->assertSee('los nuevos movimientos están deshabilitados');
+        $this->get(route('cash-receipts.create', $session))->assertForbidden();
+        $this->post(route('cash-sessions.movements.store', $session), [
+            'movement_type' => 'expense',
+            'movement_reason' => 'expense',
+            'amount' => '1.00',
+            'counterparty_selection' => 'other',
+            'other_person_name' => 'Persona externa',
+            'concept' => 'No debe registrarse en la caja anterior',
+            'idempotency_key' => (string) Str::uuid(),
+        ])->assertForbidden();
+
+        try {
+            app(CashSessionService::class)->open($worker, $assignedDrawer->id, (string) Str::uuid(), '0.00');
+            $this->fail('No debe abrir otra jornada antes de cerrar la actual.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('cash_session', $exception->errors());
+        }
+
+        $denominations = ['10' => 0, '20' => 0, '50' => 0, '100' => 0, '200' => 0, '0_5' => 0, '1' => 0, '2' => 0, '5' => 0];
+        $bundles = array_fill_keys(['10', '20', '50', '100', '200'], ['fajos' => 0, 'paquetes' => 0]);
+        $this->post(route('cash-sessions.close', $session), [
+            'denominations' => $denominations,
+            'bundles' => $bundles,
+            'handed_by_name' => 'Gabriela',
+            'handed_by_document' => '111',
+            'received_by_name' => 'Gerencia',
+            'received_by_document' => '222',
+            'closing_idempotency_key' => (string) Str::uuid(),
+        ])->assertRedirect(route('cash-sessions.show', $session));
+
+        $this->assertSame('closed', $session->fresh()->status);
+        $this->get(route('cash-sessions.show', $session))->assertOk();
     }
 
     public function test_manual_movement_form_records_only_real_cash_without_extra_approval_and_shows_ten_columns(): void
@@ -547,7 +622,7 @@ class CashSessionFlowTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
         $overview = app(CashOverviewService::class)->forManagement();
-        $this->assertCount(4, $overview['branches']);
+        $this->assertCount(6, $overview['branches']);
         $this->assertSame('0.00', $overview['totals']['BOB']['current']);
         $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
         $this->actingAs($admin)->get(route('cash-overview.index'))->assertOk()->assertSee('Sin saldo declarado');
