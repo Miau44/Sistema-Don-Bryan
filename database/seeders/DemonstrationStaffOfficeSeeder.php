@@ -17,7 +17,7 @@ class DemonstrationStaffOfficeSeeder extends Seeder
     private const STAFF = [
         1 => ['name' => 'Gabriela', 'branch' => 'SUC-03', 'drawer' => 'CAJA-01'],
         2 => ['name' => 'Sonia', 'branch' => 'SUC-02', 'drawer' => 'CAJA-01'],
-        3 => ['name' => 'Yuli', 'branch' => 'SUC-03', 'drawer' => 'CAJA-02'],
+        3 => ['name' => 'Yuli', 'branch' => 'SUC-07', 'drawer' => 'CAJA-01'],
         4 => ['name' => 'Dana', 'branch' => 'SUC-04', 'drawer' => 'CAJA-01'],
         5 => ['name' => 'Jesús', 'branch' => 'SUC-01', 'drawer' => 'CAJA-01'],
         6 => ['name' => 'Viki', 'branch' => 'SUC-06', 'drawer' => 'CAJA-01'],
@@ -29,6 +29,7 @@ class DemonstrationStaffOfficeSeeder extends Seeder
         'SUC-03' => 'Oficina Garita 2',
         'SUC-04' => 'Oficina Cementerio',
         'SUC-06' => 'Oficina Ceja 1',
+        'SUC-07' => 'Oficina Garita 3',
     ];
 
     public function run(): void
