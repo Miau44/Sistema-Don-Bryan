@@ -77,6 +77,7 @@ class CashReceiptPaymentService
                     'cash_movement_id' => $movement->id,
                     'recorded_by' => $user->id,
                     'payment_type' => 'installment',
+                    'payment_sequence' => ((int) $lockedReceipt->payments()->max('payment_sequence')) + 1,
                     'amount' => MoneyAmount::fromCents($amountCents),
                     'idempotency_key' => $idempotencyKey,
                     'paid_at' => now(),
@@ -162,6 +163,7 @@ class CashReceiptPaymentService
                     'cash_movement_id' => null,
                     'recorded_by' => $manager->id,
                     'payment_type' => 'management',
+                    'payment_sequence' => ((int) $lockedReceipt->payments()->max('payment_sequence')) + 1,
                     'amount' => MoneyAmount::fromCents($amountCents),
                     'idempotency_key' => $idempotencyKey,
                     'paid_at' => now(),
@@ -207,9 +209,9 @@ class CashReceiptPaymentService
             throw ValidationException::withMessages(['cash_session' => 'El abono debe registrarse en tu jornada abierta.']);
         }
 
-        $originCashDrawerId = $receipt->cashSession()->value('cash_drawer_id');
-        if ((int) $originCashDrawerId !== (int) $session->cash_drawer_id) {
-            throw ValidationException::withMessages(['cash_session' => 'El abono debe salir de la misma caja donde se registró la compra.']);
+        $originBranchId = $receipt->cashSession->cashDrawer->branch_id;
+        if ((int) $originBranchId !== (int) $session->cashDrawer->branch_id) {
+            throw ValidationException::withMessages(['cash_session' => 'El abono debe salir de una caja de la misma sucursal de la compra.']);
         }
 
         if (! $user->assignedCashDrawers()->whereKey($session->cash_drawer_id)->exists()) {

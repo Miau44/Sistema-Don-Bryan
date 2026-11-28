@@ -30,7 +30,7 @@
         <h3 class="text-lg font-semibold">Pagos registrados</h3>
         <div class="mt-3 overflow-x-auto">
             <table class="report-table">
-                <thead><tr><th>Tipo</th><th>Fecha y hora</th><th>Importe (Bs)</th><th>Responsable</th><th>Jornada</th><th>Movimiento</th></tr></thead>
+                <thead><tr><th>Tipo</th><th>Fecha y hora</th><th>Importe (Bs)</th><th>Responsable</th><th>Jornada</th><th>Movimiento</th><th>Comprobante</th></tr></thead>
                 <tbody>
                     @forelse($receipt->payments as $payment)
                         <tr>
@@ -40,9 +40,10 @@
                             <td>{{ $payment->recordedBy->name }}</td>
                             <td>{{ $payment->cashSession?->work_date?->format('d/m/Y') ?? 'Fuera de caja de sucursal' }}{{ $payment->cashSession ? ' · '.$payment->cashSession->cash_drawer_code_snapshot : '' }}</td>
                             <td>{{ $payment->cashMovement?->id ? 'MOV-'.str_pad((string) $payment->cashMovement->id, 8, '0', STR_PAD_LEFT) : ($payment->external_reference ?? 'Sin movimiento de caja') }}</td>
+                            <td><a class="text-orange-700 underline" href="{{ route('cash-receipts.payments.print', [$session, $receipt, $payment]) }}">{{ $payment->voucher_code }} · Imprimir</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="empty-cell">No hay pagos vinculados para este recibo.</td></tr>
+                        <tr><td colspan="7" class="empty-cell">No hay pagos vinculados para este recibo.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -63,7 +64,7 @@
                 <button class="button-primary mt-4" type="submit">Registrar pago</button>
             </form>
         @else
-            <p class="mt-8 rounded-xl bg-amber-50 p-4">Falta pagar: Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}. Abre la jornada vigente de esta caja para registrar el siguiente pago.</p>
+            <p class="mt-8 rounded-xl bg-amber-50 p-4">Falta pagar: Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}. Abre una jornada autorizada de esta sucursal para registrar el siguiente pago.</p>
         @endif
     @endif
 

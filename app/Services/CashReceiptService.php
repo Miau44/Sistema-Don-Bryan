@@ -134,6 +134,7 @@ class CashReceiptService
                         'cash_movement_id' => $movement->id,
                         'recorded_by' => $user->id,
                         'payment_type' => 'initial',
+                        'payment_sequence' => 1,
                         'amount' => MoneyAmount::fromCents($initialPaymentCents),
                         'idempotency_key' => $data['idempotency_key'],
                         'paid_at' => now(),

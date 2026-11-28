@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashReceipt;
+use App\Models\CashReceiptPayment;
 use App\Models\CashSession;
 use App\Services\CashReceiptService;
 use App\Services\CashReceiptPaymentService;
+use App\Services\MoneyAmount;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,9 +56,10 @@ class CashReceiptController extends Controller
         $this->authorizeReceipt($cashSession, $cashReceipt);
         $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'payments.cashSession', 'payments.recordedBy', 'payments.cashMovement']);
         $paymentSession = CashSession::query()
-            ->where('cash_drawer_id', $cashSession->cash_drawer_id)
+            ->whereHas('cashDrawer', fn ($query) => $query->where('branch_id', $cashSession->cashDrawer->branch_id))
             ->where('user_id', auth()->id())
             ->where('status', 'open')
+            ->whereHas('cashDrawer.assignments', fn ($query) => $query->where('user_id', auth()->id())->where('starts_at', '<=', now())->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now())))
             ->first();
 
         return view('cash-receipts.show', [
@@ -122,9 +125,37 @@ class CashReceiptController extends Controller
         return view('cash-receipts.thermal', ['receipt' => $cashReceipt]);
     }
 
+    public function printPayment(CashSession $cashSession, CashReceipt $cashReceipt, CashReceiptPayment $cashReceiptPayment): View
+    {
+        $this->authorizeReceipt($cashSession, $cashReceipt);
+        abort_unless((int) $cashReceiptPayment->cash_receipt_id === (int) $cashReceipt->id, 404);
+        $cashReceipt->load('identifier');
+        $cashReceiptPayment->load('recordedBy');
+
+        $paidCents = 0;
+        foreach ($cashReceipt->payments()->where('id', '<=', $cashReceiptPayment->id)->get(['amount']) as $payment) {
+            $paidCents += MoneyAmount::toCents($payment->amount);
+        }
+        $subtotalCents = MoneyAmount::toCents($cashReceipt->subtotal ?? $cashReceipt->cancelled_total);
+
+        return view('cash-receipts.payment-thermal', [
+            'receipt' => $cashReceipt,
+            'payment' => $cashReceiptPayment,
+            'voucherCode' => $cashReceiptPayment->voucher_code,
+            'paidAtPayment' => MoneyAmount::fromCents($paidCents),
+            'remainingAtPayment' => MoneyAmount::fromCents(max(0, $subtotalCents - $paidCents)),
+        ]);
+    }
+
     private function authorizeReceipt(CashSession $cashSession, CashReceipt $cashReceipt): void
     {
         abort_unless((int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
-        Gate::authorize('view', $cashSession);
+        if (Gate::allows('view', $cashSession)) {
+            return;
+        }
+
+        $user = auth()->user();
+        abort_unless($user->hasPermission('cajas.ver_asignada')
+            && $user->assignedCashDrawers()->where('branch_id', $cashSession->cashDrawer->branch_id)->exists(), 403);
     }
 }
