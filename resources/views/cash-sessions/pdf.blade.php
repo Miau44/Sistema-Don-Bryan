@@ -16,11 +16,11 @@
         .branch { margin-top: 1mm; font-size: 9pt; color: #DCE3EB; }
         .head-meta { font-size: 8pt; line-height: 1.55; }
         .head-date { font-size: 11pt; font-weight: bold; }
-        .meta-bar { width: 100%; margin-top: 2mm; border-collapse: collapse; background: #fff; }
+        .meta-bar { width: 100%; margin-top: 2mm; border-collapse: collapse; background: rgba(255,255,255,.76); }
         .meta-bar td { padding: 1.5mm 3mm; border: .2mm solid #DCE3EB; color: #243447; font-size: 7pt; }
         .meta-bar td + td { border-left-color: #e4e9ee; }
         .kpis { width: 100%; margin-top: 3mm; border-spacing: 2mm 0; table-layout: fixed; }
-        .kpis td { width: 20%; border: .3mm solid #DCE3EB; border-radius: 2.6mm; padding: 2.5mm 2.5mm; vertical-align: top; background: #fff; }
+        .kpis td { width: 20%; border: .3mm solid #DCE3EB; border-radius: 2.6mm; padding: 2.5mm 2.5mm; vertical-align: top; background: rgba(255,255,255,.76); }
         .kpis td:nth-child(1) { border-left: 1.2mm solid #1E293B; }
         .kpis td:nth-child(2) { border-left: 1.2mm solid #FF5A1F; }
         .kpis td:nth-child(3), .kpis td:nth-child(4) { border-left: 1.2mm solid #15803D; }
@@ -28,13 +28,13 @@
         .value { display: block; margin: 1.2mm 0 .7mm; font-size: 13pt; font-weight: bold; }
         .subvalue { color: #68716c; font-size: 6.5pt; }
         .section { margin-top: 2.3mm; }
-        .section-title { padding: 0 0 1.2mm 2.3mm; border-bottom: .25mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; background: #fff; color: #1E293B; font-size: 9pt; font-weight: bold; text-transform: uppercase; letter-spacing: .25pt; }
+        .section-title { padding: 0 0 1.2mm 2.3mm; border-bottom: .25mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; background: rgba(255,255,255,.76); color: #1E293B; font-size: 9pt; font-weight: bold; text-transform: uppercase; letter-spacing: .25pt; }
         .section-title .number { display: inline-block; min-width: 6mm; color: #FF5A1F; }
         .section-note { margin-top: 1mm; color: #68716c; font-size: 6.5pt; }
         table.data { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
         .data th, .data td { border: .2mm solid #DCE3EB; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
         .data th { background: #1E293B; color: #fff; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
-        .data td { background: #fff; font-size: 7.3pt; }
+        .data td { background: rgba(255,255,255,.72); font-size: 7.3pt; }
         .data tfoot th { background: #EAF0F5; color: #243447; }
         .num { text-align: right; white-space: nowrap; }
         .center { text-align: center; }
@@ -45,39 +45,41 @@
         .summary-col { width: 49%; padding-right: 1.5mm; }
         .count-col { width: 51%; padding-left: 1.5mm; }
         .summary-grid { width: 100%; margin-top: 1mm; border-collapse: collapse; table-layout: fixed; }
-        .summary-grid td { width: 33.33%; padding: 1.25mm 1.2mm; border-bottom: .2mm solid #e0e6eb; vertical-align: top; background: #fff; }
+        .summary-grid td { width: 33.33%; padding: 1.25mm 1.2mm; border-bottom: .2mm solid #e0e6eb; vertical-align: top; background: rgba(255,255,255,.72); }
         .summary-grid .slabel { display: block; color: #68716c; font-size: 6.2pt; }
         .summary-grid strong { display: block; margin-top: .4mm; font-size: 7.5pt; }
         .summary-difference { background: #e8f6f3 !important; color: #007b73; font-weight: bold; }
-        .compact th, .compact td { padding: .8mm 1mm; }
+        .compact th, .compact td { padding: .35mm .8mm; }
         .closure { display: table; width: 100%; margin-top: 2mm; border-top: .35mm solid #DCE3EB; padding-top: 1.5mm; table-layout: fixed; page-break-inside: avoid; }
         .closure-left, .closure-right { display: table-cell; vertical-align: top; }
         .closure-left { width: 63%; padding-right: 4mm; }
         .closure-right { width: 37%; text-align: right; }
         .closure-title { font-size: 8pt; font-weight: bold; text-transform: uppercase; }
         .closure p { margin-top: 1mm; }
-        .signatures { display: table; width: 100%; table-layout: fixed; margin-top: 3mm; page-break-inside: avoid; }
+        .signatures { display: table; width: 100%; table-layout: fixed; margin-top: 1.5mm; page-break-inside: avoid; }
         .signature { display: table-cell; width: 33.33%; padding: 0 10mm; text-align: center; vertical-align: bottom; }
-        .signature-line { height: 12mm; border-bottom: .25mm solid #64748B; margin-bottom: 1mm; }
+        .signature-line { height: 8mm; border-bottom: .25mm solid #64748B; margin-bottom: 1mm; }
         .signature strong, .signature span { display: block; }
         .signature span { color: #68716c; font-size: 6.4pt; margin-top: .5mm; }
-        .closure { background: #fff; padding: 1.7mm 2.5mm 1.5mm; border: .2mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; }
+        .closure { background: rgba(255,255,255,.72); padding: 1.7mm 2.5mm 1.5mm; border: .2mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; }
         .closure-title { color: #1E293B; }
         .summary-col, .count-col { background: transparent; }
-        .data tr:nth-child(even) td, .report-table tr:nth-child(even) td { background: #F7F9FB; }
+        .data tr:nth-child(even) td, .report-table tr:nth-child(even) td { background: rgba(247,249,251,.74); }
         .report-table { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
         .report-table th, .report-table td { border: .2mm solid #DCE3EB; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
         .report-table th { background: #1E293B; color: #fff; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
-        .report-table td { background: #fff; font-size: 7.3pt; }
+        .report-table td { background: rgba(255,255,255,.72); font-size: 7.3pt; }
         .warning { color: #B91C1C; }
-        .watermark { position: fixed; z-index: -1; display: block; }
-        .watermark-symbol { top: 430px; left: 390px; width: 410px; height: 410px; }
-        .watermark-pot { top: 625px; right: 38px; width: 140px; height: 186px; }
+        .watermark { position: fixed; z-index: 0; display: block; }
+        .watermark-symbol { top: 82mm; left: 120mm; width: 180mm; height: auto; }
+        .watermark-pot { top: 154mm; right: 20mm; width: 96mm; height: auto; }
+        .report-content { position: relative; z-index: 1; }
     </style>
 </head>
 <body>
     <img class="watermark watermark-symbol" src="{{ public_path('images/pdf-watermarks/simbolo_verde_marca_de_agua.png') }}" alt="">
     <img class="watermark watermark-pot" src="{{ public_path('images/pdf-watermarks/olla_de_monedas_marca_de_agua.png') }}" alt="">
+    <div class="report-content">
     @php
         $bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
         $bobCount = $session->counts->firstWhere('currency_code', 'BOB');
@@ -105,11 +107,15 @@
     <table class="meta-bar"><tr><td><strong>{{ $session->branch_code_snapshot }}</strong></td><td>{{ $session->cash_drawer_name_snapshot }}</td><td>Responsable: {{ $session->user->name }}</td><td style="text-align:right">Cifras expresadas en bolivianos (Bs)</td></tr></table>
 
     <table class="kpis"><tr>
-        <td><span class="label">Saldo inicial declarado</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong><span class="subvalue">{{ $session->balances->firstWhere('currency_code', 'BOB')?->inherited_amount !== null ? 'Saldo heredado y diferencia declarada' : 'Declarado por trabajador · sin saldo demo' }}</span></td>
+        @if($session->status === 'closed')
+            <td><span class="label">Dinero que debería haber en caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_theoretical) }}</strong></td>
+        @else
+            <td><span class="label">Saldo inicial declarado</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong><span class="subvalue">{{ $session->balances->firstWhere('currency_code', 'BOB')?->inherited_amount !== null ? 'Saldo heredado y diferencia declarada' : 'Declarado por trabajador · sin saldo demo' }}</span></td>
+        @endif
         <td><span class="label">Valor de compras del día</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong><span class="subvalue">{{ $bob_receipts->count() }} compra(s) · {{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</span></td>
         <td><span class="label">Pagos realizados hoy desde caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong><span class="subvalue">Importes descontados de la caja en esta jornada</span></td>
-        <td><span class="label">Dinero disponible según caja</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong></td>
-        <td><span class="label">Diferencia de arqueo</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($bobCount?->difference_amount ?? '0.00') }}</strong><span class="subvalue">{{ $bobCount ? 'Teórico y contado registrados' : 'Pendiente de cierre y conteo' }}</span></td>
+        <td><span class="label">{{ $session->status === 'closed' ? 'Dinero contado al cerrar' : 'Dinero disponible según caja' }}</span><strong class="value">{{ $session->status === 'closed' && $cash_counted === null ? 'Sin conteo' : 'Bs '.\App\Services\MoneyAmount::localized($cash_real) }}</strong></td>
+        <td><span class="label">{{ $session->status === 'closed' ? 'Diferencia del cierre' : 'Diferencia de arqueo' }}</span><strong class="value {{ $cash_close_difference !== null && \App\Services\MoneyAmount::signedCents($cash_close_difference) !== 0 ? 'warning' : '' }}">{{ $session->status === 'closed' ? ($cash_close_difference !== null ? 'Bs '.\App\Services\MoneyAmount::localized($cash_close_difference) : 'No calculable') : ($bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->difference_amount) : 'Pendiente') }}</strong><span class="subvalue">{{ $cash_count_rectification ? 'Conteo rectificado por administración' : ($bobCount ? 'Teórico y contado registrados' : 'Pendiente de cierre y conteo') }}</span></td>
     </tr></table>
 
     <section class="section">
@@ -155,9 +161,9 @@
             <table class="summary-grid"><tbody>
                 <tr><td><span class="slabel">Saldo inicial</span><strong>Bs {{ \App\Services\MoneyAmount::localized($bob['opening']) }}</strong></td><td><span class="slabel">Valor compras del día</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong></td><td><span class="slabel">Pagos realizados hoy desde caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</strong></td></tr>
                 <tr><td><span class="slabel">Otros egresos / gastos</span><strong>Bs {{ \App\Services\MoneyAmount::localized($manual_totals['expense']) }}</strong></td><td><span class="slabel">Recibido de sucursales</span><strong>Bs {{ \App\Services\MoneyAmount::localized($transfer_totals['received']) }}</strong></td><td><span class="slabel">Otros ingresos</span><strong>Bs {{ \App\Services\MoneyAmount::localized($manual_totals['income']) }}</strong></td></tr>
-                <tr><td><span class="slabel">Dinero que debemos a clientes</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong></td><td><span class="slabel">Dinero disponible según caja</span><strong>Bs {{ \App\Services\MoneyAmount::localized($cash_real) }}</strong></td></tr>
+                <tr><td><span class="slabel">Dinero que debemos a clientes</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong></td><td><span class="slabel">{{ $session->status === 'closed' ? 'Dinero contado al cerrar' : 'Dinero disponible según caja' }}</span><strong>{{ $session->status === 'closed' && $cash_counted === null ? 'Sin conteo' : 'Bs '.\App\Services\MoneyAmount::localized($cash_real) }}</strong></td></tr>
                 <tr><td colspan="2"><span class="slabel">Pagos acumulados al corte</span><strong>Bs {{ \App\Services\MoneyAmount::localized($pending_totals['paid_accumulated']) }}</strong></td><td><span class="slabel">Gramos comprados del día</span><strong>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</strong></td></tr>
-                <tr><td colspan="3" class="summary-difference"><span class="slabel">Diferencia del arqueo</span><strong>{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->difference_amount) : 'Pendiente' }}</strong></td></tr>
+                <tr><td colspan="3" class="summary-difference"><span class="slabel">{{ $session->status === 'closed' ? 'Diferencia del cierre' : 'Diferencia del arqueo' }}</span><strong class="{{ $cash_close_difference !== null && \App\Services\MoneyAmount::signedCents($cash_close_difference) !== 0 ? 'warning' : '' }}">{{ $session->status === 'closed' ? ($cash_close_difference !== null ? 'Bs '.\App\Services\MoneyAmount::localized($cash_close_difference) : 'No calculable') : ($bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->difference_amount) : 'Pendiente') }}</strong></td></tr>
             </tbody></table>
         </section>
 
@@ -190,7 +196,10 @@
                     @endforeach
                     <tr><th colspan="5">Subtotal billetes (Bs)</th><th class="num">{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents)) }}</th></tr>
                     <tr><th colspan="5">Subtotal monedas (Bs)</th><th class="num">{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($coinsCents)) }}</th></tr>
-                    <tr><th colspan="5">Total contado</th><th class="num">Bs {{ $bobCount ? \App\Services\MoneyAmount::localized($bobCount->counted_amount) : '—' }}</th></tr>
+                    <tr><th colspan="5">Total contado originalmente</th><th class="num">{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->counted_amount) : '—' }}</th></tr>
+                    @if($cash_count_rectification)
+                        <tr><th colspan="5">Conteo vigente rectificado</th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</th></tr>
+                    @endif
                 </tbody>
             </table>
         </section>
@@ -202,7 +211,17 @@
             <div class="closure-title">Cierre y trazabilidad</div>
             @if($session->status === 'closed')
                 <p>Jornada cerrada el {{ $session->closed_at?->format('d/m/Y H:i') }} · Confirmada por {{ $session->closedBy?->name ?? '—' }}.</p>
-                @if($session->close_observations)<p class="section-note"><strong>Observaciones:</strong> {{ $session->close_observations }}</p>@endif
+                @if($session->close_observations)<p class="section-note"><strong>Observaciones del cierre:</strong> {{ $session->close_observations }}</p>@endif
+                @if($bobCount && \App\Services\MoneyAmount::signedCents($bobCount->difference_amount) !== 0)
+                    <p class="section-note warning"><strong>Diferencia registrada:</strong> Bs {{ \App\Services\MoneyAmount::localized($cash_close_difference ?? $bobCount->difference_amount) }}.
+                        @if($bobCount->difference_confirmed_at)
+                            Confirmada por {{ $bobCount->differenceConfirmedBy?->name ?? 'usuario '.$bobCount->difference_confirmed_by }} el {{ $bobCount->difference_confirmed_at->format('d/m/Y H:i') }}.
+                        @else
+                            Sin confirmación expresa guardada en este registro histórico.
+                        @endif
+                    </p>
+                @endif
+                @if($cash_count_rectification)<p class="section-note warning"><strong>Rectificación auditada:</strong> Bs {{ \App\Services\MoneyAmount::localized($cash_count_rectification->previous_counted_amount) }} → Bs {{ \App\Services\MoneyAmount::localized($cash_count_rectification->corrected_counted_amount) }} · {{ $cash_count_rectification->reason }} · {{ $cash_count_rectification->rectifiedBy->name }} · {{ $cash_count_rectification->rectified_at->format('d/m/Y H:i') }}.</p>@endif
             @else
                 <p class="warning">Jornada abierta · El cierre, arqueo y observaciones están pendientes.</p>
             @endif
@@ -218,5 +237,6 @@
         <div class="signature"><div class="signature-line"></div><strong>{{ $bobCount?->received_by_name ?? 'Pendiente de recepción' }}</strong><span>Recepción y revisión</span></div>
         <div class="signature"><div class="signature-line"></div><strong>Sello</strong><span>Comercializadora</span></div>
     </section>
+    </div>
 </body>
 </html>
