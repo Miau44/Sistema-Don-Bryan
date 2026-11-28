@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\CashReceipt;
 use App\Models\CashReceiptPayment;
+use App\Models\CashDrawer;
 use App\Models\CashSession;
 use App\Models\CashTransferRequest;
 use App\Models\InternalIdentifier;
@@ -27,6 +28,89 @@ use Tests\TestCase;
 class CashReceiptFlowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_branch_pending_survives_three_days_and_payments_get_distinct_thermal_vouchers(): void
+    {
+        [$firstWorker, $dayOne] = $this->openSession('35000.00');
+        $branchId = $dayOne->cashDrawer->branch_id;
+        $receipt = $this->receipt($dayOne, $firstWorker, [
+            'weight_total' => '50.000000', 'price_per_gram' => '700.000000',
+            'payment_option' => 'partial', 'initial_payment_amount' => '10000.00',
+        ]);
+        $this->assertSame('35000.00', $receipt->subtotal);
+        $this->assertSame('25000.00', $receipt->remaining_amount);
+        $firstPayment = $receipt->payments()->firstOrFail();
+        $this->assertSame($receipt->identifier->code.'-A', $firstPayment->voucher_code);
+        app(CashClosureService::class)->close($dayOne, $firstWorker, ['BOB' => '25000.00'], null, (string) Str::uuid(), null);
+
+        $secondWorker = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
+        $secondDrawer = CashDrawer::query()->create(['branch_id' => $branchId, 'code' => 'CAJA-SEGUNDA', 'name' => 'Segunda caja', 'is_active' => true]);
+        $secondDrawer->currencies()->attach('BOB');
+        $secondDrawer->assignments()->create(['user_id' => $secondWorker->id, 'starts_at' => now()->subMinute()]);
+        $this->travelTo(now()->addDay()->startOfDay()->addHours(9));
+        $dayTwo = app(CashSessionService::class)->open($secondWorker, $secondDrawer->id, (string) Str::uuid(), '15000.00');
+        $this->actingAs($secondWorker)->get(route('cash-sessions.show', $dayTwo))->assertOk()->assertSee($receipt->identifier->code)->assertSee('25.000,00');
+        $this->get(route('cash-receipts.show', [$dayOne, $receipt]))->assertOk()->assertSee('Registrar pago');
+        $reportTwoBefore = app(CashReportService::class)->forSession($dayTwo);
+        $this->assertSame(1, $reportTwoBefore['pending_totals']['count']);
+        $this->assertSame('0.00', $reportTwoBefore['receipt_totals']['purchase_value']);
+
+        $key = (string) Str::uuid();
+        $paymentTwo = app(CashReceiptPaymentService::class)->recordInstallment($receipt, $dayTwo, $secondWorker, '15000.00', $key);
+        $retry = app(CashReceiptPaymentService::class)->recordInstallment($receipt, $dayTwo, $secondWorker, '15000.00', $key);
+        $this->assertSame($paymentTwo->id, $retry->id);
+        $this->assertSame($receipt->identifier->code.'-B', $paymentTwo->voucher_code);
+        $this->assertSame('10000.00', $receipt->fresh()->remaining_amount);
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($dayTwo)['BOB']['theoretical']);
+        $this->assertSame(1, $dayTwo->movements()->where('source_type', 'receipt_payment')->count());
+        $this->assertSame('15000.00', collect(app(CashReportService::class)->forSession($dayTwo)['movement_history'])->firstWhere('detail', 'Abono a compra pendiente')['installment_payment']);
+        $this->assertSame('0.00', app(CashReportService::class)->forSession($dayTwo)['receipt_totals']['purchase_value']);
+        app(CashClosureService::class)->close($dayTwo, $secondWorker, ['BOB' => '0.00'], null, (string) Str::uuid(), null);
+
+        $this->travelTo(now()->addDay()->startOfDay()->addHours(9));
+        $dayThree = app(CashSessionService::class)->open($firstWorker, $dayOne->cash_drawer_id, (string) Str::uuid(), '25000.00');
+        $this->actingAs($firstWorker)->get(route('cash-sessions.show', $dayThree))->assertOk()->assertSee($receipt->identifier->code)->assertSee('10.000,00');
+        $paymentThree = app(CashReceiptPaymentService::class)->recordInstallment($receipt, $dayThree, $firstWorker, '10000.00', (string) Str::uuid());
+        $this->assertSame($receipt->identifier->code.'-C', $paymentThree->voucher_code);
+        $this->assertSame('Pagado', $receipt->fresh()->payment_status);
+        $this->assertSame('0.00', $receipt->fresh()->remaining_amount);
+        $this->assertSame(1, CashReceipt::query()->count());
+        $this->assertSame(3, CashReceiptPayment::query()->count());
+        $this->assertSame('0.00', app(CashReportService::class)->forSession($dayThree)['receipt_totals']['purchase_value']);
+        $this->assertCount(0, app(CashReportService::class)->forSession($dayThree)['pending_receipts']);
+        $this->assertCount(1, app(CashReportService::class)->forSession($dayThree, 'paid')['control_receipts']);
+        $historical = app(CashReportService::class)->forSession($dayOne->fresh());
+        $this->assertSame('25000.00', $historical['pending_totals']['amount']);
+        $this->assertSame('10000.00', $historical['receipt_totals']['paid']);
+        $this->assertSame('35000.00', $historical['receipt_totals']['purchase_value']);
+        $managerPaid = app(CashReceiptPendingService::class)->forManagement(['status' => 'paid']);
+        $managerPending = app(CashReceiptPendingService::class)->forManagement(['status' => 'pending']);
+        $this->assertTrue($managerPaid['receipts']->getCollection()->contains('id', $receipt->id));
+        $this->assertFalse($managerPending['receipts']->getCollection()->contains('id', $receipt->id));
+
+        foreach ([[$firstPayment, '-A', 'PENDIENTE'], [$paymentTwo, '-B', 'PENDIENTE'], [$paymentThree, '-C', 'PAGADO']] as [$payment, $suffix, $state]) {
+            $html = $this->get(route('cash-receipts.payments.print', [$dayOne, $receipt, $payment]))->assertOk()->getContent();
+            $this->assertSame(2, substr_count($html, '<article class="slip'));
+            $archive = strpos($html, 'COPIA REGISTRO / ARCHIVO');
+            $this->assertNotFalse($archive);
+            $this->assertStringNotContainsString($receipt->identifier->code, substr($html, 0, $archive));
+            $this->assertStringContainsString($receipt->identifier->code.$suffix, substr($html, $archive));
+            $this->assertStringContainsString($state, $html);
+        }
+    }
+
+    public function test_purchase_without_initial_money_gets_voucher_a_on_its_first_later_payment(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker, ['payment_option' => 'none']);
+        $this->assertSame(0, $receipt->payments()->count());
+
+        $payment = app(CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $worker, '25.00', (string) Str::uuid());
+
+        $this->assertSame(1, $payment->payment_sequence);
+        $this->assertSame($receipt->identifier->code.'-A', $payment->voucher_code);
+        $this->assertSame(1, $receipt->payments()->count());
+    }
 
     public function test_decimal_product_is_exact_and_rounds_to_cents(): void
     {

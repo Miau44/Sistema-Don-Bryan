@@ -73,6 +73,19 @@ if ($applicationDatabase !== $database) {
 }
 
 $pdo->exec("USE `{$database}`");
+if ($command === 'age-closed-sessions') {
+    $email = $argv[3] ?? '';
+    if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        fwrite(STDERR, "Se requiere el correo del trabajador de prueba.\n");
+        exit(24);
+    }
+    // Only the isolated E2E database can reach this fixture helper.
+    $query = $pdo->prepare("UPDATE cash_sessions SET work_date = DATE_SUB(work_date, INTERVAL 1 DAY) WHERE status = 'closed' AND cash_drawer_id IN (SELECT cash_drawer_id FROM cash_drawer_assignments WHERE user_id = (SELECT id FROM users WHERE email = ?))");
+    $query->execute([$email]);
+    fwrite(STDOUT, json_encode(['aged_sessions' => $query->rowCount()], JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
 if ($command === 'balance') {
     $sessionId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
     if (! $sessionId) {
