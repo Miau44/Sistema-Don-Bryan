@@ -54,6 +54,11 @@ class CashReceipt extends Model
         return $this->hasMany(CashReceiptPayment::class)->orderBy('paid_at')->orderBy('id');
     }
 
+    public function items(): HasMany
+    {
+        return $this->hasMany(CashReceiptItem::class, 'cash_receipt_id')->orderBy('position')->orderBy('id');
+    }
+
     public function getRemainingAmountAttribute(): string
     {
         $subtotalCents = MoneyAmount::toCents($this->subtotal ?? $this->cancelled_total ?? '0.00');
