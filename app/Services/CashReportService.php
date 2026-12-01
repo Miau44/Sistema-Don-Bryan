@@ -36,6 +36,7 @@ class CashReportService
                 'recordedBy',
                 'currency',
                 'cashMovement',
+                'items',
                 'payments' => fn ($payments) => $payments->where('paid_at', '<=', $cutoff),
             ])->orderBy('created_at')->orderBy('id'),
             'transferRequests' => fn ($query) => $query->with(['counterpartyBranch', 'creator', 'reviewer', 'pairedRequest'])->orderBy('created_at')->orderBy('id'),

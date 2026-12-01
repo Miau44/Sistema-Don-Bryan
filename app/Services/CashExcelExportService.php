@@ -44,7 +44,7 @@ class CashExcelExportService
         $this->text($sheet, 'A3', 'Dinero disponible según caja Bs '.MoneyAmount::localized($report['cash_real']).' · Dinero que debemos a clientes Bs '.MoneyAmount::localized($report['pending_totals']['amount']).' · Dinero que falta conseguir Bs '.MoneyAmount::localized($report['cash_to_get']));
         $sheet->mergeCells('A5:N5');
         $this->text($sheet, 'A5', 'COMPRAS DE ORO Y RECIBOS');
-        $headers = ['Código (recibo)', 'Cliente', 'Procedencia', 'Peso (g)', 'Precio / g (Bs)', 'Subtotal (Bs)', 'Fecha', 'Hora', 'Pago acumulado (g)', 'Pago acumulado (Bs)', 'Pagado (Bs)', 'Pendiente (Bs)', 'Ley (%)', 'Estado'];
+        $headers = ['Código (recibo)', 'Cliente', 'Procedencia', 'Peso total (g)', 'Precio promedio / g (Bs)', 'Subtotal (Bs)', 'Fecha', 'Hora', 'Pago acumulado (g)', 'Pago acumulado (Bs)', 'Pagado (Bs)', 'Pendiente (Bs)', 'Ley promedio ponderada (%)', 'Estado'];
         foreach ($headers as $index => $header) {
             $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).'6', $header);
         }
@@ -172,7 +172,7 @@ class CashExcelExportService
                 $bundleCounts = $count->denomination_bundles ?? [];
                 $notesCents = 0;
                 $coinsCents = 0;
-                foreach (['Denominación', 'Cantidad manual', 'Fajos', 'Paquetes', 'Total piezas', 'Importe (Bs)'] as $columnIndex => $header) {
+                foreach (['Denominación', 'Sueltos', 'Fajos', 'Paquetes', 'Total piezas', 'TOTAL (BS)'] as $columnIndex => $header) {
                     $this->text($sheet, Coordinate::stringFromColumnIndex($columnIndex + 1).$row, $header);
                 }
                 $row++;

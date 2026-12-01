@@ -122,7 +122,7 @@
         <div class="section-title"><span class="number">01</span>Operaciones y recibos <span style="float:right" class="muted">Compras Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }} · Pagos hoy Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</span></div>
         <table class="data">
             <colgroup><col style="width:11%"><col style="width:8%"><col style="width:9%"><col style="width:6%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:4%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:6%"><col style="width:5%"></colgroup>
-            <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acum. (g)</th><th>Pago acum. (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley (%)</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio promedio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acum. (g)</th><th>Pago acum. (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley promedio ponderada (%)</th><th>Estado</th></tr></thead>
             <tbody>
                 @forelse($bob_receipts as $receipt)
                     <tr><td>{{ $receipt->identifier->code }}</td><td>{{ $receipt->customer_name ?? 'Histórico' }}</td><td>{{ $receipt->origin ?? '—' }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td><td class="center">{{ $receipt->created_at->format('d/m/Y') }}</td><td class="center">{{ $receipt->created_at->format('H:i') }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid_cumulative']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['pending']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>{{ $receipt_running[$receipt->id]['payment_status'] }}</td></tr>
@@ -170,7 +170,7 @@
         <section class="column count-col">
             <div class="section-title"><span class="number">04</span>Conteo de efectivo en Bs</div>
             <table class="data compact">
-                <thead><tr><th>Denominación</th><th class="num">Manual</th><th class="num">Fajos</th><th class="num">Paquetes</th><th class="num">Total piezas</th><th class="num">Importe (Bs)</th></tr></thead>
+                <thead><tr><th>Denominación</th><th class="num">Sueltos</th><th class="num">Fajos</th><th class="num">Paquetes</th><th class="num">Total piezas</th><th class="num">TOTAL (BS)</th></tr></thead>
                 <tbody>
                     @php($notesCents = 0)
                     @php($coinsCents = 0)
@@ -196,6 +196,7 @@
                     @endforeach
                     <tr><th colspan="5">Subtotal billetes (Bs)</th><th class="num">{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents)) }}</th></tr>
                     <tr><th colspan="5">Subtotal monedas (Bs)</th><th class="num">{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($coinsCents)) }}</th></tr>
+                    <tr><th colspan="5">Total por denominación (Bs)</th><th class="num">{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($notesCents + $coinsCents)) }}</th></tr>
                     <tr><th colspan="5">Total contado originalmente</th><th class="num">{{ $bobCount ? 'Bs '.\App\Services\MoneyAmount::localized($bobCount->counted_amount) : '—' }}</th></tr>
                     @if($cash_count_rectification)
                         <tr><th colspan="5">Conteo vigente rectificado</th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</th></tr>
