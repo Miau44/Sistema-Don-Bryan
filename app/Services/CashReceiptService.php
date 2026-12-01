@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 
 class CashReceiptService
 {
@@ -21,19 +23,20 @@ class CashReceiptService
         private readonly AuditLogger $audit,
     ) {}
 
-    /** @param array{operation_type?: string, currency_code?: string, weight_total: string, price_per_gram: string, gold_purity: string, customer_name: string, origin: string, payment_option: string, initial_payment_amount?: ?string, idempotency_key: string} $data */
+    /** @param array<string, mixed> $data */
     public function create(CashSession $session, User $user, array $data): CashReceipt
     {
         $data['operation_type'] ??= 'purchase';
         $data['currency_code'] ??= 'BOB';
-        $weight = $this->normalizeDecimal($data['weight_total'], 6, 'weight_total');
-        $price = $this->normalizeDecimal($data['price_per_gram'], 6, 'price_per_gram');
-        $purity = $this->normalizeDecimal($data['gold_purity'], 6, 'gold_purity');
-        try {
-            $subtotalCents = MoneyAmount::multiplyDecimalsToCents($weight, $price);
-        } catch (InvalidArgumentException $exception) {
-            throw ValidationException::withMessages(['weight_total' => 'El subtotal supera el límite monetario permitido.']);
-        }
+        $normalizedItems = $this->normalizeItems($data);
+        $data['items'] = $normalizedItems['rows'];
+        $data['weight_total'] = $normalizedItems['weight_total'];
+        $data['price_per_gram'] = $normalizedItems['price_per_gram'];
+        $data['gold_purity'] = $normalizedItems['gold_purity'];
+        $weight = $normalizedItems['weight_total'];
+        $price = $normalizedItems['price_per_gram'];
+        $purity = $normalizedItems['gold_purity'];
+        $subtotalCents = $normalizedItems['subtotal_cents'];
         $paymentOption = $data['payment_option'] ?? '';
         $initialPaymentCents = match ($paymentOption) {
             'full' => $subtotalCents,
@@ -80,7 +83,7 @@ class CashReceiptService
                 if ($existing) {
                     $this->assertSameRequest($existing, $lockedSession, $user, $data, $weight, $price, $purity, $initialPaymentCents);
 
-                    return $existing->load(['identifier', 'cashMovement']);
+                    return $existing->load(['identifier', 'cashMovement', 'items']);
                 }
 
                 $this->assertCanCreate($lockedSession, $user, $data['currency_code']);
@@ -112,6 +115,16 @@ class CashReceiptService
                     'idempotency_key' => $data['idempotency_key'],
                     'status' => 'confirmed',
                 ]);
+
+                foreach ($data['items'] as $position => $item) {
+                    $receipt->items()->create([
+                        'position' => $position + 1,
+                        'weight_grams' => $item['weight_grams'],
+                        'gold_purity' => $item['gold_purity'],
+                        'price_per_gram' => $item['price_per_gram'],
+                        'subtotal' => $item['subtotal'],
+                    ]);
+                }
 
                 $movement = null;
                 if ($initialPaymentCents > 0) {
@@ -160,7 +173,7 @@ class CashReceiptService
                     ]);
                 }
 
-                return $receipt->load(['identifier', 'cashMovement']);
+                return $receipt->load(['identifier', 'cashMovement', 'items']);
             }, 5);
         } catch (QueryException $exception) {
             $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
@@ -172,11 +185,90 @@ class CashReceiptService
             if ($existing) {
                 $this->assertSameRequest($existing, $session, $user, $data, $weight, $price, $purity, $initialPaymentCents);
 
-                return $existing->load(['identifier', 'cashMovement']);
+                return $existing->load(['identifier', 'cashMovement', 'items']);
             }
 
             throw $exception;
         }
+    }
+
+    /** @return array{rows: array<int, array{weight_grams: string, gold_purity: string, price_per_gram: string, subtotal: string}>, weight_total: string, price_per_gram: string, gold_purity: string, subtotal_cents: int} */
+    private function normalizeItems(array $data): array
+    {
+        $sourceItems = $data['items'] ?? [[
+            'weight_grams' => $data['weight_total'] ?? '',
+            'gold_purity' => $data['gold_purity'] ?? '',
+            'price_per_gram' => $data['price_per_gram'] ?? '',
+        ]];
+        if (! is_array($sourceItems) || $sourceItems === []) {
+            throw ValidationException::withMessages(['items' => 'Agrega al menos un item a la compra.']);
+        }
+
+        $rows = [];
+        $weightTotal = BigDecimal::of('0');
+        $weightedPurity = BigDecimal::of('0');
+        $subtotalCents = 0;
+        foreach (array_values($sourceItems) as $index => $source) {
+            if (! is_array($source)) {
+                throw ValidationException::withMessages(['items.'.$index => 'El item de oro no es valido.']);
+            }
+            $weightKey = array_key_exists('weight_grams', $source) ? 'weight_grams' : 'weight_total';
+            $weight = $this->normalizeDecimal((string) ($source[$weightKey] ?? ''), 6, 'items.'.$index.'.weight_grams');
+            $price = $this->normalizeDecimal((string) ($source['price_per_gram'] ?? ''), 6, 'items.'.$index.'.price_per_gram');
+            $purity = $this->normalizeDecimal((string) ($source['gold_purity'] ?? ''), 6, 'items.'.$index.'.gold_purity');
+            if (! $this->isPositive($weight)) {
+                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El peso debe ser mayor que cero.']);
+            }
+            if (! $this->isPositive($price)) {
+                throw ValidationException::withMessages(['items.'.$index.'.price_per_gram' => 'El precio por gramo debe ser mayor que cero.']);
+            }
+            if ($this->exceedsPurityRange($purity)) {
+                throw ValidationException::withMessages(['items.'.$index.'.gold_purity' => 'La ley debe estar entre 0 y 100 por ciento.']);
+            }
+
+            try {
+                $itemSubtotalCents = MoneyAmount::multiplyDecimalsToCents($weight, $price);
+            } catch (InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item supera el limite permitido.']);
+            }
+            if ($itemSubtotalCents <= 0) {
+                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item debe ser mayor que cero.']);
+            }
+            if ($subtotalCents > MoneyAmount::MAX_CENTS - $itemSubtotalCents) {
+                throw ValidationException::withMessages(['items' => 'El valor total supera el limite permitido.']);
+            }
+
+            $subtotalCents += $itemSubtotalCents;
+            $weightDecimal = BigDecimal::of($weight);
+            $weightTotal = $weightTotal->plus($weightDecimal);
+            $weightedPurity = $weightedPurity->plus($weightDecimal->multipliedBy($purity));
+            $rows[] = [
+                'weight_grams' => $weight,
+                'gold_purity' => $purity,
+                'price_per_gram' => $price,
+                'subtotal' => MoneyAmount::fromCents($itemSubtotalCents),
+            ];
+        }
+
+        if ($weightTotal->compareTo(BigDecimal::of('1000000000000')) >= 0) {
+            throw ValidationException::withMessages(['items' => 'El peso total supera el maximo permitido.']);
+        }
+
+        return [
+            'rows' => $rows,
+            'weight_total' => (string) $weightTotal->toScale(6, RoundingMode::Unnecessary),
+            'price_per_gram' => count($rows) === 1
+                ? $rows[0]['price_per_gram']
+                : (string) BigDecimal::of(MoneyAmount::fromCents($subtotalCents))
+                    ->dividedBy($weightTotal, 6, RoundingMode::HalfUp)
+                    ->toScale(6, RoundingMode::HalfUp),
+            'gold_purity' => count($rows) === 1
+                ? $rows[0]['gold_purity']
+                : (string) $weightedPurity
+                    ->dividedBy($weightTotal, 6, RoundingMode::HalfUp)
+                    ->toScale(6, RoundingMode::HalfUp),
+            'subtotal_cents' => $subtotalCents,
+        ];
     }
 
     private function assertCanCreate(CashSession $session, User $user, string $currencyCode): void
@@ -212,6 +304,16 @@ class CashReceiptService
         $savedInitialPaymentCents = $initialPaymentAmount !== null
             ? MoneyAmount::toCents($initialPaymentAmount)
             : MoneyAmount::toCents($receipt->cancelled_total);
+        $savedItems = $receipt->items()->orderBy('position')->get();
+        $sameItems = $savedItems->count() === count($data['items']);
+        foreach ($data['items'] as $position => $item) {
+            $savedItem = $savedItems->get($position);
+            $sameItems = $sameItems
+                && $savedItem !== null
+                && $savedItem->weight_grams === $item['weight_grams']
+                && $savedItem->gold_purity === $item['gold_purity']
+                && $savedItem->price_per_gram === $item['price_per_gram'];
+        }
         $same = (int) $receipt->cash_session_id === (int) $session->id
             && (int) $receipt->recorded_by === (int) $user->id
             && $receipt->operation_type === $data['operation_type']
@@ -219,6 +321,7 @@ class CashReceiptService
             && $receipt->weight_total === $weight
             && $receipt->price_per_gram === $price
             && $receipt->gold_purity === $purity
+            && $sameItems
             && $savedInitialPaymentCents === $initialPaymentCents
             && $receipt->customer_name === trim($data['customer_name'])
             && $receipt->origin === trim($data['origin']);

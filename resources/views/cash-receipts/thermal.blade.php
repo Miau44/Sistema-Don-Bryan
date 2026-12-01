@@ -20,6 +20,7 @@
         .rule { border-top: 1px solid #111; margin: 2mm 0; }
         .items { width: 100%; border-collapse: collapse; table-layout: fixed; }
         .items th, .items td { border: .35px solid #111; padding: .8mm .3mm; }
+        .items tr, .summary { break-inside: avoid; page-break-inside: avoid; }
         .items th { text-align: center; font-size: 7px; line-height: 1.1; font-weight: bold; }
         .items td { text-align: right; white-space: nowrap; font-size: 7.2px; }
         .items td:first-child { text-align: center; }
@@ -49,21 +50,29 @@
         <div class="rule"></div>
         <table class="items">
             <colgroup><col style="width:7%"><col style="width:13%"><col style="width:12%"><col style="width:20%"><col style="width:30%"><col style="width:18%"></colgroup>
-            <thead><tr><th>NR</th><th>PESO</th><th>LEY %</th><th>PRECIO/</th><th>SUB-TOTA</th><th>ONZA</th></tr></thead>
-            <tbody><tr>
-                <td>1</td>
-                <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total, 2, 6) }}</td>
-                <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td>
-                <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td>
-                <td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td>
-                <td>0,00</td>
-            </tr></tbody>
+            <thead><tr><th>NR</th><th>PESO</th><th>LEY %</th><th>PRECIO/G</th><th>SUBTOTAL</th><th>ONZA</th></tr></thead>
+            <tbody>
+                @forelse($receipt->items as $item)
+                    <tr>
+                        <td>{{ $item->position }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->weight_grams, 2, 6) }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->gold_purity) }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 2) }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localized($item->subtotal) }}</td>
+                        <td>0,00</td>
+                    </tr>
+                @empty
+                    <tr><td>1</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total, 2, 6) }}</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td><td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td><td>0,00</td></tr>
+                @endforelse
+            </tbody>
         </table>
         <table class="summary">
             <tbody>
                 <tr><td>SUBTOTAL:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
                 <tr><td>ANTICIPO:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->payments->firstWhere('payment_type', 'initial')?->amount ?? '0.00') }}</td></tr>
                 <tr class="total"><td>TOTAL:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
+                <tr><td>TOTAL PAGADO:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }}</td></tr>
+                @if($receipt->remaining_amount !== '0.00')<tr><td>SALDO PENDIENTE:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}</td></tr>@endif
             </tbody>
         </table>
     </article>

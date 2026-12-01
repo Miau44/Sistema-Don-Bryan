@@ -14,9 +14,9 @@
         <div><dt class="stat-label">Procedencia</dt><dd>{{ $receipt->origin }}</dd></div>
         <div><dt class="stat-label">Sucursal / caja</dt><dd>{{ $session->branch_name_snapshot }} · {{ $session->cash_drawer_name_snapshot }}</dd></div>
         <div><dt class="stat-label">Responsable</dt><dd>{{ $receipt->recordedBy->name }}</dd></div>
-        <div><dt class="stat-label">Peso</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</dd></div>
-        <div><dt class="stat-label">Ley de máquina</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }} %</dd></div>
-        <div><dt class="stat-label">Precio por gramo</dt><dd>{{ $receipt->currency_code }} {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</dd></div>
+        <div><dt class="stat-label">Peso total</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</dd></div>
+        <div><dt class="stat-label">Ley promedio ponderada</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }} %</dd></div>
+        <div><dt class="stat-label">Precio promedio por gramo</dt><dd>{{ $receipt->currency_code }} {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</dd></div>
         <div><dt class="stat-label">Subtotal</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</dd></div>
         <div><dt class="stat-label">Dinero entregado al comprar</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->payments->firstWhere('payment_type', 'initial')?->amount ?? '0.00') }}</dd></div>
         <div><dt class="stat-label">Estado de compra</dt><dd class="font-semibold">{{ $receipt->status === 'confirmed' ? 'Confirmada' : ucfirst($receipt->status) }}</dd></div>
@@ -25,6 +25,27 @@
         <div><dt class="stat-label">Estado del pago</dt><dd class="font-semibold">{{ $receipt->payment_status }}</dd></div>
         <div><dt class="stat-label">Movimiento de caja</dt><dd>{{ $receipt->cashMovement?->id ? 'MOV-'.str_pad((string) $receipt->cashMovement->id, 8, '0', STR_PAD_LEFT) : '—' }}</dd></div>
     </dl>
+
+    <section class="mt-8">
+        <h3 class="text-lg font-semibold">Detalle de ítems de oro</h3>
+        <div class="mt-3 overflow-x-auto">
+            <table class="report-table">
+                <thead><tr><th>NR</th><th>Peso (g)</th><th>Ley (%)</th><th>Precio/g (Bs)</th><th>Subtotal (Bs)</th></tr></thead>
+                <tbody>
+                    @foreach($receipt->items as $item)
+                        <tr>
+                            <td>{{ $item->position }}</td>
+                            <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->weight_grams, 2, 6) }}</td>
+                            <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->gold_purity) }}</td>
+                            <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 2) }}</td>
+                            <td>Bs {{ \App\Services\MoneyAmount::localized($item->subtotal) }}</td>
+                        </tr>
+                    @endforeach
+                    <tr><th colspan="4">TOTAL DE COMPRA</th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</th></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
 
     <section class="mt-8">
         <h3 class="text-lg font-semibold">Pagos registrados</h3>
