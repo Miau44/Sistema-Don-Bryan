@@ -146,11 +146,13 @@ class CashSessionFlowTest extends TestCase
         $this->assertSame(1, $closed->counts()->count());
 
         $this->actingAs($worker)->get(route('cash-sessions.show', $closed))
-            ->assertOk()->assertSee('Manual')->assertSee('Fajos')->assertSee('Paquetes')->assertSee('1.203')->assertSee('120.300,00');
+            ->assertOk()->assertSee('Sueltos')->assertSee('Fajos')->assertSee('Paquetes')->assertSee('TOTAL (BS)')->assertSee('1.203')->assertSee('120.300,00');
 
         $report = app(CashReportService::class)->forSession($closed);
         $pdfHtml = view('cash-sessions.pdf', [...$report, 'isPdf' => true])->render();
         $this->assertStringContainsString('Fajos', $pdfHtml);
+        $this->assertStringContainsString('TOTAL (BS)', $pdfHtml);
+        $this->assertStringContainsString('Total por denominación (Bs)', $pdfHtml);
         $this->assertStringContainsString('1.203', $pdfHtml);
         $this->assertStringContainsString('120.300,00', $pdfHtml);
 
@@ -167,6 +169,7 @@ class CashSessionFlowTest extends TestCase
         $this->assertSame('2', (string) $sheet->getCell('C'.$row)->getValue());
         $this->assertSame('1', (string) $sheet->getCell('D'.$row)->getValue());
         $this->assertSame('1203', (string) $sheet->getCell('E'.$row)->getValue());
+        $this->assertSame('120.300,00', (string) $sheet->getCell('F'.$row)->getValue());
     }
 
     public function test_opening_difference_from_prior_close_requires_explanation(): void
@@ -352,7 +355,7 @@ class CashSessionFlowTest extends TestCase
         $this->post(route('cash-receipts.store', $session), ['customer_name' => 'Cliente Demo', 'origin' => 'Minería', 'weight_total' => '1.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '20.000000', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()])->assertRedirect();
         $receipt = CashReceipt::query()->firstOrFail();
         $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->assertSee('RECIBO')->assertSee('COPIA REGISTRO / ARCHIVO')->assertSee('20,00');
-        $this->post(route('cash-sessions.movements.store', $session), ['movement_type' => 'expense', 'movement_reason' => 'expense', 'amount' => '100.00', 'counterparty_selection' => '2', 'currency_code' => 'BOB', 'concept' => 'Compra de insumos', 'idempotency_key' => (string) Str::uuid()])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('cash-sessions.movements.store', $session), ['movement_type' => 'expense', 'movement_reason' => 'expense', 'amount' => '100.00', 'counterparty_selection' => $this->activeCounterpartySelection($worker), 'currency_code' => 'BOB', 'concept' => 'Compra de insumos', 'idempotency_key' => (string) Str::uuid()])->assertRedirect()->assertSessionHasNoErrors();
         $count = ['10' => '0', '20' => '4', '50' => '0', '100' => '23', '200' => '0', '0_5' => '0', '1' => '0', '2' => '0', '5' => '0'];
         $this->post(route('cash-sessions.close', $session), ['denominations' => $count, 'handed_by_name' => 'Trabajador Demo 01', 'handed_by_document' => '111', 'received_by_name' => 'Encargado', 'received_by_document' => '222', 'closing_idempotency_key' => (string) Str::uuid()])->assertRedirect();
         $this->assertSame('closed', $session->fresh()->status);
@@ -781,7 +784,7 @@ class CashSessionFlowTest extends TestCase
     {
         [$worker, $drawer, $session] = $this->openedSession('1000.00');
         app(CashClosureService::class)->close($session, $worker, ['BOB' => '1000.00'], null, (string) Str::uuid(), null);
-        $this->actingAs($worker)->post(route('cash-sessions.movements.store', $session), ['movement_type' => 'expense', 'movement_reason' => 'expense', 'amount' => '1.00', 'counterparty_selection' => '2', 'currency_code' => 'BOB', 'concept' => 'Ya cerrada', 'idempotency_key' => (string) Str::uuid()])->assertRedirect()->assertSessionHasErrors('cash_session');
+        $this->actingAs($worker)->post(route('cash-sessions.movements.store', $session), ['movement_type' => 'expense', 'movement_reason' => 'expense', 'amount' => '1.00', 'counterparty_selection' => $this->activeCounterpartySelection($worker), 'currency_code' => 'BOB', 'concept' => 'Ya cerrada', 'idempotency_key' => (string) Str::uuid()])->assertRedirect()->assertSessionHasErrors('cash_session');
         $this->get(route('cash-sessions.pdf', $session))->assertOk()->assertSee('%PDF', false);
         $this->assertSame(1, CashSessionCount::query()->where('cash_session_id', $session->id)->count());
     }
@@ -792,6 +795,15 @@ class CashSessionFlowTest extends TestCase
         $worker = User::query()->where('email', 'trabajador01@demo.local')->firstOrFail();
 
         return [$worker, $worker->assignedCashDrawers()->firstOrFail()];
+    }
+
+    private function activeCounterpartySelection(User $worker): string
+    {
+        return (string) User::query()
+            ->where('role', 'trabajador')
+            ->where('is_active', true)
+            ->where('id', '<>', $worker->id)
+            ->value('id');
     }
 
     private function openedSession(string $amount): array

@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 
 const login = async (page, email) => {
@@ -13,11 +14,19 @@ test('advierte la diferencia física antes de cerrar y conserva la rectificació
     const output = 'storage/app/testing/visual/11-resumen-cierre-diferencia.png';
     mkdirSync('storage/app/testing/visual', { recursive: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await login(page, 'trabajador06@demo.local');
+    await login(page, 'trabajador05@demo.local');
+    const database = process.env.CASH_RECEIPT_E2E_DB;
+    expect(process.env.DB_DATABASE).toBe(database);
+    const ageResult = spawnSync('php', ['tests/e2e/mysql-support.php', 'age-closed-sessions', database, 'trabajador05@demo.local'], {
+        env: process.env,
+        encoding: 'utf8',
+    });
+    if (ageResult.status !== 0) throw new Error(ageResult.stderr || ageResult.stdout);
     await page.goto('/jornadas');
 
     const opening = page.locator('form[action$="/jornadas"]').first();
     await opening.locator('[name="opening_amount"]').fill('20000');
+    await opening.locator('[name="opening_observations"]').fill('Saldo físico confirmado para la prueba de cierre.');
     await opening.getByRole('button', { name: 'Confirmar saldo y abrir' }).click();
     await expect(page).toHaveURL(/\/jornadas\/\d+$/);
     const sessionId = Number(page.url().match(/\/jornadas\/(\d+)$/)[1]);

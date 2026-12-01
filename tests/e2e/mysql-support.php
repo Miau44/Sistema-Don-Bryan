@@ -73,6 +73,97 @@ if ($applicationDatabase !== $database) {
 }
 
 $pdo->exec("USE `{$database}`");
+$waitAtConcurrencyBarrier = static function (string $token) use ($root): void {
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $token)) {
+        fwrite(STDERR, "Se requiere una clave de barrera valida.\n");
+        exit(29);
+    }
+    $directory = $root.'/storage/app/testing';
+    if (! is_dir($directory)) {
+        mkdir($directory, 0777, true);
+    }
+    $prefix = $directory.'/e2e-concurrency-'.$token;
+    file_put_contents($prefix.'-'.getmypid().'.ready', 'ready', LOCK_EX);
+    $deadline = microtime(true) + 30;
+    do {
+        if (count(glob($prefix.'-*.ready') ?: []) >= 2) {
+            return;
+        }
+        usleep(10_000);
+    } while (microtime(true) < $deadline);
+
+    fwrite(STDERR, "Las solicitudes concurrentes no llegaron a la barrera.\n");
+    exit(30);
+};
+
+if ($command === 'parallel-create-receipt') {
+    $sessionId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
+    $email = $argv[4] ?? '';
+    $payload = json_decode($argv[5] ?? '', true, flags: JSON_THROW_ON_ERROR);
+    if (! $sessionId || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! is_array($payload)) {
+        fwrite(STDERR, "Los datos de compra concurrente no son validos.\n");
+        exit(31);
+    }
+
+    $application = require $root.'/bootstrap/app.php';
+    $application->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $session = App\Models\CashSession::query()->findOrFail($sessionId);
+    $user = App\Models\User::query()->where('email', $email)->firstOrFail();
+    $waitAtConcurrencyBarrier($argv[6] ?? '');
+    $receipt = app(App\Services\CashReceiptService::class)->create($session, $user, $payload);
+    fwrite(STDOUT, json_encode(['receipt_id' => $receipt->id], JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'parallel-record-installment') {
+    $receiptId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT);
+    $sessionId = filter_var($argv[4] ?? null, FILTER_VALIDATE_INT);
+    $email = $argv[5] ?? '';
+    $amount = $argv[6] ?? '';
+    $idempotencyKey = $argv[7] ?? '';
+    if (! $receiptId || ! $sessionId || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Los datos de abono concurrente no son validos.\n");
+        exit(32);
+    }
+
+    $application = require $root.'/bootstrap/app.php';
+    $application->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $receipt = App\Models\CashReceipt::query()->findOrFail($receiptId);
+    $session = App\Models\CashSession::query()->findOrFail($sessionId);
+    $user = App\Models\User::query()->where('email', $email)->firstOrFail();
+    $waitAtConcurrencyBarrier($argv[8] ?? '');
+    $payment = app(App\Services\CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $user, $amount, $idempotencyKey);
+    fwrite(STDOUT, json_encode(['payment_id' => $payment->id], JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'rebackfill-receipt-items') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de recibo valida.\n");
+        exit(27);
+    }
+    $receiptQuery = $pdo->prepare('SELECT id FROM cash_receipts WHERE idempotency_key = ?');
+    $receiptQuery->execute([$idempotencyKey]);
+    $receiptId = $receiptQuery->fetchColumn();
+    if ($receiptId === false) {
+        fwrite(STDERR, "No se encontro el recibo de prueba.\n");
+        exit(28);
+    }
+    $delete = $pdo->prepare('DELETE FROM cash_receipt_items WHERE cash_receipt_id = ?');
+    $delete->execute([$receiptId]);
+
+    $application = require $root.'/bootstrap/app.php';
+    $application->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $migration = require $root.'/database/migrations/2026_12_01_000001_create_cash_receipt_items_table.php';
+    $migration->up();
+    $migration->up();
+
+    $itemsQuery = $pdo->prepare('SELECT position, weight_grams, gold_purity, price_per_gram, subtotal FROM cash_receipt_items WHERE cash_receipt_id = ? ORDER BY position, id');
+    $itemsQuery->execute([$receiptId]);
+    fwrite(STDOUT, json_encode($itemsQuery->fetchAll(), JSON_THROW_ON_ERROR));
+    exit(0);
+}
 if ($command === 'age-closed-sessions') {
     $email = $argv[3] ?? '';
     if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -100,6 +191,42 @@ if ($command === 'balance') {
         exit(6);
     }
     fwrite(STDOUT, json_encode(['balance' => $balance], JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'receipt-count') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de recibo valida.\n");
+        exit(25);
+    }
+    $query = $pdo->prepare('SELECT COUNT(*) FROM cash_receipts WHERE idempotency_key = ?');
+    $query->execute([$idempotencyKey]);
+    fwrite(STDOUT, json_encode(['receipt_count' => (int) $query->fetchColumn()], JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'receipt-items') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de recibo valida.\n");
+        exit(26);
+    }
+    $query = $pdo->prepare('SELECT items.position, items.weight_grams, items.gold_purity, items.price_per_gram, items.subtotal FROM cash_receipt_items AS items INNER JOIN cash_receipts AS receipts ON receipts.id = items.cash_receipt_id WHERE receipts.idempotency_key = ? ORDER BY items.position, items.id');
+    $query->execute([$idempotencyKey]);
+    fwrite(STDOUT, json_encode($query->fetchAll(), JSON_THROW_ON_ERROR));
+    exit(0);
+}
+
+if ($command === 'receipt-payment-count') {
+    $idempotencyKey = $argv[3] ?? '';
+    if (! preg_match('/^[0-9a-f-]{36}$/i', $idempotencyKey)) {
+        fwrite(STDERR, "Se requiere una clave de recibo valida.\n");
+        exit(33);
+    }
+    $query = $pdo->prepare('SELECT COUNT(*) FROM cash_receipt_payments AS payments INNER JOIN cash_receipts AS receipts ON receipts.id = payments.cash_receipt_id WHERE receipts.idempotency_key = ?');
+    $query->execute([$idempotencyKey]);
+    fwrite(STDOUT, json_encode(['payment_count' => (int) $query->fetchColumn()], JSON_THROW_ON_ERROR));
     exit(0);
 }
 

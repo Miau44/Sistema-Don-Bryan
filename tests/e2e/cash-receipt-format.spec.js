@@ -33,7 +33,7 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
     const form = page.locator('[data-cash-receipt-form]');
     const weight = form.locator('#weight');
     const price = form.locator('#price');
-    const purity = form.locator('[name="gold_purity"]');
+    const purity = form.locator('#purity');
     const initialPayment = form.locator('#initial-payment');
 
     await expect(form.locator('[name="payment_option"][value="full"]')).toBeVisible();

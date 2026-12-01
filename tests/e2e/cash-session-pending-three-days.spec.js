@@ -71,7 +71,7 @@ test('una compra sigue pendiente tres jornadas y emite comprobantes A, B y C en 
     await form.locator('[name="origin"]').fill('Prueba');
     await form.locator('#weight').fill('50');
     await form.locator('#price').fill('700');
-    await form.locator('[name="gold_purity"]').fill('90');
+    await form.locator('#purity').fill('90');
     await form.locator('[name="payment_option"][value="partial"]').check();
     await form.locator('#initial-payment').fill('10000');
     await form.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();

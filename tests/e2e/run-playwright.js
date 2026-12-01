@@ -6,6 +6,7 @@ const env = {
     ...process.env,
     CASH_RECEIPT_E2E_DB: database,
     CASH_MANAGEMENT_CONTRIBUTIONS_ENABLED: 'true',
+    CACHE_STORE: 'array',
 };
 const playwrightCli = fileURLToPath(new URL('../../node_modules/@playwright/test/cli.js', import.meta.url));
 const child = spawn(process.execPath, [playwrightCli, 'test', '--config=playwright.config.js'], {

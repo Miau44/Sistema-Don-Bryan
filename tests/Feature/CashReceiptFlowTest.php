@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\CashReceipt;
+use App\Models\CashReceiptItem;
 use App\Models\CashReceiptPayment;
 use App\Models\CashDrawer;
 use App\Models\CashSession;
@@ -137,6 +138,174 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(1, $session->movements()->count());
     }
 
+    public function test_multi_item_purchase_keeps_one_receipt_one_initial_payment_and_exact_daily_totals(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+        $data = $this->receiptData([
+            'items' => [
+                ['weight_grams' => '6.100000', 'gold_purity' => '96.000000', 'price_per_gram' => '1330.000000'],
+                ['weight_grams' => '4.500000', 'gold_purity' => '90.000000', 'price_per_gram' => '1150.000000'],
+                ['weight_grams' => '2.000000', 'gold_purity' => '80.000000', 'price_per_gram' => '1400.000000'],
+            ],
+            'payment_option' => 'partial',
+            'initial_payment_amount' => '10000.00',
+        ]);
+
+        $receipt = app(CashReceiptService::class)->create($session, $worker, $data);
+        $retry = app(CashReceiptService::class)->create($session, $worker, $data);
+
+        $this->assertSame($receipt->id, $retry->id);
+        $this->assertSame(1, CashReceipt::query()->count());
+        $this->assertSame(3, CashReceiptItem::query()->where('cash_receipt_id', $receipt->id)->count());
+        $this->assertSame(['1', '2', '3'], $receipt->items->pluck('position')->map(fn ($position) => (string) $position)->all());
+        $this->assertSame('12.600000', $receipt->weight_total);
+        $this->assertSame('16088.00', $receipt->subtotal);
+        $this->assertSame('10000.00', $receipt->paid_amount);
+        $this->assertSame('6088.00', $receipt->remaining_amount);
+        $this->assertSame(1, CashReceiptPayment::query()->where('cash_receipt_id', $receipt->id)->count());
+        $this->assertSame(1, $session->movements()->where('source_type', 'receipt')->count());
+        $this->assertSame('10000.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+
+        $report = app(CashReportService::class)->forSession($session);
+        $this->assertSame('12.600000', $report['receipt_totals']['weight']);
+        $this->assertSame('16088.00', $report['receipt_totals']['purchase_value']);
+        $this->assertSame('10000.00', $report['receipt_totals']['paid']);
+        $this->assertSame('6088.00', $report['receipt_totals']['pending']);
+
+        $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))
+            ->assertOk()->assertSee('Detalle de ítems de oro')->assertSee('6,10')->assertSee('4,50')->assertSee('2,00')
+            ->assertSee('8.113,00')->assertSee('5.175,00')->assertSee('2.800,00');
+        $thermal = $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($thermal, 'COPIA'));
+        $this->assertSame(2, substr_count($thermal, '<td>6,10</td>'));
+        $this->assertSame(2, substr_count($thermal, '<td>4,50</td>'));
+        $this->assertSame(2, substr_count($thermal, '<td>2,00</td>'));
+        $this->assertStringContainsString('SALDO PENDIENTE:', $thermal);
+        $this->assertStringContainsString('6.088,00', $thermal);
+        $this->assertSame(1, substr_count($thermal, $receipt->identifier->code));
+
+        $pdfHtml = view('cash-receipts.pdf', ['receipt' => $receipt->load(['identifier', 'recordedBy', 'currency', 'items', 'payments', 'cashSession.cashDrawer.branch'])])->render();
+        $this->assertStringContainsString('5.175,00', $pdfHtml);
+        $this->assertStringContainsString('TOTAL:</td>', $pdfHtml);
+        $this->assertSame(1, $session->movements()->count());
+    }
+
+    public function test_form_and_existing_session_status_show_current_authorized_cash_balance(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+
+        $this->actingAs($worker)->get(route('cash-receipts.create', $session))->assertOk()
+            ->assertSee('DINERO DISPONIBLE EN CAJA')->assertSee('20.000,00');
+        app(\App\Services\CashMovementService::class)->record(
+            $session,
+            $worker,
+            'expense',
+            '3500.00',
+            'BOB',
+            'Movimiento de prueba desde otra pantalla',
+            null,
+            (string) Str::uuid(),
+        );
+
+        $this->actingAs($worker)->getJson(route('cash-sessions.status', $session))->assertOk()->assertJson(['available' => '16.500,00']);
+        $this->get(route('cash-receipts.create', $session))->assertOk()->assertSee('16.500,00');
+
+        try {
+            $this->receipt($session, $worker, ['weight_total' => '1.000000', 'price_per_gram' => '20000.000000']);
+            $this->fail('La compra no puede entregar mas efectivo que el saldo vigente.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('amount', $exception->errors());
+        }
+        $this->assertSame(0, CashReceipt::query()->count());
+        $this->assertSame(1, $session->movements()->count());
+
+        $receipt = $this->receipt($session, $worker, [
+            'weight_total' => '1.000000',
+            'price_per_gram' => '20000.000000',
+            'payment_option' => 'partial',
+            'initial_payment_amount' => '16500.00',
+        ]);
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame('3500.00', $receipt->remaining_amount);
+        $this->getJson(route('cash-sessions.status', $session))->assertOk()->assertJson(['available' => '0,00']);
+    }
+
+    public function test_multiple_items_allow_full_payment_or_no_initial_payment_without_extra_movements(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+        $items = [
+            ['weight_grams' => '1.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '100.000000'],
+            ['weight_grams' => '0.500000', 'gold_purity' => '91.600000', 'price_per_gram' => '200.000000'],
+        ];
+        $fullyPaid = $this->receipt($session, $worker, ['items' => $items, 'payment_option' => 'full']);
+        $this->assertSame('200.00', $fullyPaid->subtotal);
+        $this->assertSame(1, $fullyPaid->payments()->count());
+        $this->assertSame(1, $session->movements()->count());
+
+        $unpaid = $this->receipt($session, $worker, ['items' => $items, 'payment_option' => 'none']);
+        $this->assertSame('0.00', $unpaid->paid_amount);
+        $this->assertSame('200.00', $unpaid->remaining_amount);
+        $this->assertSame(0, $unpaid->payments()->count());
+        $this->assertSame(2, CashReceipt::query()->count());
+        $this->assertSame(1, $session->movements()->count());
+        $this->assertSame('200.00', app(CashReportService::class)->forSession($session)['receipt_totals']['pending']);
+    }
+
+    public function test_multi_item_purchase_accepts_later_installment_on_the_same_receipt(): void
+    {
+        [$worker, $session] = $this->openSession('10000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'items' => [
+                ['weight_grams' => '2.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '1000.000000'],
+                ['weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '2000.000000'],
+            ],
+            'payment_option' => 'partial',
+            'initial_payment_amount' => '1000.00',
+        ]);
+
+        $installment = app(CashReceiptPaymentService::class)->recordInstallment(
+            $receipt,
+            $session,
+            $worker,
+            '500.00',
+            (string) Str::uuid(),
+        );
+        $receipt->refresh();
+        $report = app(CashReportService::class)->forSession($session);
+
+        $this->assertSame($receipt->identifier->code.'-B', $installment->voucher_code);
+        $this->assertSame(1, CashReceipt::query()->count());
+        $this->assertSame(2, $receipt->items()->count());
+        $this->assertSame(2, $receipt->payments()->count());
+        $this->assertSame('4000.00', $receipt->subtotal);
+        $this->assertSame('1500.00', $receipt->paid_amount);
+        $this->assertSame('2500.00', $receipt->remaining_amount);
+        $this->assertSame(1, $session->movements()->where('source_type', 'receipt')->count());
+        $this->assertSame(1, $session->movements()->where('source_type', 'receipt_payment')->count());
+        $this->assertSame('4000.00', $report['receipt_totals']['purchase_value']);
+        $this->assertSame('1500.00', $report['receipt_totals']['paid']);
+        $this->assertSame('2500.00', $report['pending_totals']['amount']);
+        $this->assertSame(1, $report['pending_totals']['count']);
+    }
+
+    public function test_historical_receipt_item_backfill_is_idempotent(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker);
+        $receipt->items()->delete();
+
+        $migration = require database_path('migrations/2026_12_01_000001_create_cash_receipt_items_table.php');
+        $migration->up();
+        $migration->up();
+
+        $items = CashReceiptItem::query()->where('cash_receipt_id', $receipt->id)->get();
+        $this->assertCount(1, $items);
+        $this->assertSame('1.000000', $items->first()->weight_grams);
+        $this->assertSame('91.600000', $items->first()->gold_purity);
+        $this->assertSame('100.000000', $items->first()->price_per_gram);
+        $this->assertSame('100.00', $items->first()->subtotal);
+    }
+
     public function test_receipt_code_sequence_increments_and_stays_unique(): void
     {
         [$worker, $session] = $this->openSession('20000.00');
@@ -175,10 +344,10 @@ class CashReceiptFlowTest extends TestCase
 
         $thermalResponse = $this->actingAs($worker)->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()
             ->assertSee('COPIA REGISTRO / ARCHIVO')
-            ->assertSee('NR')->assertSee('PESO')->assertSee('LEY %')->assertSee('PRECIO/')->assertSee('SUB-TOTA')->assertSee('ONZA')
+            ->assertSee('NR')->assertSee('PESO')->assertSee('LEY %')->assertSee('PRECIO/G')->assertSee('SUBTOTAL')->assertSee('ONZA')
             ->assertSee('SUBTOTAL:')->assertSee('ANTICIPO:')->assertSee('TOTAL:')
             ->assertSee('35.733,00')->assertSee('20.000,00')
-            ->assertDontSee('Pendiente');
+            ->assertSee('SALDO PENDIENTE:')->assertSee('15.733,00');
         $thermal = $thermalResponse->getContent();
         $this->assertSame(2, substr_count($thermal, 'class="slip'));
         $recordCode = $receipt->identifier->code;
@@ -258,7 +427,7 @@ class CashReceiptFlowTest extends TestCase
         [$worker, $session] = $this->openSession('10000.00');
         $this->actingAs($worker)->get(route('cash-receipts.create', $session))->assertOk()
             ->assertSee('name="initial_payment_amount"', false)
-            ->assertSee('¿Cuánto dinero entregaste al cliente?')
+            ->assertSee('¿Cuánto dinero entregarás al cliente?')
             ->assertSee('Pagar toda la compra')
             ->assertSee('Entregar solamente una parte')
             ->assertSee('Registrar la compra sin pagar todavía');
