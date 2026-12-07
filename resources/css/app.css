@@ -143,6 +143,21 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-orange);
 .report-table td { @apply border-t px-2 py-2 align-top tabular-nums; border-color: #E2E8F0; }
 .report-table .empty-cell { @apply py-8 text-center text-slate-500; }
 .report-table .difference { @apply font-bold text-rose-800; }
+.cash-receipt-card, .cash-receipt-card * { box-sizing: border-box; }
+.cash-receipt-card { width: 100%; min-width: 0; }
+.cash-receipt-card .cash-receipt-form,
+.cash-receipt-card .cash-receipt-form > *,
+.cash-receipt-card .cash-receipt-form .grid > * { min-width: 0; }
+.cash-receipt-card .field-input { max-width: 100%; }
+.cash-receipt-payment { width: 100%; min-width: 0; }
+.cash-receipt-summary > * { min-width: 0; overflow-wrap: anywhere; }
+.cash-receipt-table { width: 100%; min-width: 760px; table-layout: fixed; }
+.cash-receipt-table th, .cash-receipt-table td { overflow-wrap: anywhere; }
+.cash-receipt-table th:nth-child(1) { width: 7%; }
+.cash-receipt-table th:nth-child(2), .cash-receipt-table th:nth-child(3) { width: 14%; }
+.cash-receipt-table th:nth-child(4) { width: 18%; }
+.cash-receipt-table th:nth-child(5) { width: 22%; }
+.cash-receipt-table th:nth-child(6) { width: 25%; }
 .signature-grid { @apply grid grid-cols-2 gap-12; }
 .signature-block { @apply mt-10 flex flex-col text-center text-sm; }
 .signature-line { @apply mb-2 border-t border-slate-500; }
