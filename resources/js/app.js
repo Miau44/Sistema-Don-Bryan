@@ -37,6 +37,7 @@ const normalizeLocalizedNumber = (value, maxFractionDigits = null, dotsAreGroupi
         whole = trimmed;
     }
 
+    if (maxFractionDigits === 0 && hasDecimal) return null;
     if (maxFractionDigits !== null && fraction.length > maxFractionDigits) return null;
 
     return whole + (hasDecimal ? `.${fraction}` : '');
@@ -129,10 +130,9 @@ const scaledInteger = (canonical, scale) => {
 const formatCents = (cents) => {
     const negative = cents < 0n;
     const absolute = negative ? -cents : cents;
-    const whole = (absolute / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const fraction = (absolute % 100n).toString().padStart(2, '0');
+    const whole = ((absolute + 50n) / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-    return `${negative ? '-' : ''}${whole},${fraction}`;
+    return `${negative ? '-' : ''}${whole}`;
 };
 
 const formatScaled = (amount, scale, minimumFractionDigits = 0) => {
@@ -149,8 +149,9 @@ const cashReceiptLineCents = (weight, price) => {
     const weightValue = normalizeLocalizedNumber(weight, 6);
     const priceValue = normalizeLocalizedNumber(price, 6);
     if (weightValue === null || priceValue === null || weightValue === '' || priceValue === '') return null;
-    const divisor = 10_000_000_000n;
-    return (scaledInteger(weightValue, 6) * scaledInteger(priceValue, 6) + divisor / 2n) / divisor;
+    const priceWhole = (scaledInteger(priceValue, 6) + 500_000n) / 1_000_000n;
+    const wholeBolivianos = (scaledInteger(weightValue, 6) * priceWhole + 500_000n) / 1_000_000n;
+    return wholeBolivianos * 100n;
 };
 
 const updateCashReceiptPreview = (form) => {
@@ -199,11 +200,11 @@ const updateCashReceiptPreview = (form) => {
     if (totalItemCount) totalItemCount.textContent = String(itemCount);
     if (totalWeight) totalWeight.textContent = formatScaled(weightScaled, 6, 2);
 
-    const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 2) : '';
+    const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 0) : '';
     const paymentCents = paymentOption === 'full'
         ? subtotalCents
         : paymentOption === 'partial' && paymentValue !== null && paymentValue !== ''
-            ? scaledInteger(paymentValue, 2)
+            ? BigInt(paymentValue) * 100n
             : 0n;
     const exceedsSubtotal = paymentOption === 'partial' && paymentValue !== null && paymentCents > subtotalCents;
     const invalidPayment = paymentOption === 'partial' && (paymentValue === null || paymentValue === '' || paymentCents === 0n);
@@ -310,12 +311,12 @@ if (receiptForm) {
     };
     const parseDraft = () => {
         const fields = [
-            [itemWeight, 'el peso'],
-            [itemPurity, 'la ley'],
-            [itemPrice, 'el precio por gramo'],
+            [itemWeight, 'el peso', 6],
+            [itemPurity, 'la ley', 6],
+            [itemPrice, 'el precio por gramo', 0],
         ];
-        for (const [input, label] of fields) {
-            const value = normalizeLocalizedNumber(input.value, 6);
+        for (const [input, label, scale] of fields) {
+            const value = normalizeLocalizedNumber(input.value, scale);
             input.setCustomValidity(value === null || value === '' ? `Ingresa ${label} con un numero valido.` : '');
             if (value === null || value === '') {
                 input.reportValidity();
@@ -324,13 +325,13 @@ if (receiptForm) {
         }
         const weight = normalizeLocalizedNumber(itemWeight.value, 6);
         const purity = normalizeLocalizedNumber(itemPurity.value, 6);
-        const price = normalizeLocalizedNumber(itemPrice.value, 6);
+        const price = normalizeLocalizedNumber(itemPrice.value, 0);
         if (scaledInteger(weight, 6) <= 0n) {
             itemWeight.setCustomValidity('El peso debe ser mayor que cero.');
             itemWeight.reportValidity();
             return null;
         }
-        if (scaledInteger(price, 6) <= 0n) {
+        if (BigInt(price) <= 0n) {
             itemPrice.setCustomValidity('El precio por gramo debe ser mayor que cero.');
             itemPrice.reportValidity();
             return null;
@@ -387,7 +388,10 @@ if (receiptForm) {
         state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity && item.price_per_gram).map((item) => ({
             weight_grams: canonicalServerNumber(String(item.weight_grams), 6),
             gold_purity: canonicalServerNumber(String(item.gold_purity), 6),
-            price_per_gram: canonicalServerNumber(String(item.price_per_gram), 6),
+            price_per_gram: (() => {
+                const canonical = canonicalServerNumber(String(item.price_per_gram), 6);
+                return canonical === null ? null : ((scaledInteger(canonical, 6) + 500_000n) / 1_000_000n).toString();
+            })(),
             subtotalCents: cashReceiptLineCents(String(item.weight_grams), String(item.price_per_gram)) ?? 0n,
         })).filter((item) => item.weight_grams !== null && item.gold_purity !== null && item.price_per_gram !== null) : [];
     } catch (_) {

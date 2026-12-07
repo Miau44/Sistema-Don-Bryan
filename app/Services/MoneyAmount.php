@@ -26,6 +26,30 @@ final class MoneyAmount
         return $cents;
     }
 
+    public static function toWholeBolivianoCents(string|int $amount): int
+    {
+        $value = (string) $amount;
+        if (! preg_match('/^(\d{1,16})(?:\.0{1,2})?$/', $value, $parts)) {
+            throw new InvalidArgumentException('El importe debe ser un número entero de bolivianos.');
+        }
+
+        $whole = (int) $parts[1];
+        if ($whole > intdiv(self::MAX_CENTS, 100)) {
+            throw new InvalidArgumentException('El importe supera el límite permitido.');
+        }
+
+        return $whole * 100;
+    }
+
+    public static function roundCentsToWholeBoliviano(int $cents): int
+    {
+        $negative = $cents < 0;
+        $absolute = abs($cents);
+        $rounded = intdiv($absolute + 50, 100) * 100;
+
+        return $negative ? -$rounded : $rounded;
+    }
+
     public static function fromCents(int $cents): string
     {
         $negative = $cents < 0;
@@ -36,12 +60,9 @@ final class MoneyAmount
 
     public static function localized(string $amount): string
     {
-        $negative = str_starts_with($amount, '-');
-        $absolute = $negative ? substr($amount, 1) : $amount;
-        [$whole, $fraction] = array_pad(explode('.', $absolute, 2), 2, '00');
-        $whole = preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $whole);
+        $cents = self::signedCents($amount);
 
-        return ($negative ? '-' : '').$whole.','.$fraction;
+        return self::localizedInteger((string) intdiv(self::roundCentsToWholeBoliviano($cents), 100));
     }
 
     public static function localizedInteger(string|int $value): string

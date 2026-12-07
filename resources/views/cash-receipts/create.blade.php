@@ -45,10 +45,10 @@
                     <input class="field-input" id="purity" type="text" inputmode="decimal" data-format-number="6" autocomplete="off">
                 </label>
                 <label class="field-label">Precio por gramo (Bs)
-                    <input class="field-input" id="price" type="text" inputmode="decimal" data-format-number="6" autocomplete="off">
+                    <input class="field-input" id="price" type="text" inputmode="numeric" data-format-number="0" autocomplete="off">
                 </label>
             </div>
-            <p class="mt-3 text-sm text-stone-600">Subtotal del ítem: <strong>Bs <span id="item-subtotal-preview">0,00</span></strong></p>
+            <p class="mt-3 text-sm text-stone-600">Subtotal del ítem: <strong>Bs <span id="item-subtotal-preview">0</span></strong></p>
             <button class="button-secondary mt-3" type="button" data-add-receipt-item>Guardar ítem y agregar otro</button>
             <p class="mt-2 text-sm text-rose-700" data-item-error role="alert" hidden></p>
         </section>
@@ -86,8 +86,8 @@
             <p id="payment-option-hint" class="mt-2 text-sm font-medium text-orange-700">Selecciona cómo pagarás esta compra.</p>
             @error('payment_option')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
             <label class="mt-4 block max-w-sm" data-partial-payment-field hidden>Importe que entregarás hoy (Bs)
-                <input class="field-input mt-1" id="initial-payment" type="text" inputmode="decimal" data-format-number="2" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}" disabled>
-                <span class="field-help">Punto para miles y coma para centavos.</span>
+                <input class="field-input mt-1" id="initial-payment" type="text" inputmode="numeric" data-format-number="0" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}" disabled>
+                <span class="field-help">Ingresa el importe en bolivianos enteros.</span>
                 <span id="initial-payment-error" class="mt-2 block text-sm text-rose-700" role="alert" hidden></span>
                 @error('initial_payment_amount')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
             </label>
@@ -96,10 +96,10 @@
         <section class="cash-receipt-summary grid min-w-0 gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite">
             <p>Número de ítems: <strong data-total-item-count>0</strong></p>
             <p>Peso total acumulado: <strong><span data-total-weight>0,00</span> g</strong></p>
-            <p>Valor total de la compra: <strong>Bs <span id="subtotal-preview">0,00</span></strong></p>
+            <p>Valor total de la compra: <strong>Bs <span id="subtotal-preview">0</span></strong></p>
             <p>Dinero disponible en caja: <strong>Bs <span data-cash-available>{{ \App\Services\MoneyAmount::localized($cashAvailable) }}</span></strong></p>
-            <p>Pago inicial: <strong>Bs <span id="initial-preview">0,00</span></strong></p>
-            <p>Saldo pendiente: <strong>Bs <span id="remaining-preview">0,00</span></strong></p>
+            <p>Pago inicial: <strong>Bs <span id="initial-preview">0</span></strong></p>
+            <p>Saldo pendiente: <strong>Bs <span id="remaining-preview">0</span></strong></p>
         </section>
 
         <div class="flex flex-wrap gap-3">

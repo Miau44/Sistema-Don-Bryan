@@ -42,7 +42,7 @@ class CashReceiptService
             'full' => $subtotalCents,
             'none' => 0,
             'partial' => isset($data['initial_payment_amount']) && trim((string) $data['initial_payment_amount']) !== ''
-                ? MoneyAmount::toCents((string) $data['initial_payment_amount'])
+                ? MoneyAmount::toWholeBolivianoCents((string) $data['initial_payment_amount'])
                 : throw ValidationException::withMessages(['initial_payment_amount' => 'Indica cuánto dinero entregarás al cliente.']),
             default => throw ValidationException::withMessages(['payment_option' => 'Elige si pagarás toda la compra, una parte o nada todavía.']),
         };
@@ -214,7 +214,7 @@ class CashReceiptService
             }
             $weightKey = array_key_exists('weight_grams', $source) ? 'weight_grams' : 'weight_total';
             $weight = $this->normalizeDecimal((string) ($source[$weightKey] ?? ''), 6, 'items.'.$index.'.weight_grams');
-            $price = $this->normalizeDecimal((string) ($source['price_per_gram'] ?? ''), 6, 'items.'.$index.'.price_per_gram');
+            $price = $this->normalizeWholeDecimal((string) ($source['price_per_gram'] ?? ''), 'items.'.$index.'.price_per_gram');
             $purity = $this->normalizeDecimal((string) ($source['gold_purity'] ?? ''), 6, 'items.'.$index.'.gold_purity');
             if (! $this->isPositive($weight)) {
                 throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El peso debe ser mayor que cero.']);
@@ -227,7 +227,7 @@ class CashReceiptService
             }
 
             try {
-                $itemSubtotalCents = MoneyAmount::multiplyDecimalsToCents($weight, $price);
+                $itemSubtotalCents = MoneyAmount::roundCentsToWholeBoliviano(MoneyAmount::multiplyDecimalsToCents($weight, $price));
             } catch (InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item supera el limite permitido.']);
             }
@@ -341,6 +341,15 @@ class CashReceiptService
         $fraction = str_pad($parts[2] ?? '', $scale, '0');
 
         return $whole.'.'.$fraction;
+    }
+
+    private function normalizeWholeDecimal(string $value, string $field): string
+    {
+        if (! preg_match('/^(\d{1,12})(?:\.0{1,6})?$/', $value, $parts)) {
+            throw ValidationException::withMessages([$field => 'El precio por gramo debe expresarse en bolivianos enteros.']);
+        }
+
+        return (ltrim($parts[1], '0') ?: '0').'.000000';
     }
 
     private function isPositive(string $value): bool

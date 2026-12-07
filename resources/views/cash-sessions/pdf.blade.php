@@ -87,7 +87,7 @@
         $denominations = [
             '10' => ['Billetes de Bs 10', 1000], '20' => ['Billetes de Bs 20', 2000],
             '50' => ['Billetes de Bs 50', 5000], '100' => ['Billetes de Bs 100', 10000],
-            '200' => ['Billetes de Bs 200', 20000], '0_5' => ['Monedas de Bs 0,50', 50],
+            '200' => ['Billetes de Bs 200', 20000],
             '1' => ['Monedas de Bs 1', 100], '2' => ['Monedas de Bs 2', 200], '5' => ['Monedas de Bs 5', 500],
         ];
     @endphp
@@ -121,16 +121,44 @@
     <section class="section">
         <div class="section-title"><span class="number">01</span>Operaciones y recibos <span style="float:right" class="muted">Compras Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }} · Pagos hoy Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</span></div>
         <table class="data">
-            <colgroup><col style="width:11%"><col style="width:8%"><col style="width:9%"><col style="width:6%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:4%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:6%"><col style="width:5%"></colgroup>
-            <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio promedio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acum. (g)</th><th>Pago acum. (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley promedio ponderada (%)</th><th>Estado</th></tr></thead>
+            <colgroup><col style="width:10%"><col style="width:8%"><col style="width:9%"><col style="width:4%"><col style="width:6%"><col style="width:7%"><col style="width:8%"><col style="width:6%"><col style="width:4%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:6%"><col style="width:3%"></colgroup>
+            <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Ítem</th><th>Peso por ítem (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal por ítem (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acum. (g)</th><th>Pago acum. (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley por ítem (%)</th><th>Estado</th></tr></thead>
             <tbody>
                 @forelse($bob_receipts as $receipt)
-                    <tr><td>{{ $receipt->identifier->code }}</td><td>{{ $receipt->customer_name ?? 'Histórico' }}</td><td>{{ $receipt->origin ?? '—' }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td><td class="center">{{ $receipt->created_at->format('d/m/Y') }}</td><td class="center">{{ $receipt->created_at->format('H:i') }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid_cumulative']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['pending']) }}</td><td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>{{ $receipt_running[$receipt->id]['payment_status'] }}</td></tr>
+                    @php($receiptItems = $receipt->items->isNotEmpty() ? $receipt->items : collect([null]))
+                    @php($receiptItemCount = $receiptItems->count())
+                    @foreach($receiptItems as $itemIndex => $item)
+                        @php($itemWeight = $item?->weight_grams ?? $receipt->weight_total)
+                        @php($itemPurity = $item?->gold_purity ?? $receipt->gold_purity)
+                        @php($itemPrice = $item?->price_per_gram ?? $receipt->price_per_gram)
+                        @php($itemSubtotal = $item?->subtotal ?? $receipt->subtotal ?? $receipt->cancelled_total)
+                        <tr>
+                            @if($itemIndex === 0)
+                                <td rowspan="{{ $receiptItemCount }}">{{ $receipt->identifier->code }}</td>
+                                <td rowspan="{{ $receiptItemCount }}">{{ $receipt->customer_name ?? 'Histórico' }}</td>
+                                <td rowspan="{{ $receiptItemCount }}">{{ $receipt->origin ?? '—' }}</td>
+                            @endif
+                            <td class="center">{{ $item ? $item->position : '1' }}</td>
+                            <td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($itemWeight) }}</td>
+                            <td class="num">{{ \App\Services\MoneyAmount::localizedRoundedDecimal($itemPrice, 0) }}</td>
+                            <td class="num">{{ \App\Services\MoneyAmount::localized($itemSubtotal) }}</td>
+                            @if($itemIndex === 0)
+                                <td rowspan="{{ $receiptItemCount }}" class="center">{{ $receipt->created_at->format('d/m/Y') }}</td>
+                                <td rowspan="{{ $receiptItemCount }}" class="center">{{ $receipt->created_at->format('H:i') }}</td>
+                                <td rowspan="{{ $receiptItemCount }}" class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td>
+                                <td rowspan="{{ $receiptItemCount }}" class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid_cumulative']) }}</td>
+                                <td rowspan="{{ $receiptItemCount }}" class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid']) }}</td>
+                                <td rowspan="{{ $receiptItemCount }}" class="num">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['pending']) }}</td>
+                            @endif
+                            <td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($itemPurity) }}</td>
+                            @if($itemIndex === 0)<td rowspan="{{ $receiptItemCount }}">{{ $receipt_running[$receipt->id]['payment_status'] }}</td>@endif
+                        </tr>
+                    @endforeach
                 @empty
-                    <tr><td colspan="14" class="empty">Sin recibos registrados en esta jornada.</td></tr>
+                    <tr><td colspan="15" class="empty">Sin recibos registrados en esta jornada.</td></tr>
                 @endforelse
             </tbody>
-            @if($bob_receipts->isNotEmpty())<tfoot><tr><th colspan="3">Totales del día</th><th class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th class="num">{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
+            @if($bob_receipts->isNotEmpty())<tfoot><tr><th colspan="4">Totales del día</th><th class="num">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th class="num">Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th class="num">{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
         </table>
     </section>
 

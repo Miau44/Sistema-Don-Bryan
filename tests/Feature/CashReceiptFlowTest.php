@@ -35,8 +35,8 @@ class CashReceiptFlowTest extends TestCase
         [$firstWorker, $dayOne] = $this->openSession('35000.00');
         $branchId = $dayOne->cashDrawer->branch_id;
         $receipt = $this->receipt($dayOne, $firstWorker, [
-            'weight_total' => '50.000000', 'price_per_gram' => '700.000000',
-            'payment_option' => 'partial', 'initial_payment_amount' => '10000.00',
+            'weight_total' => '50.000000', 'price_per_gram' => '700',
+            'payment_option' => 'partial', 'initial_payment_amount' => '10000',
         ]);
         $this->assertSame('35000.00', $receipt->subtotal);
         $this->assertSame('25000.00', $receipt->remaining_amount);
@@ -50,7 +50,7 @@ class CashReceiptFlowTest extends TestCase
         $secondDrawer->assignments()->create(['user_id' => $secondWorker->id, 'starts_at' => now()->subMinute()]);
         $this->travelTo(now()->addDay()->startOfDay()->addHours(9));
         $dayTwo = app(CashSessionService::class)->open($secondWorker, $secondDrawer->id, (string) Str::uuid(), '15000.00');
-        $this->actingAs($secondWorker)->get(route('cash-sessions.show', $dayTwo))->assertOk()->assertSee($receipt->identifier->code)->assertSee('25.000,00');
+        $this->actingAs($secondWorker)->get(route('cash-sessions.show', $dayTwo))->assertOk()->assertSee($receipt->identifier->code)->assertSee('25.000');
         $this->get(route('cash-receipts.show', [$dayOne, $receipt]))->assertOk()->assertSee('Registrar pago');
         $reportTwoBefore = app(CashReportService::class)->forSession($dayTwo);
         $this->assertSame(1, $reportTwoBefore['pending_totals']['count']);
@@ -70,7 +70,7 @@ class CashReceiptFlowTest extends TestCase
 
         $this->travelTo(now()->addDay()->startOfDay()->addHours(9));
         $dayThree = app(CashSessionService::class)->open($firstWorker, $dayOne->cash_drawer_id, (string) Str::uuid(), '25000.00');
-        $this->actingAs($firstWorker)->get(route('cash-sessions.show', $dayThree))->assertOk()->assertSee($receipt->identifier->code)->assertSee('10.000,00');
+        $this->actingAs($firstWorker)->get(route('cash-sessions.show', $dayThree))->assertOk()->assertSee($receipt->identifier->code)->assertSee('10.000');
         $paymentThree = app(CashReceiptPaymentService::class)->recordInstallment($receipt, $dayThree, $firstWorker, '10000.00', (string) Str::uuid());
         $this->assertSame($receipt->identifier->code.'-C', $paymentThree->voucher_code);
         $this->assertSame('Pagado', $receipt->fresh()->payment_status);
@@ -113,7 +113,7 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(1, $receipt->payments()->count());
     }
 
-    public function test_decimal_product_is_exact_and_rounds_to_cents(): void
+    public function test_decimal_product_is_exact_and_money_rounds_to_whole_bolivianos(): void
     {
         $this->assertSame(811300, MoneyAmount::multiplyDecimalsToCents('6.100000', '1330.000000'));
         $this->assertSame(100, MoneyAmount::multiplyDecimalsToCents('0.333333', '3.000000'));
@@ -121,12 +121,16 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('6,1', MoneyAmount::localizedDecimal('6.100000'));
         $this->assertSame('1.330,00', MoneyAmount::localizedDecimal('1330.000000', 2, 2));
         $this->assertSame('1.331,00', MoneyAmount::localizedRoundedDecimal('1330.999999', 2));
+        $this->assertSame(12300, MoneyAmount::toWholeBolivianoCents('123'));
+        $this->assertSame(100, MoneyAmount::roundCentsToWholeBoliviano(149));
+        $this->assertSame(200, MoneyAmount::roundCentsToWholeBoliviano(150));
+        $this->assertSame('1.235', MoneyAmount::localized('1234.50'));
     }
 
     public function test_purchase_calculates_subtotal_and_posts_one_bob_expense(): void
     {
         [$worker, $session] = $this->openSession('20000.00');
-        $receipt = $this->receipt($session, $worker, ['weight_total' => '6.100000', 'price_per_gram' => '1330.000000', 'gold_purity' => '96.000000']);
+        $receipt = $this->receipt($session, $worker, ['weight_total' => '6.100000', 'price_per_gram' => '1330', 'gold_purity' => '96.000000']);
 
         $this->assertSame('8113.00', $receipt->subtotal);
         $this->assertSame('8113.00', $receipt->cancelled_total);
@@ -143,12 +147,12 @@ class CashReceiptFlowTest extends TestCase
         [$worker, $session] = $this->openSession('20000.00');
         $data = $this->receiptData([
             'items' => [
-                ['weight_grams' => '6.100000', 'gold_purity' => '96.000000', 'price_per_gram' => '1330.000000'],
-                ['weight_grams' => '4.500000', 'gold_purity' => '90.000000', 'price_per_gram' => '1150.000000'],
-                ['weight_grams' => '2.000000', 'gold_purity' => '80.000000', 'price_per_gram' => '1400.000000'],
+                ['weight_grams' => '6.100000', 'gold_purity' => '96.000000', 'price_per_gram' => '1330'],
+                ['weight_grams' => '4.500000', 'gold_purity' => '90.000000', 'price_per_gram' => '1150'],
+                ['weight_grams' => '2.000000', 'gold_purity' => '80.000000', 'price_per_gram' => '1400'],
             ],
             'payment_option' => 'partial',
-            'initial_payment_amount' => '10000.00',
+            'initial_payment_amount' => '10000',
         ]);
 
         $receipt = app(CashReceiptService::class)->create($session, $worker, $data);
@@ -172,22 +176,48 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('10000.00', $report['receipt_totals']['paid']);
         $this->assertSame('6088.00', $report['receipt_totals']['pending']);
 
+        $dailyHtml = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
+            ->assertSee('Peso por ítem (g)')->assertSee('Precio por gramo (Bs)')->assertSee('Subtotal por ítem (Bs)')
+            ->getContent();
+        foreach (['1.330', '1.150', '1.400', '8.113', '5.175', '2.800'] as $itemAmount) {
+            $this->assertStringContainsString($itemAmount, $dailyHtml);
+        }
+
+        $dailyPdfHtml = view('cash-sessions.pdf', [...$report, 'isPdf' => true])->render();
+        $this->assertStringContainsString('Peso por ítem (g)', $dailyPdfHtml);
+        $this->assertStringContainsString('1.150', $dailyPdfHtml);
+
         $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))
             ->assertOk()->assertSee('Detalle de ítems de oro')->assertSee('6,10')->assertSee('4,50')->assertSee('2,00')
-            ->assertSee('8.113,00')->assertSee('5.175,00')->assertSee('2.800,00');
+            ->assertSee('8.113')->assertSee('5.175')->assertSee('2.800');
         $thermal = $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
         $this->assertSame(1, substr_count($thermal, 'COPIA'));
         $this->assertSame(2, substr_count($thermal, '<td>6,10</td>'));
         $this->assertSame(2, substr_count($thermal, '<td>4,50</td>'));
         $this->assertSame(2, substr_count($thermal, '<td>2,00</td>'));
         $this->assertStringContainsString('SALDO PENDIENTE:', $thermal);
-        $this->assertStringContainsString('6.088,00', $thermal);
+        $this->assertStringContainsString('6.088', $thermal);
         $this->assertSame(1, substr_count($thermal, $receipt->identifier->code));
 
         $pdfHtml = view('cash-receipts.pdf', ['receipt' => $receipt->load(['identifier', 'recordedBy', 'currency', 'items', 'payments', 'cashSession.cashDrawer.branch'])])->render();
-        $this->assertStringContainsString('5.175,00', $pdfHtml);
+        $this->assertStringContainsString('5.175', $pdfHtml);
         $this->assertStringContainsString('TOTAL:</td>', $pdfHtml);
         $this->assertSame(1, $session->movements()->count());
+    }
+
+    public function test_each_item_subtotal_rounds_half_up_before_receipt_total_is_summed(): void
+    {
+        [$worker, $session] = $this->openSession('100.00');
+        $receipt = app(CashReceiptService::class)->create($session, $worker, $this->receiptData([
+            'items' => [
+                ['weight_grams' => '1.490000', 'gold_purity' => '91.600000', 'price_per_gram' => '1'],
+                ['weight_grams' => '1.500000', 'gold_purity' => '91.600000', 'price_per_gram' => '1'],
+            ],
+        ]));
+
+        $this->assertSame(['1.00', '2.00'], $receipt->items->pluck('subtotal')->all());
+        $this->assertSame('3.00', $receipt->subtotal);
+        $this->assertSame('97.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
     }
 
     public function test_form_and_existing_session_status_show_current_authorized_cash_balance(): void
@@ -195,7 +225,7 @@ class CashReceiptFlowTest extends TestCase
         [$worker, $session] = $this->openSession('20000.00');
 
         $this->actingAs($worker)->get(route('cash-receipts.create', $session))->assertOk()
-            ->assertSee('DINERO DISPONIBLE EN CAJA')->assertSee('20.000,00');
+            ->assertSee('DINERO DISPONIBLE EN CAJA')->assertSee('20.000');
         app(\App\Services\CashMovementService::class)->record(
             $session,
             $worker,
@@ -207,11 +237,11 @@ class CashReceiptFlowTest extends TestCase
             (string) Str::uuid(),
         );
 
-        $this->actingAs($worker)->getJson(route('cash-sessions.status', $session))->assertOk()->assertJson(['available' => '16.500,00']);
-        $this->get(route('cash-receipts.create', $session))->assertOk()->assertSee('16.500,00');
+        $this->actingAs($worker)->getJson(route('cash-sessions.status', $session))->assertOk()->assertJson(['available' => '16.500']);
+        $this->get(route('cash-receipts.create', $session))->assertOk()->assertSee('16.500');
 
         try {
-            $this->receipt($session, $worker, ['weight_total' => '1.000000', 'price_per_gram' => '20000.000000']);
+            $this->receipt($session, $worker, ['weight_total' => '1.000000', 'price_per_gram' => '20000']);
             $this->fail('La compra no puede entregar mas efectivo que el saldo vigente.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('amount', $exception->errors());
@@ -221,21 +251,21 @@ class CashReceiptFlowTest extends TestCase
 
         $receipt = $this->receipt($session, $worker, [
             'weight_total' => '1.000000',
-            'price_per_gram' => '20000.000000',
+            'price_per_gram' => '20000',
             'payment_option' => 'partial',
-            'initial_payment_amount' => '16500.00',
+            'initial_payment_amount' => '16500',
         ]);
         $this->assertSame('0.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $this->assertSame('3500.00', $receipt->remaining_amount);
-        $this->getJson(route('cash-sessions.status', $session))->assertOk()->assertJson(['available' => '0,00']);
+        $this->getJson(route('cash-sessions.status', $session))->assertOk()->assertJson(['available' => '0']);
     }
 
     public function test_multiple_items_allow_full_payment_or_no_initial_payment_without_extra_movements(): void
     {
         [$worker, $session] = $this->openSession('20000.00');
         $items = [
-            ['weight_grams' => '1.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '100.000000'],
-            ['weight_grams' => '0.500000', 'gold_purity' => '91.600000', 'price_per_gram' => '200.000000'],
+            ['weight_grams' => '1.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '100'],
+            ['weight_grams' => '0.500000', 'gold_purity' => '91.600000', 'price_per_gram' => '200'],
         ];
         $fullyPaid = $this->receipt($session, $worker, ['items' => $items, 'payment_option' => 'full']);
         $this->assertSame('200.00', $fullyPaid->subtotal);
@@ -256,11 +286,11 @@ class CashReceiptFlowTest extends TestCase
         [$worker, $session] = $this->openSession('10000.00');
         $receipt = $this->receipt($session, $worker, [
             'items' => [
-                ['weight_grams' => '2.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '1000.000000'],
-                ['weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '2000.000000'],
+                ['weight_grams' => '2.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '1000'],
+                ['weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '2000'],
             ],
             'payment_option' => 'partial',
-            'initial_payment_amount' => '1000.00',
+            'initial_payment_amount' => '1000',
         ]);
 
         $installment = app(CashReceiptPaymentService::class)->recordInstallment(
@@ -324,9 +354,9 @@ class CashReceiptFlowTest extends TestCase
         [$worker, $session] = $this->openSession('20000.00');
         $receipt = $this->receipt($session, $worker, [
             'weight_total' => '1.000000',
-            'price_per_gram' => '35733.000000',
+            'price_per_gram' => '35733',
             'payment_option' => 'partial',
-            'initial_payment_amount' => '20000.00',
+            'initial_payment_amount' => '20000',
         ]);
 
         $this->assertSame('35733.00', $receipt->subtotal);
@@ -346,8 +376,8 @@ class CashReceiptFlowTest extends TestCase
             ->assertSee('COPIA REGISTRO / ARCHIVO')
             ->assertSee('NR')->assertSee('PESO')->assertSee('LEY %')->assertSee('PRECIO/G')->assertSee('SUBTOTAL')->assertSee('ONZA')
             ->assertSee('SUBTOTAL:')->assertSee('ANTICIPO:')->assertSee('TOTAL:')
-            ->assertSee('35.733,00')->assertSee('20.000,00')
-            ->assertSee('SALDO PENDIENTE:')->assertSee('15.733,00');
+            ->assertSee('35.733')->assertSee('20.000')
+            ->assertSee('SALDO PENDIENTE:')->assertSee('15.733');
         $thermal = $thermalResponse->getContent();
         $this->assertSame(2, substr_count($thermal, 'class="slip'));
         $recordCode = $receipt->identifier->code;
@@ -370,8 +400,8 @@ class CashReceiptFlowTest extends TestCase
     public function test_progressive_weight_and_paid_amount_are_correct_by_stable_receipt_order(): void
     {
         [$worker, $session] = $this->openSession('20000.00');
-        $first = $this->receipt($session, $worker, ['weight_total' => '6.100000', 'price_per_gram' => '1330.000000']);
-        $second = $this->receipt($session, $worker, ['weight_total' => '2.000000', 'price_per_gram' => '1500.000000']);
+        $first = $this->receipt($session, $worker, ['weight_total' => '6.100000', 'price_per_gram' => '1330']);
+        $second = $this->receipt($session, $worker, ['weight_total' => '2.000000', 'price_per_gram' => '1500']);
         $report = app(CashReportService::class)->forSession($session);
 
         $this->assertSame('6.100000', $report['receipt_running'][$first->id]['weight']);
@@ -386,7 +416,7 @@ class CashReceiptFlowTest extends TestCase
     public function test_http_purchase_ignores_client_amount_and_prints_two_copies_of_same_receipt(): void
     {
         [$worker, $session] = $this->openSession('20000.00');
-        $payload = $this->httpData(['weight_total' => '6.100000', 'price_per_gram' => '1330.000000', 'gold_purity' => '96.000000', 'cancelled_total' => '0.01', 'currency_code' => 'USD', 'operation_type' => 'sale']);
+        $payload = $this->httpData(['weight_total' => '6.100000', 'price_per_gram' => '1330', 'gold_purity' => '96.000000', 'cancelled_total' => '0.01', 'currency_code' => 'USD', 'operation_type' => 'sale']);
         $response = $this->actingAs($worker)->post(route('cash-receipts.store', $session), $payload);
         $receipt = CashReceipt::query()->firstOrFail();
         $response->assertRedirect(route('cash-receipts.show', [$session, $receipt]));
@@ -415,8 +445,8 @@ class CashReceiptFlowTest extends TestCase
         $this->assertStringNotContainsString($receiptCode, substr($html, $titleStart, $titleEnd - $titleStart));
         $this->assertStringContainsString('<th>PESO</th>', $html);
         $this->assertStringContainsString('6,10', $html);
-        $this->assertStringContainsString('1.330,00', $html);
-        $this->assertStringContainsString('8.113,00', $html);
+        $this->assertStringContainsString('1.330', $html);
+        $this->assertStringContainsString('8.113', $html);
         $this->assertSame(1, CashReceipt::query()->count());
         $this->assertSame(1, $session->movements()->count());
         $this->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()->assertSee('Imprimir 2 copias');
@@ -433,7 +463,11 @@ class CashReceiptFlowTest extends TestCase
             ->assertSee('Registrar la compra sin pagar todavía');
         $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => '']))
             ->assertRedirect()->assertSessionHasErrors('payment_option');
-        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => 'partial', 'initial_payment_amount' => '10.00']))
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['price_per_gram' => '100.50']))
+            ->assertRedirect()->assertSessionHasErrors('price_per_gram');
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => 'partial', 'initial_payment_amount' => '10.50']))
+            ->assertRedirect()->assertSessionHasErrors('initial_payment_amount');
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => 'partial', 'initial_payment_amount' => '10']))
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $receipt = CashReceipt::query()->firstOrFail();
@@ -453,7 +487,7 @@ class CashReceiptFlowTest extends TestCase
             ->assertSee('<th>Estado</th>', false)->assertSee('Pendiente')->assertDontSee('Parcial');
 
         $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()
-            ->assertSee('Pendiente')->assertSee('90,00')->assertSee('Registrar pago')->assertDontSee('Parcial');
+            ->assertSee('Pendiente')->assertSee('90')->assertSee('Registrar pago')->assertDontSee('Parcial');
     }
 
     public function test_full_purchase_with_limited_cash_tracks_pending_and_later_replenishment_payment_without_rewriting_monday(): void
@@ -467,9 +501,9 @@ class CashReceiptFlowTest extends TestCase
         $receipt = $this->receipt($mondaySession, $worker, [
             'customer_name' => 'Cliente pendiente E2E',
             'weight_total' => '1.000000',
-            'price_per_gram' => '10000.000000',
+            'price_per_gram' => '10000',
             'payment_option' => 'partial',
-            'initial_payment_amount' => '5000.00',
+            'initial_payment_amount' => '5000',
         ]);
 
         $this->assertSame('10000.00', $receipt->subtotal);
@@ -482,8 +516,8 @@ class CashReceiptFlowTest extends TestCase
 
         $thermal = $this->get(route('cash-receipts.print', [$mondaySession, $receipt]))->assertOk()->getContent();
         $this->assertStringContainsString('COPIA REGISTRO / ARCHIVO', $thermal);
-        $this->assertStringContainsString('10.000,00', $thermal);
-        $this->assertStringContainsString('5.000,00', $thermal);
+        $this->assertStringContainsString('10.000', $thermal);
+        $this->assertStringContainsString('5.000', $thermal);
         $this->assertStringContainsString('SUBTOTAL:', $thermal);
         $this->assertStringContainsString('ANTICIPO:', $thermal);
         $this->assertStringContainsString('TOTAL:', $thermal);
@@ -506,8 +540,8 @@ class CashReceiptFlowTest extends TestCase
         $pdfReportHtml = view('cash-sessions.pdf', [...$monday, 'isPdf' => true])->render();
         $this->assertStringContainsString('Control de pendientes al corte', $pdfReportHtml);
         $this->assertStringContainsString('Pagos acumulados al corte', $pdfReportHtml);
-        $this->assertStringContainsString('10.000,00', $pdfReportHtml);
-        $this->assertStringContainsString('5.000,00', $pdfReportHtml);
+        $this->assertStringContainsString('10.000', $pdfReportHtml);
+        $this->assertStringContainsString('5.000', $pdfReportHtml);
         $this->assertStringNotContainsString('Parcial', $pdfReportHtml);
 
         $pendingExcel = $this->get(route('cash-sessions.excel', $mondaySession))->assertOk()->assertDownload();
@@ -523,9 +557,9 @@ class CashReceiptFlowTest extends TestCase
                 }
             }
             $this->assertNotNull($pendingRow);
-            $this->assertSame('10.000,00', $pendingSheet->getCell('E'.$pendingRow)->getValue());
-            $this->assertSame('5.000,00', $pendingSheet->getCell('F'.$pendingRow)->getValue());
-            $this->assertSame('5.000,00', $pendingSheet->getCell('G'.$pendingRow)->getValue());
+            $this->assertSame('10.000', $pendingSheet->getCell('E'.$pendingRow)->getValue());
+            $this->assertSame('5.000', $pendingSheet->getCell('F'.$pendingRow)->getValue());
+            $this->assertSame('5.000', $pendingSheet->getCell('G'.$pendingRow)->getValue());
             $this->assertSame('Pendiente', $pendingSheet->getCell('H'.$pendingRow)->getValue());
             $this->assertSame('Pagar saldo pendiente', $pendingSheet->getCell('J'.$pendingRow)->getValue());
             $this->assertSame(route('cash-receipts.show', [$mondaySession, $receipt]), $pendingSheet->getCell('J'.$pendingRow)->getHyperlink()->getUrl());
@@ -536,7 +570,7 @@ class CashReceiptFlowTest extends TestCase
         $manager = User::query()->where('email', 'admin@demo.local')->firstOrFail();
         $branch = $drawer->branch;
         $this->actingAs($manager)->get(route('cash-receipts.pending'))->assertOk()
-            ->assertSee('Cliente pendiente E2E')->assertSee('5.000,00');
+            ->assertSee('Cliente pendiente E2E')->assertSee('5.000');
         $this->get(route('cash-receipts.pending', ['branch_id' => $otherDrawer->branch_id]))
             ->assertOk()->assertDontSee('Cliente pendiente E2E');
         $this->actingAs($worker)->get(route('cash-receipts.pending'))->assertForbidden();
@@ -552,12 +586,12 @@ class CashReceiptFlowTest extends TestCase
 
         $receive = [
             'direction' => 'receive', 'counterparty_branch_name' => $otherBranch->name,
-            'amount' => '5000.00', 'reference' => 'REPO-5000-E2E', 'concept' => 'Reposición para compra pendiente',
+            'amount' => '5000', 'reference' => 'REPO-5000-E2E', 'concept' => 'Reposición para compra pendiente',
             'idempotency_key' => (string) Str::uuid(),
         ];
         $send = [
             'direction' => 'send', 'counterparty_branch_name' => $branch->name,
-            'amount' => '5000.00', 'reference' => 'REPO-5000-E2E', 'concept' => 'Reposición para compra pendiente',
+            'amount' => '5000', 'reference' => 'REPO-5000-E2E', 'concept' => 'Reposición para compra pendiente',
             'idempotency_key' => (string) Str::uuid(),
         ];
         $this->actingAs($worker)->post(route('cash-sessions.transfers.store', $tuesdaySession), $receive)->assertRedirect()->assertSessionHasNoErrors();
@@ -591,10 +625,10 @@ class CashReceiptFlowTest extends TestCase
 
         $paymentKey = (string) Str::uuid();
         $this->actingAs($worker)->post(route('cash-receipts.installments.store', [$tuesdaySession, $receipt]), [
-            'amount' => '5000.00', 'idempotency_key' => $paymentKey,
+            'amount' => '5000', 'idempotency_key' => $paymentKey,
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->post(route('cash-receipts.installments.store', [$tuesdaySession, $receipt]), [
-            'amount' => '5000.00', 'idempotency_key' => $paymentKey,
+            'amount' => '5000', 'idempotency_key' => $paymentKey,
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $receipt->refresh();
@@ -635,7 +669,7 @@ class CashReceiptFlowTest extends TestCase
         preg_match('/<table class="report-table cash-movement-table[^\"]*"[^>]*>(.*?)<\\/table>/s', $tuesdayPage->getContent(), $movementTable);
         $this->assertNotEmpty($movementTable);
         $this->assertSame(10, preg_match_all('/<th\\b/', $movementTable[1]));
-        $this->assertStringContainsString('Bs 5.000,00', strip_tags($tuesdayPage->getContent()));
+        $this->assertStringContainsString('Bs 5.000', strip_tags($tuesdayPage->getContent()));
         $tuesdayPdfHtml = view('cash-sessions.pdf', [...$tuesday, 'isPdf' => true])->render();
         $this->assertStringContainsString('<th>Abonos a compras pendientes</th>', $tuesdayPdfHtml);
         $this->assertStringContainsString('Abono a compra pendiente', $tuesdayPdfHtml);
@@ -659,9 +693,9 @@ class CashReceiptFlowTest extends TestCase
             $this->assertSame('SALDO EN CAJA', $tuesdaySheet->getCell('G'.$movementHeaderRow)->getValue());
             $this->assertSame('DINERO RECIBIDO DE OTRA SUCURSAL', $tuesdaySheet->getCell('H'.$movementHeaderRow)->getValue());
             $this->assertNotNull($installmentExcelRow);
-            $this->assertSame('Bs 5.000,00', $tuesdaySheet->getCell('E'.$installmentExcelRow)->getValue());
-            $this->assertSame('Bs 5.000,00', $tuesdaySheet->getCell('F'.$installmentExcelRow)->getValue());
-            $this->assertSame('Bs 0,00', $tuesdaySheet->getCell('G'.$installmentExcelRow)->getValue());
+            $this->assertSame('Bs 5.000', $tuesdaySheet->getCell('E'.$installmentExcelRow)->getValue());
+            $this->assertSame('Bs 5.000', $tuesdaySheet->getCell('F'.$installmentExcelRow)->getValue());
+            $this->assertSame('Bs 0', $tuesdaySheet->getCell('G'.$installmentExcelRow)->getValue());
         } finally {
             @unlink($tuesdayExcelPath);
         }
@@ -681,7 +715,7 @@ class CashReceiptFlowTest extends TestCase
 
         try {
             $this->receipt($session, $worker, [
-                'weight_total' => '1.000000', 'price_per_gram' => '2000.000000', 'initial_payment_amount' => '1500.00',
+                'weight_total' => '1.000000', 'price_per_gram' => '2000', 'initial_payment_amount' => '1500',
                 'payment_option' => 'partial',
             ]);
             $this->fail('No debe registrar un pago inicial mayor al efectivo real disponible.');
@@ -697,7 +731,7 @@ class CashReceiptFlowTest extends TestCase
     public function test_installment_on_a_later_day_is_audited_and_idempotent(): void
     {
         [$worker, $session] = $this->openSession('1000.00');
-        $receipt = $this->receipt($session, $worker, ['payment_option' => 'partial', 'initial_payment_amount' => '30.00']);
+        $receipt = $this->receipt($session, $worker, ['payment_option' => 'partial', 'initial_payment_amount' => '30']);
         app(CashClosureService::class)->close($session, $worker, ['BOB' => '970.00'], null, (string) Str::uuid(), null);
 
         $this->travelTo(now()->addDay());
@@ -705,9 +739,9 @@ class CashReceiptFlowTest extends TestCase
         $nextSession = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '970.00');
         $paymentPage = $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk();
         $paymentPage->assertSee(route('cash-receipts.installments.store', [$nextSession, $receipt]), false);
-        $payload = ['amount' => '70.00', 'idempotency_key' => (string) Str::uuid()];
+        $payload = ['amount' => '70', 'idempotency_key' => (string) Str::uuid()];
 
-        $this->post(route('cash-receipts.installments.store', [$nextSession, $receipt]), ['amount' => '71.00', 'idempotency_key' => (string) Str::uuid()])
+        $this->post(route('cash-receipts.installments.store', [$nextSession, $receipt]), ['amount' => '71', 'idempotency_key' => (string) Str::uuid()])
             ->assertRedirect()->assertSessionHasErrors('amount');
         $this->assertSame('970.00', app(CashBalanceService::class)->forSession($nextSession)['BOB']['theoretical']);
 
@@ -736,7 +770,7 @@ class CashReceiptFlowTest extends TestCase
         $receipt = $this->receipt($session, $worker, ['payment_option' => 'none']);
         $manager = User::query()->where('email', 'admin@demo.local')->firstOrFail();
         $key = (string) Str::uuid();
-        $payload = ['amount' => '30.00', 'external_reference' => 'GER-REC-2026-030', 'idempotency_key' => $key];
+        $payload = ['amount' => '30', 'external_reference' => 'GER-REC-2026-030', 'idempotency_key' => $key];
 
         $this->actingAs($worker)->post(route('cash-receipts.management-payment.store', $receipt), $payload)->assertForbidden();
         $this->actingAs($manager)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()
@@ -792,7 +826,7 @@ class CashReceiptFlowTest extends TestCase
     {
         [$worker, $session] = $this->openSession('100.00');
         try {
-            $this->receipt($session, $worker, ['weight_total' => '1.000000', 'price_per_gram' => '101.000000']);
+            $this->receipt($session, $worker, ['weight_total' => '1.000000', 'price_per_gram' => '101']);
             $this->fail('El egreso superior al efectivo debe rechazarse.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('amount', $exception->errors());
@@ -806,7 +840,7 @@ class CashReceiptFlowTest extends TestCase
     {
         [$worker, $session] = $this->openSession('1000.00');
         $key = (string) Str::uuid();
-        $data = $this->receiptData(['idempotency_key' => $key, 'weight_total' => '1.000000', 'price_per_gram' => '100.000000']);
+        $data = $this->receiptData(['idempotency_key' => $key, 'weight_total' => '1.000000', 'price_per_gram' => '100']);
         $service = app(CashReceiptService::class);
         $first = $service->create($session, $worker, $data);
         $retry = $service->create($session, $worker, $data);
@@ -827,7 +861,7 @@ class CashReceiptFlowTest extends TestCase
         $otherDrawer = $other->assignedCashDrawers()->firstOrFail();
         $otherSession = app(CashSessionService::class)->open($other, $otherDrawer->id, (string) Str::uuid(), '1000.00');
         $this->post(route('cash-receipts.installments.store', [$otherSession, $receipt]), [
-            'amount' => '1.00', 'idempotency_key' => (string) Str::uuid(),
+            'amount' => '1', 'idempotency_key' => (string) Str::uuid(),
         ])->assertRedirect()->assertSessionHasErrors('cash_session');
         $this->assertSame(1, $receipt->payments()->count());
         $this->assertSame(0, $otherSession->movements()->count());
@@ -836,14 +870,14 @@ class CashReceiptFlowTest extends TestCase
     public function test_pdf_and_xlsx_are_generated_from_the_persisted_report(): void
     {
         [$worker, $session] = $this->openSession('20000.00');
-        $first = $this->receipt($session, $worker, ['weight_total' => '6.100000', 'price_per_gram' => '1330.000000', 'gold_purity' => '96.000000']);
-        $this->receipt($session, $worker, ['weight_total' => '2.000000', 'price_per_gram' => '1500.000000']);
+        $first = $this->receipt($session, $worker, ['weight_total' => '6.100000', 'price_per_gram' => '1330', 'gold_purity' => '96.000000']);
+        $this->receipt($session, $worker, ['weight_total' => '2.000000', 'price_per_gram' => '1500']);
         $pending = $this->receipt($session, $worker, [
-            'weight_total' => '1.000000', 'price_per_gram' => '10.000000',
-            'payment_option' => 'partial', 'initial_payment_amount' => '5.00',
+            'weight_total' => '1.000000', 'price_per_gram' => '10',
+            'payment_option' => 'partial', 'initial_payment_amount' => '5',
         ]);
         $this->post(route('cash-receipts.installments.store', [$session, $pending]), [
-            'amount' => '5.00', 'idempotency_key' => (string) Str::uuid(),
+            'amount' => '5', 'idempotency_key' => (string) Str::uuid(),
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->get(route('cash-sessions.pdf', $session))->assertOk()->assertSee('%PDF', false);
         $this->get(route('cash-receipts.pdf', [$session, $first]))->assertOk()->assertSee('%PDF', false);
@@ -863,8 +897,8 @@ class CashReceiptFlowTest extends TestCase
             $this->assertSame($first->identifier->code, $sheet->getCell('A7')->getValue());
             $this->assertSame('6,1', $sheet->getCell('D7')->getValue());
             $this->assertSame('8,1', $sheet->getCell('I8')->getValue());
-            $this->assertSame('11.113,00', $sheet->getCell('J8')->getValue());
-            $this->assertSame('3.000,00', $sheet->getCell('K8')->getValue());
+            $this->assertSame('11.113', $sheet->getCell('J8')->getValue());
+            $this->assertSame('3.000', $sheet->getCell('K8')->getValue());
             $this->assertSame('94,549451 %', $sheet->getCell('M10')->getValue());
             $this->assertSame('Pagado', $sheet->getCell('N7')->getValue());
             $movementHeaderRow = null;
@@ -886,8 +920,8 @@ class CashReceiptFlowTest extends TestCase
             $this->assertSame('SALDO EN CAJA', $sheet->getCell('G'.$movementHeaderRow)->getValue());
             $this->assertSame('DINERO ENVIADO A OTRA SUCURSAL', $sheet->getCell('I'.$movementHeaderRow)->getValue());
             $this->assertNotNull($installmentExcelRow);
-            $this->assertSame('Bs 5,00', $sheet->getCell('E'.$installmentExcelRow)->getValue());
-            $this->assertSame('Bs 5,00', $sheet->getCell('F'.$installmentExcelRow)->getValue());
+            $this->assertSame('Bs 5', $sheet->getCell('E'.$installmentExcelRow)->getValue());
+            $this->assertSame('Bs 5', $sheet->getCell('F'.$installmentExcelRow)->getValue());
             $this->assertNotNull($initialPurchaseRow);
             $this->assertSame('—', $sheet->getCell('F'.$initialPurchaseRow)->getValue(), 'El pago inicial no debe figurar como abono posterior.');
             $openingRow = null;
@@ -898,7 +932,7 @@ class CashReceiptFlowTest extends TestCase
                 }
             }
             $this->assertNotNull($openingRow);
-            $this->assertSame('Bs 20.000,00', $sheet->getCell('G'.$openingRow)->getValue());
+            $this->assertSame('Bs 20.000', $sheet->getCell('G'.$openingRow)->getValue());
         } finally {
             @unlink($path);
         }
@@ -922,11 +956,11 @@ class CashReceiptFlowTest extends TestCase
 
     private function receiptData(array $overrides = []): array
     {
-        return array_merge(['operation_type' => 'purchase', 'currency_code' => 'BOB', 'weight_total' => '1.000000', 'price_per_gram' => '100.000000', 'gold_purity' => '91.600000', 'customer_name' => 'Valerto', 'origin' => 'Minero', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
+        return array_merge(['operation_type' => 'purchase', 'currency_code' => 'BOB', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'customer_name' => 'Valerto', 'origin' => 'Minero', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
     }
 
     private function httpData(array $overrides = []): array
     {
-        return array_merge(['customer_name' => 'Valerto', 'origin' => 'Minero', 'weight_total' => '1.000000', 'price_per_gram' => '100.000000', 'gold_purity' => '91.600000', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
+        return array_merge(['customer_name' => 'Valerto', 'origin' => 'Minero', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
     }
 }

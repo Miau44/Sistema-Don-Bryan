@@ -32,28 +32,43 @@
 <section class="report-section">
     <h2>Operaciones y recibos</h2>
     <div class="overflow-x-auto"><table class="report-table">
-        <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Peso total (g)</th><th>Precio promedio / g (Bs)</th><th>Subtotal (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley promedio ponderada (%)</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Ítem</th><th>Peso por ítem (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal por ítem (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley por ítem (%)</th><th>Estado</th></tr></thead>
         <tbody>
             @forelse($bob_receipts as $receipt)
-                <tr>
-                    <td><a class="font-semibold text-orange-700 underline" href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
-                    <td>{{ $receipt->customer_name ?? 'Histórico' }}</td><td>{{ $receipt->origin ?? '—' }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td>
-                    <td>{{ $receipt->created_at->format('d/m/Y') }}</td><td>{{ $receipt->created_at->format('H:i') }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid_cumulative']) }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid']) }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['pending']) }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td>
-                    <td>{{ $receipt_running[$receipt->id]['payment_status'] }}</td>
-                </tr>
+                @php($receiptItems = $receipt->items->isNotEmpty() ? $receipt->items : collect([null]))
+                @php($receiptItemCount = $receiptItems->count())
+                @foreach($receiptItems as $itemIndex => $item)
+                    @php($itemWeight = $item?->weight_grams ?? $receipt->weight_total)
+                    @php($itemPurity = $item?->gold_purity ?? $receipt->gold_purity)
+                    @php($itemPrice = $item?->price_per_gram ?? $receipt->price_per_gram)
+                    @php($itemSubtotal = $item?->subtotal ?? $receipt->subtotal ?? $receipt->cancelled_total)
+                    <tr>
+                        @if($itemIndex === 0)
+                            <td rowspan="{{ $receiptItemCount }}"><a class="font-semibold text-orange-700 underline" href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ $receipt->customer_name ?? 'Histórico' }}</td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ $receipt->origin ?? '—' }}</td>
+                        @endif
+                        <td>{{ $item ? $item->position : '1' }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localizedDecimal($itemWeight) }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($itemPrice, 0) }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localized($itemSubtotal) }}</td>
+                        @if($itemIndex === 0)
+                            <td rowspan="{{ $receiptItemCount }}">{{ $receipt->created_at->format('d/m/Y') }}</td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ $receipt->created_at->format('H:i') }}</td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid_cumulative']) }}</td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['paid']) }}</td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['pending']) }}</td>
+                        @endif
+                        <td>{{ \App\Services\MoneyAmount::localizedDecimal($itemPurity) }}</td>
+                        @if($itemIndex === 0)<td rowspan="{{ $receiptItemCount }}">{{ $receipt_running[$receipt->id]['payment_status'] }}</td>@endif
+                    </tr>
+                @endforeach
             @empty
-                <tr><td colspan="14" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
+                <tr><td colspan="15" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
             @endforelse
         </tbody>
-        @if(count($bob_receipts))<tfoot><tr><th colspan="3">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
+        @if(count($bob_receipts))<tfoot><tr><th colspan="4">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
     </table></div>
 </section>
 
@@ -121,7 +136,7 @@
                     </select>
                 </label>
                 <label class="field-label">Importe (Bs)
-                    <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" value="{{ old('amount') }}" required>
+                    <input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="amount" value="{{ old('amount') }}" required>
                     <span class="field-help">Punto para miles y coma para centavos.</span>
                 </label>
                 <label class="field-label">Referencia
@@ -225,11 +240,11 @@
     <h2>Conteo de efectivo en bolivianos</h2>
     @if($session->status === 'closed')
         @php($bundleCounts = $bobCount?->denomination_bundles ?? [])
-        @php($unitCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '0_5' => 50, '1' => 100, '2' => 200, '5' => 500])
+        @php($unitCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '1' => 100, '2' => 200, '5' => 500])
         <div class="overflow-x-auto"><table class="report-table">
             <thead><tr><th>Denominación</th><th>Sueltos</th><th>Fajos</th><th>Paquetes</th><th>Total de billetes/monedas</th><th>TOTAL (BS)</th></tr></thead>
             <tbody>
-                @foreach(['Billetes de Bs 10' => '10', 'Billetes de Bs 20' => '20', 'Billetes de Bs 50' => '50', 'Billetes de Bs 100' => '100', 'Billetes de Bs 200' => '200', 'Monedas de Bs 0,50' => '0_5', 'Monedas de Bs 1' => '1', 'Monedas de Bs 2' => '2', 'Monedas de Bs 5' => '5'] as $label => $key)
+                @foreach(['Billetes de Bs 10' => '10', 'Billetes de Bs 20' => '20', 'Billetes de Bs 50' => '50', 'Billetes de Bs 100' => '100', 'Billetes de Bs 200' => '200', 'Monedas de Bs 1' => '1', 'Monedas de Bs 2' => '2', 'Monedas de Bs 5' => '5'] as $label => $key)
                     @php($quantity = $bobCount?->denomination_counts[$key] ?? null)
                     @php($breakdown = $bundleCounts[$key] ?? null)
                     @php($manualCount = $breakdown['manual'] ?? $quantity)
@@ -275,25 +290,25 @@
                                     <td><input class="field-input denomination-bundle" type="number" inputmode="numeric" min="0" max="1000000" step="1" name="bundles[{{ $key }}][fajos]" data-bundle-denomination="{{ $key }}" data-bundle-type="fajos" value="{{ old('bundles.'.$key.'.fajos', 0) }}" required></td>
                                     <td><input class="field-input denomination-bundle" type="number" inputmode="numeric" min="0" max="1000000" step="1" name="bundles[{{ $key }}][paquetes]" data-bundle-denomination="{{ $key }}" data-bundle-type="paquetes" value="{{ old('bundles.'.$key.'.paquetes', 0) }}" required></td>
                                     <td class="text-right"><span data-denomination-pieces="{{ $key }}">0</span></td>
-                                    <td class="text-right">Bs <span data-denomination-total="{{ $key }}">0,00</span></td>
+                                    <td class="text-right">Bs <span data-denomination-total="{{ $key }}">0</span></td>
                                 </tr>
                             @endforeach
-                            @foreach(['0_5'=>'Monedas Bs 0,50','1'=>'Monedas Bs 1','2'=>'Monedas Bs 2','5'=>'Monedas Bs 5'] as $key => $label)
+                            @foreach(['1'=>'Monedas Bs 1','2'=>'Monedas Bs 2','5'=>'Monedas Bs 5'] as $key => $label)
                                 <tr>
                                     <td>{{ $label }}</td>
                                     <td><input class="field-input denomination" type="number" inputmode="numeric" min="0" max="1000000" step="1" name="denominations[{{ $key }}]" data-denomination="{{ $key }}" value="{{ old('denominations.'.$key, 0) }}" required></td>
                                     <td>—</td><td>—</td>
                                     <td class="text-right"><span data-denomination-pieces="{{ $key }}">0</span></td>
-                                    <td class="text-right">Bs <span data-denomination-total="{{ $key }}">0,00</span></td>
+                                    <td class="text-right">Bs <span data-denomination-total="{{ $key }}">0</span></td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
-                <p class="mt-3 rounded-lg bg-stone-50 p-3">Saldo esperado: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong> · Subtotal billetes: Bs <strong id="notes-total">0,00</strong> · Subtotal monedas: Bs <strong id="coins-total">0,00</strong> · Dinero contado: Bs <strong id="cash-total">0,00</strong> · Diferencia: Bs <strong id="cash-difference">0,00</strong></p>
+                <p class="mt-3 rounded-lg bg-stone-50 p-3">Saldo esperado: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong> · Subtotal billetes: Bs <strong id="notes-total">0</strong> · Subtotal monedas: Bs <strong id="coins-total">0</strong> · Dinero contado: Bs <strong id="cash-total">0</strong> · Diferencia: Bs <strong id="cash-difference">0</strong></p>
                 <div id="difference-warning" class="mt-3 rounded-lg border border-red-400 bg-red-50 p-4 text-sm text-red-950" role="alert" hidden>
                     <p class="font-bold">El dinero contado no coincide con el saldo esperado.</p>
-                    <p>Saldo esperado: Bs <strong id="difference-expected">0,00</strong> · Dinero contado: Bs <strong id="difference-counted">0,00</strong> · Diferencia: Bs <strong id="difference-amount">0,00</strong></p>
+                    <p>Saldo esperado: Bs <strong id="difference-expected">0</strong> · Dinero contado: Bs <strong id="difference-counted">0</strong> · Diferencia: Bs <strong id="difference-amount">0</strong></p>
                     <p class="mt-1">Antes de cerrar, explica la diferencia y confirma expresamente que el conteo físico es correcto.</p>
                 </div>
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -311,11 +326,14 @@
                 <button class="button-primary mt-4" type="submit">Confirmar conteo y cerrar jornada</button>
             </form>
             <script>
-                const denominations = {'10':1000,'20':2000,'50':5000,'100':10000,'200':20000,'0_5':50,'1':100,'2':200,'5':500};
+                const denominations = {'10':1000,'20':2000,'50':5000,'100':10000,'200':20000,'1':100,'2':200,'5':500};
                 const bundleSizes = @json(config('cash_count.bundle_sizes'));
                 const expectedCashCents = {{ \App\Services\MoneyAmount::signedCents($bob['theoretical']) }};
                 const closeForm = document.getElementById('cash-close-form');
-                const bolivianos = cents => new Intl.NumberFormat('es-BO',{minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
+                const bolivianos = cents => {
+                    const rounded = Math.sign(cents) * Math.floor((Math.abs(cents) + 50) / 100);
+                    return new Intl.NumberFormat('es-BO', {maximumFractionDigits: 0}).format(rounded);
+                };
                 const refreshCashCount = () => {
                     let notes = 0, coins = 0;
                     closeForm.querySelectorAll('.denomination').forEach(input => {
@@ -382,7 +400,7 @@
                     <form class="mt-3 grid gap-3 md:grid-cols-2" method="post" action="{{ route('cash-sessions.counts.rectify', $session) }}">
                         @csrf
                         <input type="hidden" name="idempotency_key" value="{{ $rectificationIdempotencyKey }}">
-                        <label class="field-label">Conteo físico corregido (Bs)<input class="field-input" type="text" inputmode="decimal" name="corrected_amount" placeholder="Ej.: 9.087,00" required></label>
+                        <label class="field-label">Conteo físico corregido (Bs)<input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="corrected_amount" placeholder="Ej.: 9.087" required></label>
                         <label class="field-label md:col-span-2">Motivo y evidencia de la rectificación<textarea class="field-input" name="reason" rows="3" maxlength="1000" required></textarea></label>
                         <button class="button-primary md:col-span-2" type="submit">Guardar rectificación auditada</button>
                     </form>

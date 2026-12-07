@@ -49,6 +49,7 @@ class CashClosureService
                         if ($denominations !== null) {
                             $count = $lockedSession->counts()->where('currency_code', 'BOB')->first();
                             $saved = $count?->denomination_counts ?? [];
+                            if (($saved['0_5'] ?? 0) === 0 || ($saved['0_5'] ?? null) === '0') unset($saved['0_5']);
                             ksort($saved);
                             ksort($denominations);
                             if ($saved !== $denominations
@@ -91,7 +92,7 @@ class CashClosureService
                 }
 
                 if ($denominations !== null) {
-                    $denominationCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '0_5' => 50, '1' => 100, '2' => 200, '5' => 500];
+                    $denominationCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '1' => 100, '2' => 200, '5' => 500];
                     foreach (['handed_by_name' => $handedByName, 'handed_by_document' => $handedByDocument, 'received_by_name' => $receivedByName, 'received_by_document' => $receivedByDocument] as $field => $value) {
                         if (blank($value)) {
                             throw ValidationException::withMessages([$field => 'Completa los datos de entrega y recepción.']);
@@ -113,7 +114,7 @@ class CashClosureService
                 $countRows = [];
                 $auditDifferences = [];
                 foreach ($theoreticalBalances as $currencyCode => $amounts) {
-                    $countedCents = MoneyAmount::toCents($countedAmounts[$currencyCode]);
+                    $countedCents = MoneyAmount::toWholeBolivianoCents($countedAmounts[$currencyCode]);
                     $theoreticalCents = MoneyAmount::signedCents($amounts['theoretical']);
                     $differenceCents = $countedCents - $theoreticalCents;
                     $countRows[] = [
@@ -190,7 +191,13 @@ class CashClosureService
      */
     private function normalizeDenominationCounts(array $manualCounts, ?array $bundles): array
     {
-        $denominationCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '0_5' => 50, '1' => 100, '2' => 200, '5' => 500];
+        $denominationCents = ['10' => 1000, '20' => 2000, '50' => 5000, '100' => 10000, '200' => 20000, '1' => 100, '2' => 200, '5' => 500];
+        if (array_key_exists('0_5', $manualCounts)) {
+            if (filter_var($manualCounts['0_5'], FILTER_VALIDATE_INT) !== 0) {
+                throw ValidationException::withMessages(['denominations.0_5' => 'Ya no se admite el conteo de monedas de centavos.']);
+            }
+            unset($manualCounts['0_5']);
+        }
         $billKeys = ['10', '20', '50', '100', '200'];
         $providedKeys = array_keys($manualCounts);
         $expectedKeys = array_keys($denominationCents);

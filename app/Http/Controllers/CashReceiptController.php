@@ -42,13 +42,13 @@ class CashReceiptController extends Controller
             'origin' => ['required', 'string', 'min:2', 'max:160'],
             'items' => ['sometimes', 'array', 'min:1'],
             'items.*.weight_grams' => ['required_with:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
-            'items.*.price_per_gram' => ['required_with:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
+            'items.*.price_per_gram' => ['required_with:items', 'string', 'regex:/^\d{1,12}$/'],
             'items.*.gold_purity' => ['required_with:items', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
             'weight_total' => ['required_without:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
-            'price_per_gram' => ['required_without:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
+            'price_per_gram' => ['required_without:items', 'string', 'regex:/^\d{1,12}$/'],
             'gold_purity' => ['required_without:items', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
             'payment_option' => ['required', Rule::in(['full', 'partial', 'none'])],
-            'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
         $data['operation_type'] = 'purchase';
@@ -82,7 +82,7 @@ class CashReceiptController extends Controller
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open', 404);
         $data = $request->validate([
-            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
 
@@ -96,7 +96,7 @@ class CashReceiptController extends Controller
     {
         Gate::authorize('recibos.pago_directo');
         $data = $request->validate([
-            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
             'external_reference' => ['required', 'string', 'max:100'],
             'idempotency_key' => ['required', 'uuid'],
         ]);

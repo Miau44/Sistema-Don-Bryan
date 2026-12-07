@@ -95,7 +95,7 @@ class CashSessionController extends Controller
         $data = $request->validate([
             'cash_drawer_id' => ['required', 'integer', 'exists:cash_drawers,id'],
             'opening_idempotency_key' => ['required', 'uuid'],
-            'opening_amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'opening_amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
             'opening_observations' => ['nullable', 'string', 'max:500'],
         ]);
         $drawer = CashDrawer::query()->findOrFail($data['cash_drawer_id']);
@@ -168,7 +168,7 @@ class CashSessionController extends Controller
         $data = $request->validate([
             'movement_type' => ['required', Rule::in(['income', 'expense'])],
             'movement_reason' => ['required', 'string', Rule::in(['external_person', 'branch_receive', 'branch_send', 'expense'])],
-            'amount' => ['required', 'string', 'regex:/^\\d{1,16}(?:\\.\\d{1,2})?$/'],
+            'amount' => ['required', 'string', 'regex:/^\\d{1,16}$/'],
             'currency_code' => ['sometimes', Rule::in(['BOB'])],
             'counterparty_selection' => ['required', 'string', 'max:16'],
             'other_person_name' => ['nullable', 'string', 'max:160'],
@@ -253,7 +253,7 @@ class CashSessionController extends Controller
         $data = $request->validate([
             'direction' => ['required', Rule::in(['send', 'receive'])],
             'counterparty_branch_name' => ['required', 'string', 'min:2', 'max:160'],
-            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
             'reference' => ['nullable', 'string', 'max:100'],
             'concept' => ['required', 'string', 'max:255'],
             'observations' => ['nullable', 'string', 'max:1000'],
@@ -287,7 +287,7 @@ class CashSessionController extends Controller
             'received_by_name' => ['required', 'string', 'max:160'],
             'received_by_document' => ['required', 'string', 'max:40'],
         ];
-        foreach ([10, 20, 50, 100, 200, 0.5, 1, 2, 5] as $denomination) {
+        foreach ([10, 20, 50, 100, 200, 1, 2, 5] as $denomination) {
             $key = str_replace('.', '_', (string) $denomination);
             $rules['denominations.'.$key] = ['required', 'integer', 'min:0', 'max:1000000'];
         }
@@ -317,7 +317,7 @@ class CashSessionController extends Controller
     {
         Gate::authorize('view', $cashSession);
         $data = $request->validate([
-            'corrected_amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
+            'corrected_amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
             'reason' => ['required', 'string', 'max:1000'],
             'idempotency_key' => ['required', 'uuid'],
         ]);

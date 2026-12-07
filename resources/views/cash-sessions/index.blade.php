@@ -49,7 +49,7 @@
                         <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">No existe un cierre anterior para esta caja. Registra el dinero recibido físicamente; no se hereda saldo de otra caja.</div>
                     @endif
                     <label class="field-label mt-3">Saldo inicial declarado (Bs)
-                        <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="opening_amount" value="{{ old('opening_amount', $openingContext['suggested_amount'] ?? '') }}" required>
+                        <input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="opening_amount" value="{{ old('opening_amount', isset($openingContext['suggested_amount']) ? \App\Services\MoneyAmount::localized($openingContext['suggested_amount']) : '') }}" required>
                     </label>
                     <label class="field-label mt-3">Observación sobre la entrega o diferencia{{ $openingContext['previous_session'] && ! $openingContext['previous_count'] ? ' (obligatoria)' : '' }}
                         <input class="field-input" name="opening_observations" maxlength="500" value="{{ old('opening_observations') }}" {{ $openingContext['previous_session'] && ! $openingContext['previous_count'] ? 'required' : '' }}>

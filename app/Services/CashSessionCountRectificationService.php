@@ -17,7 +17,7 @@ class CashSessionCountRectificationService
     public function rectify(CashSession $session, User $user, string $correctedAmount, string $reason, string $idempotencyKey): CashSessionCountRectification
     {
         throw_unless($user->hasPermission('cajas.administrar'), AuthorizationException::class);
-        $correctedCents = MoneyAmount::toCents($correctedAmount);
+        $correctedCents = MoneyAmount::toWholeBolivianoCents($correctedAmount);
 
         return DB::transaction(function () use ($session, $user, $correctedCents, $reason, $idempotencyKey): CashSessionCountRectification {
             $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();

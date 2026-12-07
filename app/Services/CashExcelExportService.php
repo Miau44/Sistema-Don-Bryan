@@ -54,7 +54,7 @@ class CashExcelExportService
             $this->text($sheet, $codeCell, $receipt->identifier->code);
             $sheet->getCell($codeCell)->getHyperlink()->setUrl(route('cash-receipts.show', [$session, $receipt]));
             $payment = $report['receipt_running'][$receipt->id];
-            $values = [$receipt->customer_name ?? 'Histórico', $receipt->origin ?? '—', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2), MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($payment['weight']), MoneyAmount::localized($payment['paid_cumulative']), MoneyAmount::localized($payment['paid']), MoneyAmount::localized($payment['pending']), MoneyAmount::localizedDecimal($receipt->gold_purity), $payment['payment_status']];
+            $values = [$receipt->customer_name ?? 'Histórico', $receipt->origin ?? '—', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0), MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($payment['weight']), MoneyAmount::localized($payment['paid_cumulative']), MoneyAmount::localized($payment['paid']), MoneyAmount::localized($payment['pending']), MoneyAmount::localizedDecimal($receipt->gold_purity), $payment['payment_status']];
             foreach ($values as $index => $value) {
                 $this->text($sheet, Coordinate::stringFromColumnIndex($index + 2).$row, (string) $value);
             }
@@ -168,7 +168,7 @@ class CashExcelExportService
             $this->text($sheet, 'B'.$row, MoneyAmount::localized($count->difference_amount));
             $row++;
             if (is_array($count->denomination_counts)) {
-                $denominations = ['10' => ['Billete Bs 10', 1000], '20' => ['Billete Bs 20', 2000], '50' => ['Billete Bs 50', 5000], '100' => ['Billete Bs 100', 10000], '200' => ['Billete Bs 200', 20000], '0_5' => ['Moneda Bs 0,50', 50], '1' => ['Moneda Bs 1', 100], '2' => ['Moneda Bs 2', 200], '5' => ['Moneda Bs 5', 500]];
+                $denominations = ['10' => ['Billete Bs 10', 1000], '20' => ['Billete Bs 20', 2000], '50' => ['Billete Bs 50', 5000], '100' => ['Billete Bs 100', 10000], '200' => ['Billete Bs 200', 20000], '1' => ['Moneda Bs 1', 100], '2' => ['Moneda Bs 2', 200], '5' => ['Moneda Bs 5', 500]];
                 $bundleCounts = $count->denomination_bundles ?? [];
                 $notesCents = 0;
                 $coinsCents = 0;

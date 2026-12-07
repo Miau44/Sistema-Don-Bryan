@@ -72,7 +72,7 @@ class OwnerDemonstrationSeeder extends Seeder
             $transfers->approve($transfer, $admin);
         }
 
-        $denominations = ['10' => 0, '20' => 0, '50' => 0, '100' => 200, '200' => 0, '0_5' => 0, '1' => 0, '2' => 0, '5' => 0];
+        $denominations = ['10' => 0, '20' => 0, '50' => 0, '100' => 200, '200' => 0, '1' => 0, '2' => 0, '5' => 0];
         app(CashClosureService::class)->close(
             $sessions[5],
             User::query()->where('email', 'trabajador05@demo.local')->firstOrFail(),

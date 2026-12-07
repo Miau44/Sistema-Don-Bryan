@@ -122,7 +122,7 @@ class CashTransferService
         ?string $concept = null,
         ?string $observations = null,
     ): CashTransferRequest {
-        $amountCents = MoneyAmount::toCents($amount);
+        $amountCents = MoneyAmount::toWholeBolivianoCents($amount);
         if ($amountCents <= 0 || ! in_array($direction, ['send', 'receive'], true)) {
             throw ValidationException::withMessages(['amount' => 'Ingresa una direcciÃ³n e importe vÃ¡lidos.']);
         }

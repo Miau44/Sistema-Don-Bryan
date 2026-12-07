@@ -17,7 +17,7 @@ class CashSessionService
 
     public function open(User $user, int $cashDrawerId, string $idempotencyKey, string $declaredAmount, ?string $observations = null): CashSession
     {
-        $declaredCents = MoneyAmount::toCents($declaredAmount);
+        $declaredCents = MoneyAmount::toWholeBolivianoCents($declaredAmount);
 
         return DB::transaction(function () use ($user, $cashDrawerId, $idempotencyKey, $declaredCents, $observations): CashSession {
             $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();

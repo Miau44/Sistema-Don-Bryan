@@ -54,11 +54,11 @@ class BranchController extends Controller
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9-]+$/', 'unique:branches,code'],
             'name' => ['required', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
-            'cash_warning_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
-            'cash_critical_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
+            'cash_warning_threshold' => ['nullable', 'string', 'regex:/^\d{1,16}$/'],
+            'cash_critical_threshold' => ['nullable', 'string', 'regex:/^\d{1,16}$/'],
         ]);
-        $data['cash_warning_threshold'] ??= '500.00';
-        $data['cash_critical_threshold'] ??= '100.00';
+        $data['cash_warning_threshold'] ??= '500';
+        $data['cash_critical_threshold'] ??= '100';
         if ((float) $data['cash_warning_threshold'] <= (float) $data['cash_critical_threshold']) {
             throw ValidationException::withMessages(['cash_warning_threshold' => 'El umbral bajo debe ser mayor que el umbral crítico.']);
         }
@@ -82,8 +82,8 @@ class BranchController extends Controller
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9-]+$/', 'unique:branches,code,'.$branch->id],
             'name' => ['required', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
-            'cash_warning_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
-            'cash_critical_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
+            'cash_warning_threshold' => ['nullable', 'string', 'regex:/^\d{1,16}$/'],
+            'cash_critical_threshold' => ['nullable', 'string', 'regex:/^\d{1,16}$/'],
         ]);
         $data['cash_warning_threshold'] ??= $branch->cash_warning_threshold;
         $data['cash_critical_threshold'] ??= $branch->cash_critical_threshold;

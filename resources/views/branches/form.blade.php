@@ -6,8 +6,8 @@
     <label class="field-label">Nombre<input class="field-input" name="name" value="{{ old('name', $branch->name) }}" required maxlength="150"></label>
     <label class="field-label">Dirección <span class="font-normal text-stone-400">(opcional)</span><input class="field-input" name="address" value="{{ old('address', $branch->address) }}" maxlength="255"></label>
     <div class="rounded-xl bg-stone-50 p-4"><h2 class="font-semibold">Semáforo de efectivo · Bs</h2><p class="field-help">Umbrales iniciales de demostración: crítico bajo Bs 100 y bajo Bs 500.</p>
-        <label class="field-label mt-3">Umbral crítico<input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="cash_critical_threshold" value="{{ old('cash_critical_threshold', $branch->cash_critical_threshold ?? '100.00') }}" required></label>
-        <label class="field-label mt-3">Umbral bajo<input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="cash_warning_threshold" value="{{ old('cash_warning_threshold', $branch->cash_warning_threshold ?? '500.00') }}" required></label>
+        <label class="field-label mt-3">Umbral crítico<input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="cash_critical_threshold" value="{{ old('cash_critical_threshold', $branch->cash_critical_threshold !== null ? \App\Services\MoneyAmount::localized($branch->cash_critical_threshold) : '100') }}" required></label>
+        <label class="field-label mt-3">Umbral bajo<input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="cash_warning_threshold" value="{{ old('cash_warning_threshold', $branch->cash_warning_threshold !== null ? \App\Services\MoneyAmount::localized($branch->cash_warning_threshold) : '500') }}" required></label>
     </div>
     <div class="flex gap-3"><button class="button-primary" type="submit">Guardar sucursal</button><a class="button-secondary" href="{{ route('branches.index') }}">Cancelar</a></div>
 </form>
