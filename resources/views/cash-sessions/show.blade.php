@@ -20,17 +20,28 @@
             const response = await fetch(statusUrl, {headers: {'Accept': 'application/json'}, cache: 'no-store'});
             if (!response.ok) return;
             const current = await response.json();
+            const cashStatusColor = ['critical', 'low'].includes(current.status) ? current.status : 'sufficient';
+            const statusDot = document.querySelector('[data-cash-status-dot]');
             const pending = document.querySelector('[data-cash-pending]');
             const toGet = document.querySelector('[data-cash-to-get]');
             const purchased = document.querySelector('[data-purchased-today]');
             const paidToday = document.querySelector('[data-paid-today]');
             const amount = document.querySelector('[data-cash-available]');
             const label = document.querySelector('[data-cash-status]');
-            if (amount) amount.textContent = current.available;
+            if (amount) {
+                amount.textContent = current.available;
+                amount.classList.remove('cash-status-critical', 'cash-status-low', 'cash-status-sufficient');
+                amount.classList.add(`cash-status-${cashStatusColor}`);
+            }
+            if (statusDot) {
+                statusDot.classList.remove('cash-status-dot-critical', 'cash-status-dot-low', 'cash-status-dot-sufficient');
+                statusDot.classList.add(`cash-status-dot-${cashStatusColor}`);
+            }
             if (pending) pending.textContent = current.pending_amount;
             if (toGet) toGet.textContent = current.cash_to_get;
             if (purchased) purchased.textContent = current.purchase_value;
-            if (paidToday) paidToday.textContent = `Bs ${current.paid_today}`;            if (label) label.textContent = current.status === 'critical' ? 'Requiere reposición' : current.status === 'low' ? 'Saldo bajo' : 'Disponible';
+            if (paidToday) paidToday.textContent = `Bs ${current.paid_today}`;
+            if (label) { label.textContent = current.status === 'critical' ? 'Requiere reposición' : current.status === 'low' ? 'Saldo bajo' : 'Disponible'; label.classList.remove('cash-status-critical', 'cash-status-low', 'cash-status-sufficient'); label.classList.add(`cash-status-${cashStatusColor}`); }
         } catch (_) {}
     };
     window.setInterval(refreshCashStatus, 20000);

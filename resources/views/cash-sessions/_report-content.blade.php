@@ -3,12 +3,13 @@
     <div class="report-date"><strong>{{ $session->work_date->format('d/m/Y') }}</strong><span>{{ $session->opened_at->format('H:i') }} · America/La_Paz</span><span>{{ $session->status === 'open' ? 'Jornada abierta' : 'Jornada cerrada' }}</span></div>
 </div>
 @php($bob = $balances['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'])
+@php($cashStatusColor = $cash_status === 'critical' ? 'critical' : ($cash_status === 'low' ? 'low' : 'sufficient'))
 @php($bobCount = $session->counts->firstWhere('currency_code', 'BOB'))
 <section class="report-section" data-cash-dashboard>
     @if($session->status === 'open')
         <h2>Caja en vivo</h2>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <article class="currency-card"><span>Dinero disponible según caja · Bs</span><strong data-cash-available>{{ \App\Services\MoneyAmount::localized($cash_real) }}</strong><small data-cash-status class="font-semibold">{{ $cash_status === 'critical' ? 'Requiere reposición' : ($cash_status === 'low' ? 'Saldo bajo' : 'Disponible') }}</small></article>
+            <article class="currency-card"><span>Dinero disponible según caja · Bs</span><strong class="cash-available-value"><span data-cash-available class="cash-status-value cash-status-{{ $cashStatusColor }}">{{ \App\Services\MoneyAmount::localized($cash_real) }}</span><span data-cash-status-dot class="cash-status-dot cash-status-dot-{{ $cashStatusColor }}" aria-hidden="true"></span></strong><small data-cash-status class="cash-status-label cash-status-{{ $cashStatusColor }}">{{ $cash_status === 'critical' ? 'Requiere reposición' : ($cash_status === 'low' ? 'Saldo bajo' : 'Disponible') }}</small></article>
             <article class="currency-card"><span>Dinero que debemos a clientes · Bs</span><strong class="text-red-800" data-cash-pending>{{ \App\Services\MoneyAmount::localized($pending_totals['amount']) }}</strong><small>{{ $pending_totals['count'] }} compra(s) pendiente(s)</small></article>
             <article class="currency-card"><span>Dinero que falta conseguir · Bs</span><strong class="{{ \App\Services\MoneyAmount::toCents($cash_to_get) > 0 ? 'text-red-800' : 'text-stone-900' }}" data-cash-to-get>{{ \App\Services\MoneyAmount::localized($cash_to_get) }}</strong></article>
             <article class="currency-card"><span>Total comprado hoy · Bs</span><strong data-purchased-today>{{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</strong><small>{{ count($bob_receipts) }} compra(s)</small></article>

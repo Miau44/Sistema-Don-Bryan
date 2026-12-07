@@ -134,6 +134,14 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-orange);
 .currency-card { @apply rounded-lg border bg-slate-50 p-4; border-color: var(--brand-border); }
 .currency-card > span { @apply text-xs font-bold uppercase tracking-wide text-slate-500; }
 .currency-card > strong { @apply my-1 block text-xl font-bold tabular-nums; color: var(--brand-navy); }
+.currency-card > strong.cash-available-value { @apply flex items-center gap-2; }
+.currency-card .cash-status-critical { color: #B91C1C; }
+.currency-card .cash-status-low { color: #A16207; }
+.currency-card .cash-status-sufficient { color: #15803D; }
+.cash-status-dot { @apply inline-block h-3 w-3 flex-none rounded-full; border: 2px solid currentColor; }
+.cash-status-dot-critical { background-color: #DC2626; color: #B91C1C; }
+.cash-status-dot-low { background-color: #EAB308; color: #A16207; }
+.cash-status-dot-sufficient { background-color: #16A34A; color: #15803D; }
 .currency-card > small { @apply block text-xs text-slate-500; }
 .summary-line { @apply mt-2 flex items-center justify-between gap-3 text-sm; }
 .summary-total { @apply border-t pt-2 font-bold; border-color: var(--brand-border); }
