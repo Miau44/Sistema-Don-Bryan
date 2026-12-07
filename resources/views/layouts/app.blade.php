@@ -60,6 +60,7 @@
                     </details>
                 @endcanany
 
+                @if ($appUser->role !== 'trabajador')
                 <details class="nav-group" {{ request()->routeIs('branches.*', 'cash-drawers.*', 'staff.*', 'roles.*', 'operation-types.*', 'audit.*') ? 'open' : '' }}>
                     <summary><x-nav-icon name="settings"/><span>Administración</span><x-nav-icon name="chevron"/></summary>
                     <div class="nav-group-items">
@@ -72,6 +73,7 @@
                         @can('usuarios.administrar')
                             <a class="nav-link {{ request()->routeIs('staff.*') ? 'is-active' : '' }}" href="{{ route('staff.index') }}"><x-nav-icon name="users"/><span>Usuarios</span></a>
                         @endcan
+                        @if (! $appUser->isAdmin())
                         @can('roles.administrar')
                             <a class="nav-link {{ request()->routeIs('roles.*') ? 'is-active' : '' }}" href="{{ route('roles.index') }}"><x-nav-icon name="roles"/><span>Cargos y permisos</span></a>
                         @endcan
@@ -81,8 +83,10 @@
                         @can('auditoria.ver')
                             <a class="nav-link {{ request()->routeIs('audit.*') ? 'is-active' : '' }}" href="{{ route('audit.index') }}"><x-nav-icon name="audit"/><span>Auditoría</span></a>
                         @endcan
+                        @endif
                     </div>
                 </details>
+                @endif
             </nav>
 
             <div class="sidebar-user">
