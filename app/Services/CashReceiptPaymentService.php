@@ -24,7 +24,7 @@ class CashReceiptPaymentService
         string $amount,
         string $idempotencyKey,
     ): CashReceiptPayment {
-        $amountCents = MoneyAmount::toWholeBolivianoCents($amount);
+        $amountCents = MoneyAmount::toCents($amount);
         if ($amountCents <= 0) {
             throw ValidationException::withMessages(['amount' => 'El abono debe ser mayor que cero.']);
         }
@@ -118,7 +118,7 @@ class CashReceiptPaymentService
         string $reference,
         string $idempotencyKey,
     ): CashReceiptPayment {
-        $amountCents = MoneyAmount::toWholeBolivianoCents($amount);
+        $amountCents = MoneyAmount::toCents($amount);
         $reference = trim($reference);
         if ($amountCents <= 0) {
             throw ValidationException::withMessages(['amount' => 'El importe pagado debe ser mayor que cero.']);

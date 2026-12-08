@@ -7,6 +7,7 @@ use App\Models\CashDrawer;
 use App\Models\CashDrawerAssignment;
 use App\Models\CashReceipt;
 use App\Models\CashSession;
+use App\Models\Client;
 use App\Models\CashSessionCount;
 use App\Models\User;
 use App\Services\CashBalanceService;
@@ -358,7 +359,8 @@ class CashSessionFlowTest extends TestCase
             ->assertRedirect();
         $session = CashSession::query()->firstOrFail();
         $this->assertSame('2500.00', $session->balances()->where('currency_code', 'BOB')->value('opening_amount'));
-        $this->post(route('cash-receipts.store', $session), ['customer_name' => 'Cliente Demo', 'origin' => 'Minería', 'weight_total' => '1.000000', 'gold_purity' => '96.000000', 'price_per_gram' => '20', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()])->assertRedirect();
+        $client = Client::query()->create(['given_names' => 'Cliente', 'paternal_surname' => 'Demo', 'maternal_surname' => 'Compra', 'phone' => '70000000', 'department' => 'La Paz', 'municipality' => 'La Paz', 'activity' => 'productor_minero', 'is_active' => true]);
+        $this->post(route('cash-receipts.store', $session), ['client_id' => $client->id, 'weight_total' => '1.000000', 'gold_purity' => '96.000000', 'ounce_usd' => '31.1035', 'exchange_rate' => '20.833333', 'discount_percent' => '0', 'price_per_gram' => '20', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()])->assertRedirect();
         $receipt = CashReceipt::query()->firstOrFail();
         $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->assertSee('RECIBO')->assertSee('COPIA REGISTRO / ARCHIVO')->assertSee('20');
         $this->post(route('cash-sessions.movements.store', $session), ['movement_type' => 'expense', 'movement_reason' => 'expense', 'amount' => '100', 'counterparty_selection' => $this->activeCounterpartySelection($worker), 'currency_code' => 'BOB', 'concept' => 'Compra de insumos', 'idempotency_key' => (string) Str::uuid()])->assertRedirect()->assertSessionHasNoErrors();

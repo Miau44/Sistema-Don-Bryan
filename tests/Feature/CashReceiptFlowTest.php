@@ -8,9 +8,11 @@ use App\Models\CashReceiptItem;
 use App\Models\CashReceiptPayment;
 use App\Models\CashDrawer;
 use App\Models\CashSession;
+use App\Models\Client;
 use App\Models\CashTransferRequest;
 use App\Models\InternalIdentifier;
 use App\Models\User;
+use App\Models\GoldPricingSetting;
 use App\Services\CashBalanceService;
 use App\Services\CashClosureService;
 use App\Services\CashReceiptPaymentService;
@@ -22,6 +24,7 @@ use App\Services\MoneyAmount;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
@@ -113,7 +116,7 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(1, $receipt->payments()->count());
     }
 
-    public function test_decimal_product_is_exact_and_money_rounds_to_whole_bolivianos(): void
+    public function test_decimal_product_is_exact_and_money_preserves_cents(): void
     {
         $this->assertSame(811300, MoneyAmount::multiplyDecimalsToCents('6.100000', '1330.000000'));
         $this->assertSame(100, MoneyAmount::multiplyDecimalsToCents('0.333333', '3.000000'));
@@ -124,7 +127,7 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(12300, MoneyAmount::toWholeBolivianoCents('123'));
         $this->assertSame(100, MoneyAmount::roundCentsToWholeBoliviano(149));
         $this->assertSame(200, MoneyAmount::roundCentsToWholeBoliviano(150));
-        $this->assertSame('1.235', MoneyAmount::localized('1234.50'));
+        $this->assertSame('1.234,50', MoneyAmount::localized('1234.50'));
     }
 
     public function test_purchase_calculates_subtotal_and_posts_one_bob_expense(): void
@@ -416,7 +419,7 @@ class CashReceiptFlowTest extends TestCase
     public function test_http_purchase_ignores_client_amount_and_prints_two_copies_of_same_receipt(): void
     {
         [$worker, $session] = $this->openSession('20000.00');
-        $payload = $this->httpData(['weight_total' => '6.100000', 'price_per_gram' => '1330', 'gold_purity' => '96.000000', 'cancelled_total' => '0.01', 'currency_code' => 'USD', 'operation_type' => 'sale']);
+        $payload = $this->httpData(['weight_total' => '6.100000', 'price_per_gram' => '1330', 'gold_purity' => '96.000000', 'ounce_usd' => '31.1035', 'exchange_rate' => '1385.416667', 'cancelled_total' => '0.01', 'currency_code' => 'USD', 'operation_type' => 'sale']);
         $response = $this->actingAs($worker)->post(route('cash-receipts.store', $session), $payload);
         $receipt = CashReceipt::query()->firstOrFail();
         $response->assertRedirect(route('cash-receipts.show', [$session, $receipt]));
@@ -463,31 +466,131 @@ class CashReceiptFlowTest extends TestCase
             ->assertSee('Registrar la compra sin pagar todavía');
         $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => '']))
             ->assertRedirect()->assertSessionHasErrors('payment_option');
-        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['price_per_gram' => '100.50']))
-            ->assertRedirect()->assertSessionHasErrors('price_per_gram');
-        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => 'partial', 'initial_payment_amount' => '10.50']))
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['exchange_rate' => '0']))
+            ->assertRedirect()->assertSessionHasErrors('exchange_rate');
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => 'partial', 'initial_payment_amount' => '10.505']))
             ->assertRedirect()->assertSessionHasErrors('initial_payment_amount');
-        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => 'partial', 'initial_payment_amount' => '10']))
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $this->httpData(['payment_option' => 'partial', 'initial_payment_amount' => '10.50', 'price_per_gram' => '999999']))
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $receipt = CashReceipt::query()->firstOrFail();
         $this->assertSame('100.00', $receipt->subtotal);
-        $this->assertSame('10.00', $receipt->cancelled_total);
-        $this->assertSame('10.00', $receipt->advance_amount);
-        $this->assertSame('90.00', $receipt->remaining_amount);
+        $this->assertSame('10.50', $receipt->cancelled_total);
+        $this->assertSame('10.50', $receipt->advance_amount);
+        $this->assertSame('89.50', $receipt->remaining_amount);
         $this->assertSame('Pendiente', $receipt->payment_status);
         $this->assertSame(1, CashReceiptPayment::query()->where('cash_receipt_id', $receipt->id)->count());
         $this->assertSame('initial', $receipt->payments()->firstOrFail()->payment_type);
-        $this->assertSame('10.00', $receipt->payments()->firstOrFail()->amount);
-        $this->assertSame('9990.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame('10.50', $receipt->payments()->firstOrFail()->amount);
+        $this->assertSame('9989.50', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $report = app(CashReportService::class)->forSession($session);
-        $this->assertSame('10.00', $report['receipt_totals']['paid']);
+        $this->assertSame('10.50', $report['receipt_totals']['paid']);
         $this->assertSame('Pendiente', $report['receipt_running'][$receipt->id]['payment_status']);
         $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
             ->assertSee('<th>Estado</th>', false)->assertSee('Pendiente')->assertDontSee('Parcial');
 
         $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()
-            ->assertSee('Pendiente')->assertSee('90')->assertSee('Registrar pago')->assertDontSee('Parcial');
+            ->assertSee('Pendiente')->assertSee('89,50')->assertSee('Registrar pago')->assertDontSee('Parcial');
+    }
+
+    public function test_manual_gold_quote_calculates_items_snapshots_parameters_and_posts_only_the_cash_paid(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+        $client = Client::query()->create([
+            'given_names' => 'María', 'paternal_surname' => 'Prueba', 'maternal_surname' => 'Oro',
+            'phone' => '70000000', 'department' => 'La Paz', 'municipality' => 'La Paz',
+            'activity' => 'productor_minero', 'is_active' => true,
+        ]);
+        $workerPermissions = json_decode((string) DB::table('roles')->where('code', 'trabajador')->value('permissions'), true) ?: [];
+        $workerPermissions[] = 'cotizacion.administrar';
+        DB::table('roles')->where('code', 'trabajador')->update(['permissions' => json_encode(array_values(array_unique($workerPermissions)))]);
+        $worker->unsetRelation('roleDefinition');
+        $this->assertTrue($worker->fresh()->hasPermission('cotizacion.administrar'));
+
+        $this->actingAs($worker)->get(route('cash-receipts.create', $session))
+            ->assertOk()->assertSee('COTIZACIÓN Y PARÁMETROS DEL ORO')->assertSee('MANUAL')
+            ->assertSee('Guardar esta cotización como predeterminada');
+
+        $payload = [
+            'client_id' => $client->id,
+            'ounce_usd' => '3782.04',
+            'exchange_rate' => '6.96',
+            'discount_percent' => '0',
+            'save_pricing_defaults' => '1',
+            'items' => [
+                ['material' => 'pepa', 'weight_grams' => '10', 'gold_purity' => '97', 'price_per_gram' => '1'],
+                ['material' => 'asogue', 'weight_grams' => '2', 'gold_purity' => '50', 'price_per_gram' => '999999'],
+            ],
+            'payment_option' => 'partial',
+            'initial_payment_amount' => '3000.50',
+            'idempotency_key' => (string) Str::uuid(),
+        ];
+        $response = $this->post(route('cash-receipts.store', $session), $payload)->assertSessionHasNoErrors();
+        $receipt = CashReceipt::query()->with(['items', 'payments', 'cashMovement'])->firstOrFail();
+        $response->assertRedirect(route('cash-receipts.show', [$session, $receipt]));
+
+        $this->assertSame('820.914317', $receipt->items[0]->price_per_gram);
+        $this->assertSame('8209.14', $receipt->items[0]->subtotal);
+        $this->assertSame('423.151710', $receipt->items[1]->price_per_gram);
+        $this->assertSame('846.30', $receipt->items[1]->subtotal);
+        $this->assertSame('9055.44', $receipt->subtotal);
+        $this->assertSame('3000.50', $receipt->paid_amount);
+        $this->assertSame('6054.94', $receipt->remaining_amount);
+        $this->assertSame('3000.50', $receipt->cashMovement->amount);
+        $this->assertSame('16999.50', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertNotNull($receipt->pricing_applied_at);
+        $this->assertSame('3782.040000', $receipt->ounce_usd);
+        $this->assertSame('6.960000', $receipt->exchange_rate);
+        $this->assertSame('0.000000', $receipt->discount_percent);
+
+        $defaults = GoldPricingSetting::query()->findOrFail(1);
+        $this->assertSame('3782.040000', $defaults->ounce_usd);
+        $this->assertSame('6.960000', $defaults->exchange_rate);
+        $this->assertSame($worker->id, $defaults->updated_by);
+
+        $defaults->update(['ounce_usd' => '4000.000000', 'exchange_rate' => '7.000000', 'discount_percent' => '2.000000']);
+        $this->assertSame('3782.040000', $receipt->fresh()->ounce_usd);
+        $this->assertSame('9055.44', $receipt->fresh()->subtotal);
+
+        $this->actingAs($worker)->get(route('clients.show', $client))
+            ->assertOk()->assertSee('USD 3.782,04')->assertSee('6,96')->assertSee('0 %');
+        $this->get(route('cash-receipts.print', [$session, $receipt]))
+            ->assertOk()->assertSee('Cotización MANUAL')->assertSee('820,91')->assertSee('9.055,44');
+    }
+
+    public function test_formula_priced_full_and_unpaid_purchases_only_move_cash_that_was_paid(): void
+    {
+        [$worker, $session] = $this->openSession('3000.00');
+        $client = Client::query()->create([
+            'given_names' => 'Cliente', 'paternal_surname' => 'Pago', 'maternal_surname' => 'Prueba',
+            'phone' => '70000001', 'department' => 'La Paz', 'municipality' => 'La Paz',
+            'activity' => 'productor_minero', 'is_active' => true,
+        ]);
+        $payload = [
+            'client_id' => $client->id,
+            'ounce_usd' => '3782.04', 'exchange_rate' => '6.96', 'discount_percent' => '0',
+            'weight_total' => '1', 'gold_purity' => '97',
+            'payment_option' => 'none', 'idempotency_key' => (string) Str::uuid(),
+        ];
+
+        $this->actingAs($worker)->post(route('cash-receipts.store', $session), $payload)->assertSessionHasNoErrors();
+        $unpaid = CashReceipt::query()->latest('id')->firstOrFail();
+        $this->assertSame('820.91', $unpaid->subtotal);
+        $this->assertSame('820.91', $unpaid->remaining_amount);
+        $this->assertNull($unpaid->cashMovement);
+        $this->assertSame(0, $unpaid->payments()->count());
+        $this->assertSame(0, $session->movements()->count());
+
+        $payload['payment_option'] = 'full';
+        $payload['idempotency_key'] = (string) Str::uuid();
+        $this->post(route('cash-receipts.store', $session), $payload)->assertSessionHasNoErrors();
+        $paid = CashReceipt::query()->latest('id')->firstOrFail();
+        $this->assertSame('820.91', $paid->subtotal);
+        $this->assertSame('820.91', $paid->payments()->firstOrFail()->amount);
+        $this->assertSame('820.91', $paid->cashMovement->amount);
+        $this->assertSame('0.00', $paid->remaining_amount);
+        $this->assertSame(1, $session->movements()->count());
+        $this->assertSame('2179.09', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
     }
 
     public function test_full_purchase_with_limited_cash_tracks_pending_and_later_replenishment_payment_without_rewriting_monday(): void
@@ -961,6 +1064,8 @@ class CashReceiptFlowTest extends TestCase
 
     private function httpData(array $overrides = []): array
     {
-        return array_merge(['customer_name' => 'Valerto', 'origin' => 'Minero', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
+        $client = Client::query()->create(['given_names' => 'Cliente', 'paternal_surname' => 'Prueba', 'maternal_surname' => 'Sistema', 'phone' => '70000000', 'department' => 'La Paz', 'municipality' => 'La Paz', 'activity' => 'productor_minero', 'is_active' => true]);
+
+        return array_merge(['client_id' => $client->id, 'customer_name' => 'Valerto', 'origin' => 'Minero', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'ounce_usd' => '31.1035', 'exchange_rate' => '109.170306', 'discount_percent' => '0', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
     }
 }

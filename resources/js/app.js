@@ -130,9 +130,10 @@ const scaledInteger = (canonical, scale) => {
 const formatCents = (cents) => {
     const negative = cents < 0n;
     const absolute = negative ? -cents : cents;
-    const whole = ((absolute + 50n) / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const whole = (absolute / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const fraction = (absolute % 100n).toString().padStart(2, '0');
 
-    return `${negative ? '-' : ''}${whole}`;
+    return `${negative ? '-' : ''}${whole},${fraction}`;
 };
 
 const formatScaled = (amount, scale, minimumFractionDigits = 0) => {
@@ -145,18 +146,83 @@ const formatScaled = (amount, scale, minimumFractionDigits = 0) => {
     return `${negative ? '-' : ''}${whole}${fraction ? `,${fraction}` : ''}`;
 };
 
-const cashReceiptLineCents = (weight, price) => {
+const GOLD_SCALE = 1_000_000n;
+const GOLD_PRICE_DENOMINATOR = 311_035n * GOLD_SCALE ** 4n;
+const roundRatioHalfEven = (numerator, denominator) => {
+    const quotient = numerator / denominator;
+    const remainder = numerator % denominator;
+    const doubled = remainder * 2n;
+    return doubled > denominator || (doubled === denominator && quotient % 2n !== 0n) ? quotient + 1n : quotient;
+};
+const fixedScaled = (value, scale) => {
+    const digits = value.toString().padStart(scale + 1, '0');
+    return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+};
+const goldQuoteValues = (form) => {
+    const ounce = normalizeLocalizedNumber(form.querySelector('[data-gold-quote-input="ounce"]')?.value ?? '', 6);
+    const rate = normalizeLocalizedNumber(form.querySelector('[data-gold-quote-input="rate"]')?.value ?? '', 6);
+    const discount = normalizeLocalizedNumber(form.querySelector('[data-gold-quote-input="discount"]')?.value ?? '', 6);
+    if ([ounce, rate, discount].some((value) => value === null || value === '')) return null;
+    const ounceScaled = scaledInteger(ounce, 6);
+    const rateScaled = scaledInteger(rate, 6);
+    const discountScaled = scaledInteger(discount, 6);
+    if (ounceScaled <= 0n || rateScaled <= 0n || discountScaled < 0n || discountScaled > 100n * GOLD_SCALE) return null;
+    return {ounceScaled, rateScaled, discountScaled, ounce, rate, discount};
+};
+const calculateGoldItem = (form, weight, purity) => {
+    const quote = goldQuoteValues(form);
     const weightValue = normalizeLocalizedNumber(weight, 6);
-    const priceValue = normalizeLocalizedNumber(price, 6);
-    if (weightValue === null || priceValue === null || weightValue === '' || priceValue === '') return null;
-    const priceWhole = (scaledInteger(priceValue, 6) + 500_000n) / 1_000_000n;
-    const wholeBolivianos = (scaledInteger(weightValue, 6) * priceWhole + 500_000n) / 1_000_000n;
-    return wholeBolivianos * 100n;
+    const purityValue = normalizeLocalizedNumber(purity, 6);
+    if (!quote || weightValue === null || weightValue === '' || purityValue === null || purityValue === '') return null;
+    const weightScaled = scaledInteger(weightValue, 6);
+    const purityScaled = scaledInteger(purityValue, 6);
+    if (weightScaled <= 0n || purityScaled < 50n * GOLD_SCALE || purityScaled > 99_990_000n) return null;
+
+    const discountFactor = 100n * GOLD_SCALE - quote.discountScaled;
+    const numerator = quote.ounceScaled * quote.rateScaled * purityScaled * discountFactor;
+    const unitScaled = roundRatioHalfEven(numerator * GOLD_SCALE, GOLD_PRICE_DENOMINATOR);
+    const subtotalCents = roundRatioHalfEven(numerator * weightScaled * 100n, GOLD_PRICE_DENOMINATOR * GOLD_SCALE);
+    const priceCents = roundRatioHalfEven(unitScaled, 10_000n);
+    if (unitScaled <= 0n || subtotalCents <= 0n) return null;
+
+    return {
+        price_per_gram: fixedScaled(unitScaled, 6),
+        priceDisplay: formatCents(priceCents),
+        subtotalCents,
+    };
+};
+
+const updateGoldQuoteValidity = (form) => {
+    const fields = [
+        {selector: '[data-gold-quote-input="ounce"]', label: 'precio de la onza', positive: true},
+        {selector: '[data-gold-quote-input="rate"]', label: 'tipo de cambio', positive: true},
+        {selector: '[data-gold-quote-input="discount"]', label: 'descuento', positive: false},
+    ];
+    let firstError = '';
+    let hasInput = false;
+    fields.forEach(({selector, label, positive}) => {
+        const input = form.querySelector(selector);
+        if (!input) return;
+        const value = normalizeLocalizedNumber(input.value, 6);
+        hasInput ||= input.value.trim() !== '';
+        let message = '';
+        if (value === null) message = `Ingresa un ${label} válido con hasta 6 decimales.`;
+        else if (value !== '' && positive && scaledInteger(value, 6) <= 0n) message = `El ${label} debe ser mayor que cero.`;
+        else if (value !== '' && !positive && (scaledInteger(value, 6) < 0n || scaledInteger(value, 6) > 100n * GOLD_SCALE)) message = 'El descuento debe estar entre 0 y 100 %.';
+        input.setCustomValidity(message);
+        if (message && !firstError) firstError = message;
+    });
+    const error = form.querySelector('[data-gold-quote-error]');
+    if (error) {
+        error.textContent = firstError;
+        error.hidden = !hasInput || firstError === '';
+    }
 };
 
 const updateCashReceiptPreview = (form) => {
     const state = form.__cashReceiptItems;
     if (!state) return;
+    updateGoldQuoteValidity(form);
     const items = state.items;
     const initialPayment = form.querySelector('#initial-payment');
     const paymentOption = form.querySelector('[name="payment_option"]:checked')?.value ?? '';
@@ -171,6 +237,9 @@ const updateCashReceiptPreview = (form) => {
     let subtotalCents = 0n;
     let weightScaled = 0n;
     items.forEach((item) => {
+        const calculation = calculateGoldItem(form, item.weight_grams, item.gold_purity);
+        item.price_per_gram = calculation?.price_per_gram ?? '';
+        item.subtotalCents = calculation?.subtotalCents ?? 0n;
         subtotalCents += item.subtotalCents;
         weightScaled += scaledInteger(item.weight_grams, 6);
     });
@@ -180,10 +249,12 @@ const updateCashReceiptPreview = (form) => {
     const itemSubtotal = form.querySelector('#item-subtotal-preview');
     const draftWeightValue = normalizeLocalizedNumber(draftWeight?.value ?? '', 6);
     const draftPurityValue = normalizeLocalizedNumber(form.querySelector('#purity')?.value ?? '', 6);
-    const draftCents = cashReceiptLineCents(draftWeight?.value ?? '', draftPrice?.value ?? '');
+    const draftCalculation = calculateGoldItem(form, draftWeight?.value ?? '', form.querySelector('#purity')?.value ?? '');
+    if (draftPrice) draftPrice.value = draftCalculation?.priceDisplay ?? '';
+    const draftCents = draftCalculation?.subtotalCents ?? null;
     if (itemSubtotal) itemSubtotal.textContent = draftCents === null ? '0,00' : formatCents(draftCents);
     let itemCount = items.length;
-    if (draftCents !== null && draftCents > 0n && draftWeightValue !== null && draftWeightValue !== '' && draftPurityValue !== null && draftPurityValue !== '' && scaledInteger(draftWeightValue, 6) > 0n && scaledInteger(draftPurityValue, 6) <= 100n * 1_000_000n) {
+    if (draftCents !== null && draftCents > 0n && draftWeightValue !== null && draftWeightValue !== '' && draftPurityValue !== null && draftPurityValue !== '' && scaledInteger(draftWeightValue, 6) > 0n && scaledInteger(draftPurityValue, 6) >= 50n * GOLD_SCALE && scaledInteger(draftPurityValue, 6) <= 99_990_000n) {
         if (state.editingIndex !== null) {
             const original = items[state.editingIndex];
             if (original) {
@@ -200,11 +271,11 @@ const updateCashReceiptPreview = (form) => {
     if (totalItemCount) totalItemCount.textContent = String(itemCount);
     if (totalWeight) totalWeight.textContent = formatScaled(weightScaled, 6, 2);
 
-    const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 0) : '';
+    const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 2) : '';
     const paymentCents = paymentOption === 'full'
         ? subtotalCents
         : paymentOption === 'partial' && paymentValue !== null && paymentValue !== ''
-            ? BigInt(paymentValue) * 100n
+            ? scaledInteger(paymentValue, 2)
             : 0n;
     const exceedsSubtotal = paymentOption === 'partial' && paymentValue !== null && paymentCents > subtotalCents;
     const invalidPayment = paymentOption === 'partial' && (paymentValue === null || paymentValue === '' || paymentCents === 0n);
@@ -232,6 +303,7 @@ if (receiptForm) {
     const itemWeight = receiptForm.querySelector('#weight');
     const itemPurity = receiptForm.querySelector('#purity');
     const itemPrice = receiptForm.querySelector('#price');
+    const itemMaterial = receiptForm.querySelector('#material');
     const itemsBody = receiptForm.querySelector('[data-cash-receipt-items]');
     const itemInputs = receiptForm.querySelector('[data-cash-receipt-item-inputs]');
     const itemError = receiptForm.querySelector('[data-item-error]');
@@ -244,13 +316,14 @@ if (receiptForm) {
         itemError.textContent = message;
         itemError.hidden = message === '';
     };
-    const draftHasValue = () => [itemWeight, itemPurity, itemPrice].some((input) => input.value.trim() !== '');
+    const draftHasValue = () => [itemWeight, itemPurity, itemPrice].some((input) => input.value.trim() !== '') || itemMaterial.value !== '';
     const clearItemDraft = () => {
         [itemWeight, itemPurity, itemPrice].forEach((input) => {
             input.value = '';
             input.setCustomValidity('');
             previousNumberDisplay.set(input, '');
         });
+        itemMaterial.value = '';
         state.editingIndex = null;
         addItemButton.textContent = 'Guardar ítem y agregar otro';
         showItemError();
@@ -260,7 +333,7 @@ if (receiptForm) {
     const updateHiddenItems = () => {
         itemInputs.replaceChildren();
         state.items.forEach((item, index) => {
-            Object.entries({weight_grams: item.weight_grams, gold_purity: item.gold_purity, price_per_gram: item.price_per_gram}).forEach(([key, value]) => {
+            Object.entries({material: item.material, weight_grams: item.weight_grams, gold_purity: item.gold_purity, price_per_gram: item.price_per_gram}).forEach(([key, value]) => {
                 const hidden = document.createElement('input');
                 hidden.type = 'hidden';
                 hidden.name = `items[${index}][${key}]`;
@@ -275,21 +348,32 @@ if (receiptForm) {
             const row = document.createElement('tr');
             row.dataset.emptyItems = '';
             const cell = document.createElement('td');
-            cell.colSpan = 6;
+            cell.colSpan = 7;
             cell.className = 'empty-cell';
+            cell.dataset.emptyCell = '';
             cell.textContent = 'Aún no hay ítems agregados.';
             row.append(cell);
             itemsBody.append(row);
         }
         state.items.forEach((item, index) => {
             const row = document.createElement('tr');
-            [String(index + 1), formatScaled(scaledInteger(item.weight_grams, 6), 6, 2), formatScaled(scaledInteger(item.gold_purity, 6), 6), formatScaled(scaledInteger(item.price_per_gram, 6), 6), formatCents(item.subtotalCents)].forEach((value) => {
+            const columns = [
+                ['Partida', String(index + 1)],
+                ['Material', itemMaterial.querySelector(`option[value="${item.material}"]`)?.textContent ?? item.material],
+                ['Peso (g)', formatScaled(scaledInteger(item.weight_grams, 6), 6, 2)],
+                ['Ley (%)', formatScaled(scaledInteger(item.gold_purity, 6), 6)],
+                ['Precio por gramo (Bs)', formatCents(roundRatioHalfEven(scaledInteger(item.price_per_gram, 6), 10_000n))],
+                ['Subtotal (Bs)', formatCents(item.subtotalCents)],
+            ];
+            columns.forEach(([label, value]) => {
                 const cell = document.createElement('td');
+                cell.dataset.label = label;
                 cell.textContent = value;
                 row.append(cell);
             });
             const actions = document.createElement('td');
-            actions.className = 'whitespace-nowrap';
+            actions.className = 'item-actions';
+            actions.dataset.label = 'Acciones';
             const edit = document.createElement('button');
             edit.type = 'button';
             edit.className = 'mr-3 text-orange-700 underline';
@@ -310,13 +394,9 @@ if (receiptForm) {
         updateCashReceiptPreview(receiptForm);
     };
     const parseDraft = () => {
-        const fields = [
-            [itemWeight, 'el peso', 6],
-            [itemPurity, 'la ley', 6],
-            [itemPrice, 'el precio por gramo', 0],
-        ];
-        for (const [input, label, scale] of fields) {
-            const value = normalizeLocalizedNumber(input.value, scale);
+        const fields = [[itemWeight, 'el peso'], [itemPurity, 'la ley']];
+        for (const [input, label] of fields) {
+            const value = normalizeLocalizedNumber(input.value, 6);
             input.setCustomValidity(value === null || value === '' ? `Ingresa ${label} con un numero valido.` : '');
             if (value === null || value === '') {
                 input.reportValidity();
@@ -325,29 +405,32 @@ if (receiptForm) {
         }
         const weight = normalizeLocalizedNumber(itemWeight.value, 6);
         const purity = normalizeLocalizedNumber(itemPurity.value, 6);
-        const price = normalizeLocalizedNumber(itemPrice.value, 0);
+        const material = itemMaterial.value;
+        if (!material) {
+            itemMaterial.setCustomValidity('Selecciona el tipo de material.');
+            itemMaterial.reportValidity();
+            return null;
+        }
+        itemMaterial.setCustomValidity('');
         if (scaledInteger(weight, 6) <= 0n) {
             itemWeight.setCustomValidity('El peso debe ser mayor que cero.');
             itemWeight.reportValidity();
             return null;
         }
-        if (BigInt(price) <= 0n) {
-            itemPrice.setCustomValidity('El precio por gramo debe ser mayor que cero.');
-            itemPrice.reportValidity();
-            return null;
-        }
-        if (scaledInteger(purity, 6) > 100n * 1_000_000n) {
-            itemPurity.setCustomValidity('La ley debe estar entre 0 y 100 por ciento.');
+        if (scaledInteger(purity, 6) < 50n * GOLD_SCALE || scaledInteger(purity, 6) > 99_990_000n) {
+            itemPurity.setCustomValidity('La ley debe estar entre 50 y 99,99 por ciento.');
             itemPurity.reportValidity();
             return null;
         }
-        const subtotalCents = cashReceiptLineCents(weight, price);
-        if (subtotalCents === null || subtotalCents <= 0n) {
+        const calculation = calculateGoldItem(receiptForm, weight, purity);
+        if (!calculation) {
+            updateGoldQuoteValidity(receiptForm);
+            receiptForm.querySelector('[data-gold-quote-input="ounce"]')?.reportValidity();
             itemWeight.setCustomValidity('El subtotal del ítem debe ser mayor que cero.');
             itemWeight.reportValidity();
             return null;
         }
-        return {weight_grams: weight, gold_purity: purity, price_per_gram: price, subtotalCents};
+        return {material, weight_grams: weight, gold_purity: purity, price_per_gram: calculation.price_per_gram, subtotalCents: calculation.subtotalCents};
     };
     const saveItem = () => {
         const item = parseDraft();
@@ -369,7 +452,8 @@ if (receiptForm) {
             state.editingIndex = index;
             itemWeight.value = displayLocalizedNumber(item.weight_grams);
             itemPurity.value = displayLocalizedNumber(item.gold_purity);
-            itemPrice.value = displayLocalizedNumber(item.price_per_gram);
+            itemPrice.value = formatCents(roundRatioHalfEven(scaledInteger(item.price_per_gram, 6), 10_000n));
+            itemMaterial.value = item.material;
             [itemWeight, itemPurity, itemPrice].forEach((input) => previousNumberDisplay.set(input, input.value));
             addItemButton.textContent = 'Guardar cambios del ítem';
             showItemError();
@@ -383,17 +467,22 @@ if (receiptForm) {
         renderItems();
     });
 
+    receiptForm.querySelectorAll('[data-gold-quote-input]').forEach((input) => input.addEventListener('input', renderItems));
+
     try {
         const initial = JSON.parse(receiptForm.querySelector('[data-initial-items]')?.textContent ?? '[]');
-        state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity && item.price_per_gram).map((item) => ({
-            weight_grams: canonicalServerNumber(String(item.weight_grams), 6),
-            gold_purity: canonicalServerNumber(String(item.gold_purity), 6),
-            price_per_gram: (() => {
-                const canonical = canonicalServerNumber(String(item.price_per_gram), 6);
-                return canonical === null ? null : ((scaledInteger(canonical, 6) + 500_000n) / 1_000_000n).toString();
-            })(),
-            subtotalCents: cashReceiptLineCents(String(item.weight_grams), String(item.price_per_gram)) ?? 0n,
-        })).filter((item) => item.weight_grams !== null && item.gold_purity !== null && item.price_per_gram !== null) : [];
+        state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity).map((item) => {
+            const weight = canonicalServerNumber(String(item.weight_grams), 6);
+            const purity = canonicalServerNumber(String(item.gold_purity), 6);
+            const calculation = weight !== null && purity !== null ? calculateGoldItem(receiptForm, weight, purity) : null;
+            return {
+                weight_grams: weight,
+                gold_purity: purity,
+                price_per_gram: calculation?.price_per_gram ?? '',
+                material: item.material ?? '',
+                subtotalCents: calculation?.subtotalCents ?? 0n,
+            };
+        }).filter((item) => item.weight_grams !== null && item.gold_purity !== null) : [];
     } catch (_) {
         state.items = [];
     }
@@ -416,6 +505,14 @@ if (receiptForm) {
     updatePaymentOption();
 
     receiptForm.__prepareCashReceiptSubmit = () => {
+        const clientId = receiptForm.querySelector('[name="client_id"]');
+        const clientError = receiptForm.querySelector('[data-client-selection-error]');
+        if (!clientId?.value) {
+            if (clientError) clientError.hidden = false;
+            receiptForm.querySelector('[data-client-search]')?.focus();
+            return false;
+        }
+        if (clientError) clientError.hidden = true;
         if (draftHasValue() && !saveItem()) return false;
         if (state.items.length === 0) {
             showItemError('Agrega al menos un ítem antes de confirmar la compra.');
@@ -529,3 +626,207 @@ document.addEventListener('submit', (event) => {
         input.value = value;
     });
 }, true);
+
+const clientPicker = document.querySelector('[data-client-picker]');
+if (clientPicker) {
+    const searchInput = clientPicker.querySelector('[data-client-search]');
+    const resultList = clientPicker.querySelector('[data-client-results]');
+    const selectedCard = clientPicker.querySelector('[data-selected-client-card]');
+    const clientIdInput = clientPicker.querySelector('[data-client-id]');
+    const clientNameInput = clientPicker.querySelector('[data-client-name]');
+    const clientOriginInput = clientPicker.querySelector('[data-client-origin]');
+    const selectionError = clientPicker.querySelector('[data-client-selection-error]');
+    let searchTimer = null;
+    let searchAbort = null;
+
+    const clientDetail = (client) => [client.ci ? `CI: ${client.ci}` : 'Sin CI', client.phone ? `Celular: ${client.phone}` : '', client.origin, client.activity].filter(Boolean).join(' · ');
+    const clearResults = (message) => {
+        resultList.replaceChildren();
+        const item = document.createElement('li');
+        item.className = 'text-sm text-stone-500';
+        item.textContent = message;
+        resultList.append(item);
+    };
+    const selectClient = (client) => {
+        clientIdInput.value = String(client.id);
+        clientNameInput.value = client.full_name;
+        clientOriginInput.value = client.origin;
+        selectedCard.replaceChildren();
+        const kicker = document.createElement('p');
+        kicker.className = 'selected-client-kicker';
+        kicker.textContent = 'CLIENTE SELECCIONADO';
+        const title = document.createElement('h3');
+        title.className = 'selected-client-name';
+        title.textContent = client.full_name;
+        const details = document.createElement('div');
+        details.className = 'selected-client-details';
+        const appendDetail = (label, value) => {
+            const detail = document.createElement('span');
+            const strong = document.createElement('strong');
+            strong.textContent = `${label}: `;
+            detail.append(strong, document.createTextNode(value));
+            details.append(detail);
+        };
+        appendDetail('CI', client.ci || 'Sin CI');
+        appendDetail('Celular', client.phone || 'No registrado');
+        appendDetail('Procedencia', client.origin || 'No registrada');
+        const actions = document.createElement('div');
+        actions.className = 'selected-client-actions';
+        const change = document.createElement('button');
+        change.type = 'button';
+        change.className = 'text-sm font-semibold text-emerald-900 underline underline-offset-2';
+        change.textContent = 'Cambiar cliente';
+        change.addEventListener('click', () => {
+            searchInput.focus();
+            searchInput.select();
+        });
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'text-sm font-semibold text-emerald-900 underline underline-offset-2';
+        clear.textContent = 'Quitar selección';
+        clear.addEventListener('click', clearSelection);
+        actions.append(change, clear);
+        selectedCard.append(kicker, title, details, actions);
+        selectedCard.hidden = false;
+        if (selectionError) selectionError.hidden = true;
+        resultList.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
+            checkbox.checked = Number(checkbox.value) === Number(client.id);
+        });
+    };
+    const clearSelection = () => {
+        clientIdInput.value = '';
+        clientNameInput.value = '';
+        clientOriginInput.value = '';
+        selectedCard.hidden = true;
+        selectedCard.replaceChildren();
+        resultList.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
+            checkbox.checked = false;
+        });
+    };
+    clientPicker.__selectClient = selectClient;
+    clientPicker.__clearClientSelection = clearSelection;
+    const renderResults = (clients) => {
+        resultList.replaceChildren();
+        if (clients.length === 0) {
+            clearResults('No hay clientes activos que coincidan. Puedes registrar uno nuevo.');
+            return;
+        }
+        clients.forEach((client) => {
+            const item = document.createElement('li');
+            const label = document.createElement('label');
+            label.className = 'flex cursor-pointer items-start gap-3 rounded-lg border border-stone-200 p-3 hover:border-orange-300';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = String(client.id);
+            checkbox.checked = Number(clientIdInput.value) === Number(client.id);
+            checkbox.className = 'mt-1 accent-orange-600';
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) selectClient(client);
+                else if (Number(clientIdInput.value) === Number(client.id)) clearSelection();
+                resultList.querySelectorAll('input[type="checkbox"]').forEach((other) => {
+                    if (other !== checkbox) other.checked = false;
+                });
+            });
+            const content = document.createElement('span');
+            const name = document.createElement('strong');
+            name.className = 'block text-sm text-stone-900';
+            name.textContent = client.full_name;
+            const detail = document.createElement('span');
+            detail.className = 'mt-1 block text-xs text-stone-600';
+            detail.textContent = clientDetail(client);
+            content.append(name, detail);
+            label.append(checkbox, content);
+            item.append(label);
+            resultList.append(item);
+        });
+    };
+    const searchClients = async () => {
+        const query = searchInput.value.trim();
+        if (query.length < 2) {
+            clearResults('Escribe al menos dos caracteres para buscar.');
+            return;
+        }
+        searchAbort?.abort();
+        searchAbort = new AbortController();
+        const url = new URL(clientPicker.dataset.searchUrl, window.location.origin);
+        url.searchParams.set('q', query);
+        url.searchParams.set('cash_session_id', clientPicker.dataset.sessionId);
+        clearResults('Buscando clientes…');
+        try {
+            const response = await fetch(url, {headers: {'Accept': 'application/json'}, signal: searchAbort.signal});
+            if (!response.ok) throw new Error('No se pudo consultar clientes. Intenta otra vez.');
+            const data = await response.json();
+            renderResults(data.results ?? []);
+        } catch (error) {
+            if (error.name !== 'AbortError') clearResults(error.message || 'No se pudo consultar clientes.');
+        }
+    };
+    searchInput.addEventListener('input', () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(searchClients, 250);
+    });
+
+    try {
+        const selected = JSON.parse(clientPicker.querySelector('[data-selected-client]')?.textContent ?? 'null');
+        if (selected) selectClient(selected);
+    } catch (_) {}
+}
+
+const newClientDialog = document.querySelector('[data-new-client-dialog]');
+const newClientForm = document.querySelector('[data-new-client-form]');
+if (newClientDialog && newClientForm && clientPicker) {
+    const errorTarget = newClientForm.querySelector('[data-new-client-error]');
+    const showError = (message) => {
+        errorTarget.textContent = message;
+        errorTarget.hidden = !message;
+    };
+    const closeModal = () => newClientDialog.close();
+    document.querySelector('[data-open-client-modal]')?.addEventListener('click', () => {
+        showError('');
+        newClientDialog.showModal();
+        newClientForm.querySelector('[name="given_names"]')?.focus();
+    });
+    newClientDialog.querySelectorAll('[data-close-client-modal]').forEach((button) => button.addEventListener('click', closeModal));
+    newClientForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        showError('');
+        const submit = newClientForm.querySelector('[type="submit"]');
+        submit.disabled = true;
+        const payload = new FormData(newClientForm);
+        payload.set('cash_session_id', newClientForm.dataset.sessionId);
+        try {
+            const response = await fetch(newClientForm.dataset.storeUrl, {
+                method: 'POST',
+                headers: {'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? ''},
+                body: payload,
+            });
+            const data = await response.json();
+            if (response.status === 201 && data.client) {
+                clientPicker.__selectClient(data.client);
+                const pickerSearch = clientPicker.querySelector('[data-client-search]');
+                pickerSearch.value = '';
+                pickerSearch.dispatchEvent(new Event('input', {bubbles: true}));
+                newClientForm.reset();
+                closeModal();
+                return;
+            }
+            showError(data.message || Object.values(data.errors ?? {}).flat().join(' ') || 'No se pudo guardar el cliente.');
+            if (data.existing_client) {
+                const existingButton = document.createElement('button');
+                existingButton.type = 'button';
+                existingButton.className = 'mt-2 block font-semibold underline';
+                existingButton.textContent = `Seleccionar cliente existente: ${data.existing_client.full_name} · CI ${data.existing_client.ci}`;
+                existingButton.addEventListener('click', () => {
+                    clientPicker.__selectClient(data.existing_client);
+                    newClientForm.reset();
+                    closeModal();
+                });
+                errorTarget.append(existingButton);
+            }
+        } catch (_) {
+            showError('No se pudo guardar el cliente por un problema de conexión. Vuelve a intentarlo.');
+        } finally {
+            submit.disabled = false;
+        }
+    });
+}

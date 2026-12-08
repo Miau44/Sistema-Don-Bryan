@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
+import { createAndSelectClient } from './client-helpers.js';
+import { setQuoteForUnitPrice } from './gold-pricing-helpers.js';
 
 const mysql = (...args) => {
     const result = spawnSync('php', ['tests/e2e/mysql-support.php', ...args], {
@@ -35,11 +37,11 @@ test('la migracion MySQL recupera de forma idempotente el item de un recibo hist
     const sessionId = Number(page.url().match(/\/jornadas\/(\d+)$/)[1]);
     await page.goto(`/jornadas/${sessionId}/recibos/nuevo`);
     const form = page.locator('[data-cash-receipt-form]');
-    await form.locator('[name="customer_name"]').fill('Cliente historico aislado');
-    await form.locator('[name="origin"]').fill('Potosi');
+    await createAndSelectClient(page, form, 'Cliente historico aislado');
+    await setQuoteForUnitPrice(form, 100, 91.6);
+    await form.locator('#material').selectOption('pepa');
     await form.locator('#weight').fill('1');
     await form.locator('#purity').fill('91,6');
-    await form.locator('#price').fill('100');
     await form.locator('[name="payment_option"][value="full"]').check();
     const receiptKey = await form.locator('[name="idempotency_key"]').inputValue();
     await form.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
@@ -47,10 +49,10 @@ test('la migracion MySQL recupera de forma idempotente el item de un recibo hist
 
     const before = mysql('receipt-items', database, receiptKey);
     expect(before).toEqual([
-        { position: 1, weight_grams: '1.000000', gold_purity: '91.600000', price_per_gram: '100.000000', subtotal: '100.00' },
+        { position: 1, material: 'pepa', weight_grams: '1.000000', gold_purity: '91.600000', price_per_gram: '100.000000', subtotal: '100.00' },
     ]);
     const backfilled = mysql('rebackfill-receipt-items', database, receiptKey);
-    expect(backfilled).toEqual(before);
+    expect(backfilled).toEqual([{ ...before[0], material: null }]);
     expect(mysql('receipt-count', database, receiptKey).receipt_count).toBe(1);
     expect(mysql('balance', database, String(sessionId)).balance).toBe('4900.00');
 

@@ -49,23 +49,27 @@
         @if($index === 1)<p class="code">N.º {{ $receipt->identifier->code }}</p>@endif
         <div class="rule"></div>
         <table class="items">
-            <colgroup><col style="width:7%"><col style="width:13%"><col style="width:12%"><col style="width:20%"><col style="width:30%"><col style="width:18%"></colgroup>
-            <thead><tr><th>NR</th><th>PESO</th><th>LEY %</th><th>PRECIO/G</th><th>SUBTOTAL</th><th>ONZA</th></tr></thead>
+            <colgroup><col style="width:5%"><col style="width:18%"><col style="width:15%"><col style="width:10%"><col style="width:20%"><col style="width:22%"><col style="width:10%"></colgroup>
+            <thead><tr><th>NR</th><th>MAT.</th><th>PESO</th><th>LEY %</th><th>PRECIO/G</th><th>SUBTOTAL</th><th>ONZA</th></tr></thead>
             <tbody>
                 @forelse($receipt->items as $item)
                     <tr>
                         <td>{{ $item->position }}</td>
+                        <td>{{ \App\Models\CashReceiptItem::MATERIALS[$item->material] ?? $item->material ?? '—' }}</td>
                         <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->weight_grams, 2, 6) }}</td>
                         <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->gold_purity) }}</td>
-                        <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 0) }}</td>
+                        <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 2) }}</td>
                         <td>{{ \App\Services\MoneyAmount::localized($item->subtotal) }}</td>
                         <td>0</td>
                     </tr>
                 @empty
-                    <tr><td>1</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total, 2, 6) }}</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0) }}</td><td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td><td>0</td></tr>
+                    <tr><td>1</td><td>—</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total, 2, 6) }}</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td><td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td><td>0</td></tr>
                 @endforelse
             </tbody>
         </table>
+        @if($receipt->pricing_applied_at)
+            <p class="copy-label">Cotización MANUAL: onza USD {{ \App\Services\MoneyAmount::localizedDecimal($receipt->ounce_usd, 2, 6) }} · cambio Bs {{ \App\Services\MoneyAmount::localizedDecimal($receipt->exchange_rate, 2, 6) }} · descuento {{ \App\Services\MoneyAmount::localizedDecimal($receipt->discount_percent, 0, 6) }} %</p>
+        @endif
         <table class="summary">
             <tbody>
                 <tr><td>SUBTOTAL:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>

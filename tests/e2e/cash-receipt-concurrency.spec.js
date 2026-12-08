@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { createAndSelectClient } from './client-helpers.js';
 
 const runMysql = (...args) => {
     const child = spawn('php', ['tests/e2e/mysql-support.php', ...args], {env: process.env, stdio: ['ignore', 'pipe', 'pipe']});
@@ -59,15 +60,20 @@ test('serializa compras y abonos con la misma clave bajo concurrencia MySQL', as
 
     const sessionId = String(mysqlQuery('session-user', database, email).id);
     expect(mysqlQuery('balance', database, sessionId).balance).toBe('20000.00');
+    await page.goto(`/jornadas/${sessionId}/recibos/nuevo`);
+    const purchaseForm = page.locator('[data-cash-receipt-form]');
+    const client = await createAndSelectClient(page, purchaseForm, 'Cliente concurrencia MySQL');
 
     const receiptKey = randomUUID();
     const receiptBarrier = randomUUID();
     const payload = JSON.stringify({
-        customer_name: 'Cliente concurrencia MySQL',
-        origin: 'La Paz',
+        client_id: client.id,
+        ounce_usd: '31.1035',
+        exchange_rate: '1041.666667',
+        discount_percent: '0',
         items: [
-            {weight_grams: '1.000000', gold_purity: '96.000000', price_per_gram: '1000.000000'},
-            {weight_grams: '1.000000', gold_purity: '91.600000', price_per_gram: '2000.000000'},
+            {material: 'pepa', weight_grams: '1.000000', gold_purity: '96.000000', price_per_gram: '1000.000000'},
+            {material: 'asogue', weight_grams: '2.000000', gold_purity: '96.000000', price_per_gram: '2000.000000'},
         ],
         payment_option: 'partial',
         initial_payment_amount: '1000.00',

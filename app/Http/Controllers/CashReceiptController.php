@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CashReceipt;
 use App\Models\CashReceiptPayment;
 use App\Models\CashSession;
+use App\Models\Client;
+use App\Models\CashReceiptItem;
+use App\Models\GoldPricingSetting;
 use App\Services\CashReceiptService;
 use App\Services\CashReceiptPaymentService;
 use App\Services\CashBalanceService;
@@ -23,12 +26,26 @@ class CashReceiptController extends Controller
     {
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open', 404);
+        $selectedClient = old('client_id') ? Client::query()->where('is_active', true)->find(old('client_id')) : null;
 
         return view('cash-receipts.create', [
             'session' => $cashSession->load(['cashDrawer.branch', 'user']),
             'idempotencyKey' => (string) Str::uuid(),
             'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
             'items' => old('items', []),
+            'selectedClient' => $selectedClient,
+            'selectedClientPayload' => $selectedClient ? [
+                    'id' => $selectedClient->id,
+                    'full_name' => $selectedClient->fullName(),
+                    'ci' => $selectedClient->ci,
+                    'phone' => $selectedClient->phone,
+                    'municipality' => $selectedClient->municipality,
+                    'department' => $selectedClient->department,
+                    'activity' => Client::ACTIVITIES[$selectedClient->activity] ?? $selectedClient->activity,
+                    'origin' => $selectedClient->municipality.', '.$selectedClient->department,
+                ] : null,
+            'departments' => ['Beni', 'Chuquisaca', 'Cochabamba', 'La Paz', 'Oruro', 'Pando', 'Potosí', 'Santa Cruz', 'Tarija'],
+            'pricingDefaults' => GoldPricingSetting::query()->find(1),
         ]);
     }
 
@@ -38,19 +55,29 @@ class CashReceiptController extends Controller
         abort_unless($cashSession->status === 'open', 404);
 
         $data = $request->validate([
-            'customer_name' => ['required', 'string', 'min:2', 'max:160'],
-            'origin' => ['required', 'string', 'min:2', 'max:160'],
+            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'ounce_usd' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
+            'exchange_rate' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
+            'discount_percent' => ['required', 'string', 'regex:/^\d{1,3}(?:\.\d{1,6})?$/'],
+            'save_pricing_defaults' => ['sometimes', 'accepted'],
             'items' => ['sometimes', 'array', 'min:1'],
+            'items.*.material' => ['required_with:items', Rule::in(array_keys(CashReceiptItem::MATERIALS))],
             'items.*.weight_grams' => ['required_with:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
-            'items.*.price_per_gram' => ['required_with:items', 'string', 'regex:/^\d{1,12}$/'],
+            'items.*.price_per_gram' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'items.*.gold_purity' => ['required_with:items', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
             'weight_total' => ['required_without:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
-            'price_per_gram' => ['required_without:items', 'string', 'regex:/^\d{1,12}$/'],
+            'price_per_gram' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'gold_purity' => ['required_without:items', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
             'payment_option' => ['required', Rule::in(['full', 'partial', 'none'])],
-            'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}$/'],
+            'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
+        if (($data['save_pricing_defaults'] ?? false) && ! $request->user()->hasPermission('cotizacion.administrar')) {
+            abort(403);
+        }
+        $client = Client::query()->where('is_active', true)->findOrFail($data['client_id']);
+        $data['customer_name'] = $client->fullName();
+        $data['origin'] = $client->municipality.', '.$client->department;
         $data['operation_type'] = 'purchase';
         $data['currency_code'] = 'BOB';
         $receipt = $receipts->create($cashSession, $request->user(), $data);
@@ -82,7 +109,7 @@ class CashReceiptController extends Controller
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open', 404);
         $data = $request->validate([
-            'amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
 
@@ -96,7 +123,7 @@ class CashReceiptController extends Controller
     {
         Gate::authorize('recibos.pago_directo');
         $data = $request->validate([
-            'amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
+            'amount' => ['required', 'string', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'external_reference' => ['required', 'string', 'max:100'],
             'idempotency_key' => ['required', 'uuid'],
         ]);

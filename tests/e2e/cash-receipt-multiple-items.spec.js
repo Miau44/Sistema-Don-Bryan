@@ -1,6 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
+import { createAndSelectClient } from './client-helpers.js';
+import { setManualQuote } from './gold-pricing-helpers.js';
 
 const mysql = (...args) => {
     const result = spawnSync('php', ['tests/e2e/mysql-support.php', ...args], {
@@ -31,10 +33,10 @@ const ageClosedSessions = () => {
     if (result.status !== 0) throw new Error(result.stderr || result.stdout);
 };
 
-const enterItem = async (form, { weight, purity, price }) => {
+const enterItem = async (form, { weight, purity }) => {
+    await form.locator('#material').selectOption('pepa');
     await form.locator('#weight').fill(weight);
     await form.locator('#purity').fill(purity);
-    await form.locator('#price').fill(price);
     await form.getByRole('button', { name: 'Guardar ítem y agregar otro' }).click();
 };
 
@@ -55,38 +57,38 @@ test('agrega, edita y elimina partidas antes de confirmar un unico recibo y pago
     await page.goto(`/jornadas/${sessionId}/recibos/nuevo`);
     const form = page.locator('[data-cash-receipt-form]');
     const customer = `Cliente varios ${Date.now()}`;
-    await form.locator('[name="customer_name"]').fill(customer);
-    await form.locator('[name="origin"]').fill('La Paz');
+    const selectedClient = await createAndSelectClient(page, form, customer);
+    await setManualQuote(form, {exchangeRate: '1000'});
     await expect(form.locator('[data-cash-available]').first()).toHaveText('20.000,00');
     const receiptKey = await form.locator('[name="idempotency_key"]').inputValue();
     const movementCountBefore = Number(mysql('movement-count', database, String(sessionId)).movement_count);
 
-    await enterItem(form, { weight: '6,10', purity: '96', price: '1330' });
-    await enterItem(form, { weight: '4,50', purity: '90', price: '1150' });
-    await enterItem(form, { weight: '2', purity: '80', price: '1400' });
+    await enterItem(form, { weight: '6,10', purity: '96' });
+    await enterItem(form, { weight: '4,50', purity: '90' });
+    await enterItem(form, { weight: '2', purity: '80' });
     await expect(form.locator('[data-cash-receipt-items] tr')).toHaveCount(3);
     await expect(form.locator('[data-total-item-count]')).toHaveText('3');
     await expect(form.locator('[data-total-weight]')).toHaveText('12,60');
-    await expect(form.locator('#subtotal-preview')).toHaveText('16.088,00');
-    await expect(form.locator('[name="customer_name"]')).toHaveValue(customer);
-    await expect(form.locator('[name="origin"]')).toHaveValue('La Paz');
+    await expect(form.locator('#subtotal-preview')).toHaveText('11.506,00');
+    await expect(form.locator('[name="customer_name"]')).toHaveValue(selectedClient.fullName);
+    await expect(form.locator('[name="origin"]')).toHaveValue('La Paz, La Paz');
 
     const secondItem = form.locator('[data-cash-receipt-items] tr').nth(1);
     await secondItem.getByRole('button', { name: 'Editar' }).click();
-    await form.locator('#price').fill('1200');
+    await form.locator('#purity').fill('94');
     await form.getByRole('button', { name: 'Guardar cambios del ítem' }).click();
-    await expect(form.locator('#subtotal-preview')).toHaveText('16.313,00');
+    await expect(form.locator('#subtotal-preview')).toHaveText('11.686,00');
 
-    await enterItem(form, { weight: '0,5', purity: '75', price: '2000' });
-    await expect(form.locator('#subtotal-preview')).toHaveText('17.313,00');
+    await enterItem(form, { weight: '0,5', purity: '75' });
+    await expect(form.locator('#subtotal-preview')).toHaveText('12.061,00');
     await form.locator('[data-cash-receipt-items] tr').last().getByRole('button', { name: 'Eliminar' }).click();
     await expect(form.locator('[data-cash-receipt-items] tr')).toHaveCount(3);
-    await expect(form.locator('#subtotal-preview')).toHaveText('16.313,00');
+    await expect(form.locator('#subtotal-preview')).toHaveText('11.686,00');
 
     await form.locator('[name="payment_option"][value="partial"]').check();
     await form.locator('#initial-payment').fill('10000');
     await expect(form.locator('#initial-preview')).toHaveText('10.000,00');
-    await expect(form.locator('#remaining-preview')).toHaveText('6.313,00');
+    await expect(form.locator('#remaining-preview')).toHaveText('1.686,00');
     expect(mysql('receipt-count', database, receiptKey).receipt_count).toBe(0);
     expect(Number(mysql('movement-count', database, String(sessionId)).movement_count)).toBe(movementCountBefore);
     expect(mysql('balance', database, String(sessionId)).balance).toBe('20000.00');
@@ -103,23 +105,23 @@ test('agrega, edita y elimina partidas antes de confirmar un unico recibo y pago
     const receiptUrl = page.url();
     const receipt = mysql('receipt', database, receiptKey);
     const items = mysql('receipt-items', database, receiptKey);
-    expect(receipt.subtotal).toBe('16313.00');
+    expect(receipt.subtotal).toBe('11686.00');
     expect(receipt.cancelled_total).toBe('10000.00');
-    expect(receipt.remaining_amount).toBe('6313.00');
+    expect(receipt.remaining_amount).toBe('1686.00');
     expect(receipt.payment_count).toBe(1);
     expect(receipt.receipt_movement_count).toBe(1);
     expect(receipt.receipt_count).toBe(1);
     expect(receipt.weight_total).toBe('12.600000');
     expect(items).toEqual([
-        { position: 1, weight_grams: '6.100000', gold_purity: '96.000000', price_per_gram: '1330.000000', subtotal: '8113.00' },
-        { position: 2, weight_grams: '4.500000', gold_purity: '90.000000', price_per_gram: '1200.000000', subtotal: '5400.00' },
-        { position: 3, weight_grams: '2.000000', gold_purity: '80.000000', price_per_gram: '1400.000000', subtotal: '2800.00' },
+        { position: 1, material: 'pepa', weight_grams: '6.100000', gold_purity: '96.000000', price_per_gram: '960.000000', subtotal: '5856.00' },
+        { position: 2, material: 'pepa', weight_grams: '4.500000', gold_purity: '94.000000', price_per_gram: '940.000000', subtotal: '4230.00' },
+        { position: 3, material: 'pepa', weight_grams: '2.000000', gold_purity: '80.000000', price_per_gram: '800.000000', subtotal: '1600.00' },
     ]);
     expect(Number(mysql('movement-count', database, String(sessionId)).movement_count)).toBe(movementCountBefore + 1);
     expect(mysql('balance', database, String(sessionId)).balance).toBe('10000.00');
     await expect(page.locator('body')).toContainText(customer);
     await expect(page.locator('body')).toContainText('La Paz');
-    await expect(page.locator('body')).toContainText('16.313,00');
+    await expect(page.locator('body')).toContainText('11.686,00');
 
     const detailSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Detalle de ítems de oro' }) });
     await expect(detailSection.locator('tbody tr')).toHaveCount(4);
@@ -137,18 +139,18 @@ test('agrega, edita y elimina partidas antes de confirmar un unico recibo y pago
     const operations = page.locator('.report-section').filter({ has: page.getByRole('heading', { name: 'Operaciones y recibos' }) });
     await expect(operations.locator('tbody tr')).toHaveCount(1);
     await expect(operations).toContainText('12,6');
-    await expect(operations).toContainText('16.313,00');
+    await expect(operations).toContainText('11.686,00');
 
     await page.goto(receiptUrl);
     const finalPayment = page.locator('form[action$="/abonos"]');
-    await finalPayment.locator('[name="amount"]').fill('6313');
+    await finalPayment.locator('[name="amount"]').fill('1686');
     await finalPayment.getByRole('button', { name: 'Registrar pago' }).click();
     await expect(page.locator('body')).toContainText('Pagado');
-    expect(mysql('balance', database, String(sessionId)).balance).toBe('3687.00');
+    expect(mysql('balance', database, String(sessionId)).balance).toBe('8314.00');
 
     await page.goto(`/jornadas/${sessionId}`);
     const closeForm = page.locator('form[action$="/cierre"]');
-    const denominations = {'10': 0, '20': 0, '50': 0, '100': 0, '200': 18, '0_5': 0, '1': 0, '2': 1, '5': 17};
+    const denominations = {'10': 0, '20': 0, '50': 0, '100': 0, '200': 41, '0_5': 0, '1': 0, '2': 2, '5': 22};
     for (const [key, count] of Object.entries(denominations)) {
         await closeForm.locator(`[name="denominations[${key}]"]`).fill(String(count));
     }

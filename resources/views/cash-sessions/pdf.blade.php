@@ -140,7 +140,7 @@
                             @endif
                             <td class="center">{{ $item ? $item->position : '1' }}</td>
                             <td class="num">{{ \App\Services\MoneyAmount::localizedDecimal($itemWeight) }}</td>
-                            <td class="num">{{ \App\Services\MoneyAmount::localizedRoundedDecimal($itemPrice, 0) }}</td>
+                            <td class="num">{{ \App\Services\MoneyAmount::localizedRoundedDecimal($itemPrice, 2) }}</td>
                             <td class="num">{{ \App\Services\MoneyAmount::localized($itemSubtotal) }}</td>
                             @if($itemIndex === 0)
                                 <td rowspan="{{ $receiptItemCount }}" class="center">{{ $receipt->created_at->format('d/m/Y') }}</td>
