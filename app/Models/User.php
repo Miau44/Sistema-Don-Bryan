@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'is_active'])]
+#[Fillable(['name', 'given_names', 'paternal_surname', 'maternal_surname', 'has_profile_photo', 'email', 'password', 'role', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -30,12 +30,20 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'has_profile_photo' => 'boolean',
         ];
     }
 
     public function isAdmin(): bool
     {
         return $this->role === 'administrador' && $this->is_active;
+    }
+
+    public function fullLegalName(): string
+    {
+        return collect([$this->given_names, $this->paternal_surname, $this->maternal_surname])
+            ->filter(fn (?string $part): bool => filled($part))
+            ->implode(' ');
     }
 
     public function hasPermission(string $permission): bool

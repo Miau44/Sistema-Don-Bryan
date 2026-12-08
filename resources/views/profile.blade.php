@@ -10,11 +10,12 @@
 <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.7fr)]">
     <section class="form-card">
         <div class="flex items-center gap-4 border-b border-slate-100 pb-5">
-            <span class="login-brand-mark !h-14 !w-14 !rounded-full text-lg">{{ mb_substr($profileUser->name, 0, 1) }}</span>
+            @if($profileUser->has_profile_photo)<img class="login-brand-mark !h-14 !w-14 !rounded-full object-cover" src="{{ route('staff.photo', $profileUser) }}" alt="Foto de {{ $profileUser->name }}">@else<span class="login-brand-mark !h-14 !w-14 !rounded-full text-lg">{{ mb_substr($profileUser->name, 0, 1) }}</span>@endif
             <div><h2 class="text-lg font-bold text-brand-navy">{{ $profileUser->name }}</h2><p class="mt-1 text-sm text-slate-500">{{ $profileUser->roleDefinition?->name ?? $profileUser->role }}</p></div>
         </div>
         <dl class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
             <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Nombre</dt><dd class="mt-1.5 font-medium text-brand-dark">{{ $profileUser->name }}</dd></div>
+            @if($profileUser->fullLegalName())<div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Nombres y apellidos</dt><dd class="mt-1.5 font-medium text-brand-dark">{{ $profileUser->fullLegalName() }}</dd></div>@endif
             <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Correo electrónico</dt><dd class="mt-1.5 break-all font-medium text-brand-dark">{{ $profileUser->email }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cargo</dt><dd class="mt-1.5 font-medium text-brand-dark">{{ $profileUser->roleDefinition?->name ?? $profileUser->role }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Estado de cuenta</dt><dd class="mt-1.5"><span class="status-pill status-active">Activa</span></dd></div>

@@ -33,6 +33,21 @@ class StaffController extends Controller
         return view('staff.form', ['user' => new User, ...$this->formOptions()]);
     }
 
+    public function photo(User $user)
+    {
+        abort_unless($user->is(auth()->user()) || auth()->user()->hasPermission('usuarios.administrar'), 403);
+        $photo = DB::table('user_profile_photos')->where('user_id', $user->id)->first();
+        abort_if(! $photo || ! $user->has_profile_photo, 404);
+        $content = base64_decode($photo->content_base64, true);
+        abort_if($content === false, 404);
+
+        return response($content, 200, [
+            'Content-Type' => $photo->mime_type,
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         Gate::authorize('usuarios.administrar');
@@ -41,6 +56,9 @@ class StaffController extends Controller
         $user = DB::transaction(function () use ($data): User {
             $user = User::query()->create([
                 'name' => $data['name'],
+                'given_names' => $data['given_names'] ?? null,
+                'paternal_surname' => $data['paternal_surname'] ?? null,
+                'maternal_surname' => $data['maternal_surname'] ?? null,
                 'email' => strtolower($data['email']),
                 'role' => $data['role'],
                 'password' => $data['password'],
@@ -50,6 +68,7 @@ class StaffController extends Controller
 
             return $user;
         });
+        $this->storePhoto($request, $user);
         $audit->record('usuario_creado', $user, metadata: ['role' => $user->role]);
 
         return redirect()->route('staff.index')->with('status', 'Usuario creado.');
@@ -73,12 +92,16 @@ class StaffController extends Controller
         DB::transaction(function () use ($data, $user): void {
             $user->update([
                 'name' => $data['name'],
+                'given_names' => $data['given_names'] ?? null,
+                'paternal_surname' => $data['paternal_surname'] ?? null,
+                'maternal_surname' => $data['maternal_surname'] ?? null,
                 'email' => strtolower($data['email']),
                 'role' => $data['role'],
                 'password' => $data['password'] ?? $user->password,
             ]);
             $this->assignDrawer($user, $data['cash_drawer_id'] ?? null);
         });
+        $this->storePhoto($request, $user);
         $audit->record('usuario_actualizado', $user, metadata: ['role' => $user->role]);
 
         return redirect()->route('staff.index')->with('status', 'Usuario actualizado.');
@@ -112,6 +135,10 @@ class StaffController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
+            'given_names' => ['nullable', 'string', 'max:150'],
+            'paternal_surname' => ['nullable', 'string', 'max:100'],
+            'maternal_surname' => ['nullable', 'string', 'max:100'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
             'role' => ['required', Rule::exists('roles', 'code')->where('is_active', true)],
             'password' => [$user ? 'nullable' : 'required', 'string', 'min:10', 'confirmed'],
@@ -129,6 +156,25 @@ class StaffController extends Controller
         }
 
         return $data;
+    }
+
+    private function storePhoto(Request $request, User $user): void
+    {
+        if (! $request->hasFile('photo')) {
+            return;
+        }
+
+        $file = $request->file('photo');
+        DB::table('user_profile_photos')->updateOrInsert(
+            ['user_id' => $user->id],
+            [
+                'content_base64' => base64_encode($file->get()),
+                'mime_type' => $file->getMimeType(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        );
+        $user->update(['has_profile_photo' => true]);
     }
 
     private function assignDrawer(User $user, ?int $drawerId): void
