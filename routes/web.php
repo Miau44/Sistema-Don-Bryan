@@ -9,6 +9,7 @@ use App\Http\Controllers\CashReceiptController;
 use App\Http\Controllers\CashReceiptPendingController;
 use App\Http\Controllers\CashSessionController;
 use App\Http\Controllers\CashTransferController;
+use App\Http\Controllers\ClientController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationTypeController;
 use App\Http\Controllers\RoleController;
@@ -32,6 +33,10 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
 
         return view('profile', compact('branches'));
     })->name('profile');
+    Route::get('/clientes/buscar', [ClientController::class, 'search'])->name('clients.search');
+    Route::resource('/clientes', ClientController::class)->except(['destroy'])->names('clients')->parameters(['clientes' => 'client']);
+    Route::patch('/clientes/{client}/estado', [ClientController::class, 'toggle'])->whereNumber('client')->name('clients.toggle');
+    Route::get('/usuarios/{user}/foto', [StaffController::class, 'photo'])->whereNumber('user')->name('staff.photo');
 
     Route::get('/sucursales', [BranchController::class, 'index'])->name('branches.index');
     Route::get('/sucursales/{branch}', [BranchController::class, 'show'])->whereNumber('branch')->name('branches.show');

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
-#[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id', 'customer_name', 'origin', 'subtotal', 'advance_amount'])]
+#[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'client_id', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id', 'customer_name', 'origin', 'subtotal', 'advance_amount', 'ounce_usd', 'exchange_rate', 'discount_percent', 'pricing_applied_at'])]
 class CashReceipt extends Model
 {
     protected function casts(): array
@@ -21,6 +21,10 @@ class CashReceipt extends Model
             'gold_purity' => 'decimal:6',
             'subtotal' => 'decimal:2',
             'advance_amount' => 'decimal:2',
+            'ounce_usd' => 'decimal:6',
+            'exchange_rate' => 'decimal:6',
+            'discount_percent' => 'decimal:6',
+            'pricing_applied_at' => 'datetime',
         ];
     }
 
@@ -37,6 +41,11 @@ class CashReceipt extends Model
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'client_id');
     }
 
     public function currency(): BelongsTo

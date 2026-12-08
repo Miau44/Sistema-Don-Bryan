@@ -6,9 +6,18 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['cash_receipt_id', 'position', 'weight_grams', 'gold_purity', 'price_per_gram', 'subtotal'])]
+#[Fillable(['cash_receipt_id', 'position', 'material', 'weight_grams', 'gold_purity', 'price_per_gram', 'subtotal'])]
 class CashReceiptItem extends Model
 {
+    public const MATERIALS = [
+        'asogue' => 'Asogue',
+        'pepa' => 'Pepa',
+        'charque' => 'Charque',
+        'joya' => 'Joya',
+        'fundido' => 'Fundido',
+        'plomo' => 'Plomo',
+    ];
+
     protected function casts(): array
     {
         return [

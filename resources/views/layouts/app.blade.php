@@ -41,6 +41,9 @@
                 <a class="nav-link {{ request()->routeIs('dashboard') ? 'is-active' : '' }}" href="{{ route('dashboard') }}">
                     <x-nav-icon name="home"/><span>Panel principal</span>
                 </a>
+                @can('clientes.ver')
+                    <a class="nav-link {{ request()->routeIs('clients.*') ? 'is-active' : '' }}" href="{{ route('clients.index') }}"><x-nav-icon name="users"/><span>Clientes</span></a>
+                @endcan
 
                 @canany(['cajas.ver_asignada', 'cajas.ver_todas'])
                     <details class="nav-group" {{ request()->routeIs('cash-sessions.*', 'cash-receipts.*') ? 'open' : '' }}>
@@ -90,7 +93,7 @@
             </nav>
 
             <div class="sidebar-user">
-                <span class="user-avatar">{{ mb_substr($appUser->name, 0, 1) }}</span>
+                @if($appUser->has_profile_photo)<img class="user-avatar object-cover" src="{{ route('staff.photo', $appUser) }}" alt="Foto de {{ $appUser->name }}">@else<span class="user-avatar">{{ mb_substr($appUser->name, 0, 1) }}</span>@endif
                 <div class="user-meta"><strong>{{ $appUser->name }}</strong><small>{{ $appUser->roleDefinition?->name ?? $appUser->role }}</small></div>
                 <a class="user-profile-link" href="{{ route('profile') }}" aria-label="Abrir perfil"><x-nav-icon name="profile"/></a>
             </div>
@@ -102,7 +105,7 @@
                 <div class="topbar-title"><strong>SISTEMA DON BRYAN</strong><span class="topbar-separator">/</span><span>{{ $currentBranchName }}</span></div>
                 <div class="topbar-actions">
                     <time class="topbar-date" datetime="{{ now()->toDateString() }}">{{ now()->format('d/m/Y') }}</time>
-                    <a class="topbar-profile" href="{{ route('profile') }}"><span class="topbar-avatar">{{ mb_substr($appUser->name, 0, 1) }}</span><span>{{ $appUser->name }}</span></a>
+                    <a class="topbar-profile" href="{{ route('profile') }}" aria-label="Perfil de {{ $appUser->name }}">@if($appUser->has_profile_photo)<img class="topbar-avatar object-cover" src="{{ route('staff.photo', $appUser) }}" alt="Foto de {{ $appUser->name }}">@else<span class="topbar-avatar">{{ mb_substr($appUser->name, 0, 1) }}</span>@endif<span>{{ $appUser->name }}</span></a>
                     <form method="post" action="{{ route('logout') }}">@csrf<button class="topbar-logout" type="submit">Salir</button></form>
                 </div>
             </header>
