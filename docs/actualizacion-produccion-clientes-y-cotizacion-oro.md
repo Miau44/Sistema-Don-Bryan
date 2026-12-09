@@ -9,6 +9,8 @@ Esta revisión añade los datos de perfil del personal y el módulo de clientes.
 3. En la consola del servicio de aplicación, ejecuta `php artisan migrate:status` y revisa las migraciones pendientes:
    - `2026_12_08_000001_add_staff_profile_fields_to_users`
    - `2026_12_08_000002_create_clients_and_link_receipts`
+   - `2026_12_09_000001_add_client_profile_references`
+   - `2026_12_09_000002_restrict_client_directory_to_admin`
 4. Ejecuta `php artisan migrate --force`. Laravel aplicará solo las migraciones pendientes y respetará el orden.
 5. Confirma con `php artisan migrate:status` que las migraciones quedaron aplicadas.
 

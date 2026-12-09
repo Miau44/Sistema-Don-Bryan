@@ -26,6 +26,8 @@
     <div><p class="stat-label">Procedencia</p><p class="mt-1 font-medium">{{ $client->municipality }}, {{ $client->department }}</p></div>
     <div><p class="stat-label">Cooperativa o asociación</p><p class="mt-1 font-medium">{{ $client->association ?: 'No registrada' }}</p></div>
     <div><p class="stat-label">Actividad</p><p class="mt-1 font-medium">{{ \App\Models\Client::ACTIVITIES[$client->activity] ?? $client->activity }}</p></div>
+    <div><p class="stat-label">Merma de referencia</p><p class="mt-1 font-medium">{{ $client->merma_reference ?: 'No registrada' }}</p></div>
+    <div><p class="stat-label">Tipo de material de referencia</p><p class="mt-1 font-medium">{{ $client->material_reference ? (\App\Models\CashReceiptItem::MATERIALS[$client->material_reference] ?? $client->material_reference) : 'No registrado' }}</p></div>
     <div class="sm:col-span-2 lg:col-span-3"><p class="stat-label">Observaciones</p><p class="mt-1 font-medium">{{ $client->observations ?: '—' }}</p></div>
 </section>
 

@@ -33,16 +33,20 @@ class CashReceiptController extends Controller
             'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
             'items' => old('items', []),
             'selectedClient' => $selectedClient,
-            'selectedClientPayload' => $selectedClient ? [
+            'selectedClientPayload' => $selectedClient ? array_filter([
                     'id' => $selectedClient->id,
                     'full_name' => $selectedClient->fullName(),
-                    'ci' => $selectedClient->ci,
-                    'phone' => $selectedClient->phone,
-                    'municipality' => $selectedClient->municipality,
-                    'department' => $selectedClient->department,
-                    'activity' => Client::ACTIVITIES[$selectedClient->activity] ?? $selectedClient->activity,
-                    'origin' => $selectedClient->municipality.', '.$selectedClient->department,
-                ] : null,
+                    ...(auth()->user()->can('clientes.ver') ? [
+                        'ci' => $selectedClient->ci,
+                        'phone' => $selectedClient->phone,
+                        'municipality' => $selectedClient->municipality,
+                        'department' => $selectedClient->department,
+                        'activity' => Client::ACTIVITIES[$selectedClient->activity] ?? $selectedClient->activity,
+                        'origin' => $selectedClient->municipality.', '.$selectedClient->department,
+                        'merma_reference' => $selectedClient->merma_reference,
+                        'material_reference' => $selectedClient->material_reference,
+                    ] : []),
+                ], fn ($value): bool => $value !== null) : null,
             'departments' => ['Beni', 'Chuquisaca', 'Cochabamba', 'La Paz', 'Oruro', 'Pando', 'Potosí', 'Santa Cruz', 'Tarija'],
         ]);
     }

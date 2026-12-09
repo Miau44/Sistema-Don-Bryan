@@ -37,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         foreach (Role::PERMISSIONS as $permission => $_label) {
             Gate::define($permission, fn (User $user): bool => $user->hasPermission($permission));
         }
+        Gate::define('clientes.ver', fn (User $user): bool => $user->isAdmin() && $user->hasPermission('clientes.ver'));
+        Gate::define('clientes.administrar', fn (User $user): bool => $user->isAdmin() && $user->hasPermission('clientes.administrar'));
         Livewire::setUpdateRoute(fn ($handle, $path) => Route::post($path, $handle)->middleware(['web', 'auth', EnsureActiveUser::class]));
     }
 }

@@ -18,7 +18,7 @@ class RoleSeeder extends Seeder
         ]);
         Role::query()->updateOrCreate(['code' => 'trabajador'], [
             'name' => 'Trabajador',
-            'permissions' => ['sucursales.ver_asignada', 'cajas.ver_asignada', 'clientes.ver'],
+            'permissions' => ['sucursales.ver_asignada', 'cajas.ver_asignada'],
             'requires_cash_assignment' => true,
             'is_system' => true,
             'is_active' => true,

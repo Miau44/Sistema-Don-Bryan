@@ -569,10 +569,11 @@ if (clientPicker) {
     const clientNameInput = clientPicker.querySelector('[data-client-name]');
     const clientOriginInput = clientPicker.querySelector('[data-client-origin]');
     const selectionError = clientPicker.querySelector('[data-client-selection-error]');
+    const showClientDetails = clientPicker.dataset.showClientDetails === 'true';
     let searchTimer = null;
     let searchAbort = null;
 
-    const clientDetail = (client) => [client.ci ? `CI: ${client.ci}` : 'Sin CI', client.phone ? `Celular: ${client.phone}` : '', client.origin, client.activity].filter(Boolean).join(' · ');
+    const clientDetail = (client) => showClientDetails ? [client.ci ? 'CI: ' + client.ci : 'Sin CI', client.phone ? 'Celular: ' + client.phone : '', client.origin, client.activity].filter(Boolean).join(' ' + String.fromCharCode(183) + ' ') : '';
     const clearResults = (message) => {
         resultList.replaceChildren();
         const item = document.createElement('li');
@@ -583,7 +584,7 @@ if (clientPicker) {
     const selectClient = (client) => {
         clientIdInput.value = String(client.id);
         clientNameInput.value = client.full_name;
-        clientOriginInput.value = client.origin;
+        clientOriginInput.value = client.origin ?? '';
         selectedCard.replaceChildren();
         const kicker = document.createElement('p');
         kicker.className = 'selected-client-kicker';
@@ -600,9 +601,11 @@ if (clientPicker) {
             detail.append(strong, document.createTextNode(value));
             details.append(detail);
         };
-        appendDetail('CI', client.ci || 'Sin CI');
-        appendDetail('Celular', client.phone || 'No registrado');
-        appendDetail('Procedencia', client.origin || 'No registrada');
+        if (showClientDetails) {
+            appendDetail('CI', client.ci || 'Sin CI');
+            appendDetail('Celular', client.phone || 'No registrado');
+            appendDetail('Procedencia', client.origin || 'No registrada');
+        }
         const actions = document.createElement('div');
         actions.className = 'selected-client-actions';
         const change = document.createElement('button');
@@ -619,7 +622,9 @@ if (clientPicker) {
         clear.textContent = 'Quitar selección';
         clear.addEventListener('click', clearSelection);
         actions.append(change, clear);
-        selectedCard.append(kicker, title, details, actions);
+        selectedCard.append(kicker, title);
+        if (showClientDetails) selectedCard.append(details);
+        selectedCard.append(actions);
         selectedCard.hidden = false;
         if (selectionError) selectionError.hidden = true;
         resultList.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
@@ -667,7 +672,8 @@ if (clientPicker) {
             const detail = document.createElement('span');
             detail.className = 'mt-1 block text-xs text-stone-600';
             detail.textContent = clientDetail(client);
-            content.append(name, detail);
+            content.append(name);
+            if (showClientDetails) content.append(detail);
             label.append(checkbox, content);
             item.append(label);
             resultList.append(item);
@@ -748,7 +754,7 @@ if (newClientDialog && newClientForm && clientPicker) {
                 const existingButton = document.createElement('button');
                 existingButton.type = 'button';
                 existingButton.className = 'mt-2 block font-semibold underline';
-                existingButton.textContent = `Seleccionar cliente existente: ${data.existing_client.full_name} · CI ${data.existing_client.ci}`;
+                existingButton.textContent = 'Seleccionar cliente existente: ' + data.existing_client.full_name + (data.existing_client.ci ? ' ' + String.fromCharCode(183) + ' CI ' + data.existing_client.ci : '');
                 existingButton.addEventListener('click', () => {
                     clientPicker.__selectClient(data.existing_client);
                     newClientForm.reset();

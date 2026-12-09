@@ -23,8 +23,6 @@ class Role extends Model
         'roles.administrar' => 'Configurar cargos y permisos',
         'traslados.administrar' => 'Conciliar y confirmar traslados entre sucursales',
         'recibos.pago_directo' => 'Autorizar y registrar pagos directos de Gerencia a clientes',
-        'clientes.ver' => 'Consultar clientes y sus historiales comerciales',
-        'clientes.administrar' => 'Crear, editar y desactivar clientes',
     ];
 
     protected function casts(): array

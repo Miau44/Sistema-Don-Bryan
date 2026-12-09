@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['given_names', 'paternal_surname', 'maternal_surname', 'ci', 'phone', 'department', 'municipality', 'association', 'activity', 'observations', 'is_active'])]
+#[Fillable(['given_names', 'paternal_surname', 'maternal_surname', 'ci', 'phone', 'department', 'municipality', 'association', 'activity', 'merma_reference', 'material_reference', 'observations', 'is_active'])]
 class Client extends Model
 {
     use SoftDeletes;

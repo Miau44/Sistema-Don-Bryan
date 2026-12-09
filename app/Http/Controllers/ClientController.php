@@ -57,7 +57,7 @@ class ClientController extends Controller
             if ($request->expectsJson()) {
                 return response()->json([
                     'message' => 'Ese CI ya está registrado. Selecciona el cliente existente para continuar.',
-                    'existing_client' => $existing->is_active ? $this->clientPayload($existing) : null,
+                    'existing_client' => $existing->is_active ? $this->clientPayload($existing, $request->user()->can('clientes.ver')) : null,
                 ], 422);
             }
             throw ValidationException::withMessages(['ci' => 'Ese CI ya está registrado.']);
@@ -74,7 +74,7 @@ class ClientController extends Controller
             if ($request->expectsJson()) {
                 return response()->json([
                     'message' => 'Ese CI ya está registrado. Selecciona el cliente existente para continuar.',
-                    'existing_client' => $existing->is_active ? $this->clientPayload($existing) : null,
+                    'existing_client' => $existing->is_active ? $this->clientPayload($existing, $request->user()->can('clientes.ver')) : null,
                 ], 422);
             }
             throw ValidationException::withMessages(['ci' => 'Ese CI ya está registrado.']);
@@ -82,7 +82,7 @@ class ClientController extends Controller
         $audit->record('cliente_creado', $client, metadata: ['client_id' => $client->id]);
 
         if ($request->expectsJson()) {
-            return response()->json(['client' => $this->clientPayload($client)], 201);
+            return response()->json(['client' => $this->clientPayload($client, $request->user()->can('clientes.ver'))], 201);
         }
 
         return redirect()->route('clients.show', $client)->with('status', 'Cliente registrado.');
@@ -108,7 +108,7 @@ class ClientController extends Controller
             ->orderBy('paternal_surname')->orderBy('given_names')->limit(15)->get();
 
         return response()->json([
-            'results' => $clients->map(fn (Client $client): array => $this->clientPayload($client))->values(),
+            'results' => $clients->map(fn (Client $client): array => $this->clientPayload($client, $request->user()->can('clientes.ver')))->values(),
         ]);
     }
 
@@ -240,6 +240,8 @@ class ClientController extends Controller
             'municipality' => ['required', 'string', 'max:120'],
             'association' => ['nullable', 'string', 'max:160'],
             'activity' => ['required', Rule::in(array_keys(Client::ACTIVITIES))],
+            'merma_reference' => ['nullable', 'string', 'max:40'],
+            'material_reference' => ['nullable', Rule::in(array_keys(self::materials()))],
             'observations' => ['nullable', 'string', 'max:4000'],
         ]);
 
@@ -263,18 +265,27 @@ class ClientController extends Controller
         return $query;
     }
 
-    private function clientPayload(Client $client): array
+    private function clientPayload(Client $client, bool $includePrivateDetails): array
     {
-        return [
+        $payload = [
             'id' => $client->id,
             'full_name' => $client->fullName(),
-            'ci' => $client->ci,
-            'phone' => $client->phone,
-            'department' => $client->department,
-            'municipality' => $client->municipality,
-            'activity' => Client::ACTIVITIES[$client->activity] ?? $client->activity,
-            'origin' => $client->municipality.', '.$client->department,
         ];
+
+        if ($includePrivateDetails) {
+            $payload += [
+                'ci' => $client->ci,
+                'phone' => $client->phone,
+                'department' => $client->department,
+                'municipality' => $client->municipality,
+                'activity' => Client::ACTIVITIES[$client->activity] ?? $client->activity,
+                'origin' => $client->municipality.', '.$client->department,
+                'merma_reference' => $client->merma_reference,
+                'material_reference' => $client->material_reference,
+            ];
+        }
+
+        return $payload;
     }
 
     private function visiblePurchases(Builder $query, User $user): Builder

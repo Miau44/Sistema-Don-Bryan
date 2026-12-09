@@ -26,11 +26,11 @@
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
         <script type="application/json" data-initial-items>@json($items)</script>
 
-        <section class="rounded-xl border border-stone-200 p-4 sm:p-5" data-client-picker data-search-url="{{ route('clients.search') }}" data-session-id="{{ $session->id }}" aria-labelledby="client-picker-title">
+        <section class="rounded-xl border border-stone-200 p-4 sm:p-5" data-client-picker data-search-url="{{ route('clients.search') }}" data-session-id="{{ $session->id }}" data-show-client-details="{{ auth()->user()->can('clientes.ver') ? 'true' : 'false' }}" aria-labelledby="client-picker-title">
             <div class="flex flex-wrap items-end justify-between gap-3"><label class="field-label min-w-56 flex-1" id="client-picker-title">Buscar cliente por nombre, CI o celular<input class="field-input" type="search" data-client-search autocomplete="off" placeholder="Escribe para buscar"></label><button class="button-secondary" type="button" data-open-client-modal>+ Nuevo cliente</button></div>
             <input type="hidden" name="client_id" value="{{ old('client_id', $selectedClient?->id) }}" data-client-id>
             <input type="hidden" name="customer_name" value="{{ $selectedClient?->fullName() ?? old('customer_name') }}" data-client-name>
-            <input type="hidden" name="origin" value="{{ $selectedClient ? $selectedClient->municipality.', '.$selectedClient->department : old('origin') }}" data-client-origin>
+            <input type="hidden" name="origin" value="{{ auth()->user()->can('clientes.ver') && $selectedClient ? $selectedClient->municipality.', '.$selectedClient->department : (auth()->user()->can('clientes.ver') ? old('origin') : '') }}" data-client-origin>
             <script type="application/json" data-selected-client>@json($selectedClientPayload)</script>
             <ul class="mt-3 grid gap-2" data-client-results aria-live="polite"><li class="text-sm text-stone-500">Escribe al menos dos caracteres para buscar.</li></ul>
             <div class="selected-client-card mt-3 rounded-lg border p-4" data-selected-client-card hidden></div>
@@ -127,6 +127,8 @@
             <label class="field-label">Municipio o localidad<input class="field-input" name="municipality" maxlength="120" required></label>
             <label class="field-label">Cooperativa o asociación <span class="font-normal text-stone-400">(opcional)</span><input class="field-input" name="association" maxlength="160"></label>
             <label class="field-label">Actividad<select class="field-input" name="activity" required><option value="">Seleccionar</option>@foreach(\App\Models\Client::ACTIVITIES as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
+            <label class="field-label">Merma de referencia <span class="font-normal text-stone-400">(opcional)</span><input class="field-input" name="merma_reference" maxlength="40" placeholder="Ej.: 0,5 g o 2 %"><span class="field-help">Dato informativo del perfil; no se aplica automáticamente a la compra.</span></label>
+            <label class="field-label">Tipo de material de referencia <span class="font-normal text-stone-400">(opcional)</span><select class="field-input" name="material_reference"><option value="">Sin referencia</option>@foreach(\App\Models\CashReceiptItem::MATERIALS as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></label>
             <label class="field-label sm:col-span-2">Observaciones <span class="font-normal text-stone-400">(opcional)</span><textarea class="field-input min-h-20" name="observations" maxlength="4000"></textarea></label>
         </div>
         <div class="client-dialog-footer">
