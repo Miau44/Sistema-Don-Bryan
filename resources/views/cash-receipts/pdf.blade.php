@@ -57,17 +57,14 @@
                     <td>{{ \App\Models\CashReceiptItem::MATERIALS[$item->material] ?? $item->material ?? '—' }}</td>
                     <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->weight_grams, 2, 6) }}</td>
                     <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->gold_purity) }}</td>
-                    <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 2) }}</td>
+                    <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 0) }}</td>
                     <td>{{ \App\Services\MoneyAmount::localized($item->subtotal) }}</td>
                 </tr>
             @empty
-                <tr><td>1</td><td>—</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total, 2, 6) }}</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</td><td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
+                <tr><td>1</td><td>—</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total, 2, 6) }}</td><td>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }}</td><td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0) }}</td><td>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
             @endforelse
         </tbody>
     </table>
-    @if($receipt->pricing_applied_at)
-        <p class="notice">Cotización MANUAL: onza USD {{ \App\Services\MoneyAmount::localizedDecimal($receipt->ounce_usd, 2, 6) }} · cambio Bs {{ \App\Services\MoneyAmount::localizedDecimal($receipt->exchange_rate, 2, 6) }} · descuento {{ \App\Services\MoneyAmount::localizedDecimal($receipt->discount_percent, 0, 6) }} % · aplicada {{ $receipt->pricing_applied_at->format('d/m/Y H:i:s') }}.</p>
-    @endif
     <table class="summary">
         <tbody>
             <tr><td>SUBTOTAL:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>

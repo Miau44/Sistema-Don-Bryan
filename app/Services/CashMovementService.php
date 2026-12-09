@@ -38,9 +38,7 @@ class CashMovementService
         ?string $counterpartyName = null,
         ?int $counterpartyBranchId = null,
     ): CashMovement {
-        $amountCents = in_array($sourceType, ['receipt', 'receipt_payment'], true)
-            ? MoneyAmount::toCents($amount)
-            : MoneyAmount::toWholeBolivianoCents($amount);
+        $amountCents = MoneyAmount::toWholeBolivianoCents($amount);
         if ($amountCents <= 0) {
             throw ValidationException::withMessages(['amount' => 'El importe debe ser mayor que cero.']);
         }

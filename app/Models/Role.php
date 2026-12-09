@@ -25,7 +25,6 @@ class Role extends Model
         'recibos.pago_directo' => 'Autorizar y registrar pagos directos de Gerencia a clientes',
         'clientes.ver' => 'Consultar clientes y sus historiales comerciales',
         'clientes.administrar' => 'Crear, editar y desactivar clientes',
-        'cotizacion.administrar' => 'Guardar cotizaciones manuales del oro como valores predeterminados',
     ];
 
     protected function casts(): array

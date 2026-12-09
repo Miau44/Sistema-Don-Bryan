@@ -16,7 +16,7 @@
         <div><dt class="stat-label">Responsable</dt><dd>{{ $receipt->recordedBy->name }}</dd></div>
         <div><dt class="stat-label">Peso total</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</dd></div>
         <div><dt class="stat-label">Ley promedio ponderada</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }} %</dd></div>
-        <div><dt class="stat-label">Precio promedio por gramo</dt><dd>{{ $receipt->currency_code }} {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}</dd></div>
+        <div><dt class="stat-label">Precio promedio por gramo</dt><dd>{{ $receipt->currency_code }} {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0) }}</dd></div>
         <div><dt class="stat-label">Subtotal</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</dd></div>
         <div><dt class="stat-label">Dinero entregado al comprar</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->payments->firstWhere('payment_type', 'initial')?->amount ?? '0.00') }}</dd></div>
         <div><dt class="stat-label">Estado de compra</dt><dd class="font-semibold">{{ $receipt->status === 'confirmed' ? 'Confirmada' : ucfirst($receipt->status) }}</dd></div>
@@ -38,7 +38,7 @@
                             <td>{{ \App\Models\CashReceiptItem::MATERIALS[$item->material] ?? $item->material ?? 'No registrado' }}</td>
                             <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->weight_grams, 2, 6) }}</td>
                             <td>{{ \App\Services\MoneyAmount::localizedDecimal($item->gold_purity) }}</td>
-                            <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 2) }}</td>
+                            <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 0) }}</td>
                             <td>Bs {{ \App\Services\MoneyAmount::localized($item->subtotal) }}</td>
                         </tr>
                     @endforeach
@@ -47,18 +47,6 @@
             </table>
         </div>
     </section>
-
-    @if($receipt->pricing_applied_at)
-        <section class="mt-8 rounded-xl border border-orange-200 bg-orange-50 p-4">
-            <h3 class="font-semibold">Cotización manual aplicada</h3>
-            <dl class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div><dt class="stat-label">Onza troy (USD)</dt><dd>USD {{ \App\Services\MoneyAmount::localizedDecimal($receipt->ounce_usd, 2, 6) }}</dd></div>
-                <div><dt class="stat-label">Tipo de cambio (Bs/USD)</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->exchange_rate, 2, 6) }}</dd></div>
-                <div><dt class="stat-label">Descuento</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->discount_percent, 0, 6) }} %</dd></div>
-                <div><dt class="stat-label">Aplicada el</dt><dd>{{ $receipt->pricing_applied_at->format('d/m/Y H:i:s') }}</dd></div>
-            </dl>
-        </section>
-    @endif
 
     <section class="mt-8">
         <h3 class="text-lg font-semibold">Pagos registrados</h3>
@@ -92,8 +80,8 @@
                 <h3 class="text-lg font-semibold">Pagar saldo pendiente</h3>
                 <p class="mt-1 text-sm">Se descontará de la caja de la jornada abierta {{ $paymentSession->work_date->format('d/m/Y') }}.</p>
                 <label class="field-label mt-4">Importe del abono (Bs)
-                    <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" value="{{ old('amount', \App\Services\MoneyAmount::localized($receipt->remaining_amount)) }}" required>
-                    <span class="field-help">Falta pagar: Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}. Puedes ingresar hasta dos decimales.</span>
+                    <input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="amount" value="{{ old('amount', \App\Services\MoneyAmount::localized($receipt->remaining_amount)) }}" required>
+                    <span class="field-help">Falta pagar: Bs {{ \App\Services\MoneyAmount::localized($receipt->remaining_amount) }}.</span>
                 </label>
                 <button class="button-primary mt-4" type="submit">Registrar pago</button>
             </form>
@@ -111,7 +99,7 @@
                 <p class="mt-1 text-sm">Úsalo solo si Gerencia ya entregó ese dinero directamente al cliente. Se actualizará lo que falta pagar, sin crear ingresos o egresos ficticios en la caja de la sucursal.</p>
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <label class="field-label">Importe pagado directamente (Bs)
-                        <input class="field-input" type="text" inputmode="decimal" data-format-number="2" name="amount" value="{{ old('amount', \App\Services\MoneyAmount::localized($receipt->remaining_amount)) }}" required>
+                        <input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="amount" value="{{ old('amount', \App\Services\MoneyAmount::localized($receipt->remaining_amount)) }}" required>
                     </label>
                     <label class="field-label">Comprobante o referencia del pago
                         <input class="field-input" name="external_reference" maxlength="100" value="{{ old('external_reference') }}" required>

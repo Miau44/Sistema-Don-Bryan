@@ -28,9 +28,8 @@ class ClientMigrationRecoveryTest extends TestCase
         $session = app(CashSessionService::class)->open($worker, $worker->assignedCashDrawers()->firstOrFail()->id, (string) Str::uuid(), '10000.00');
         app(CashReceiptService::class)->create($session, $worker, [
             'client_id' => $client->id, 'customer_name' => $client->fullName(), 'origin' => 'La Paz',
-            'ounce_usd' => '3782.04', 'exchange_rate' => '6.96', 'discount_percent' => '0',
-            'items' => [['material' => 'pepa', 'weight_grams' => '1', 'gold_purity' => '97']],
-            'payment_option' => 'partial', 'initial_payment_amount' => '100.50',
+            'items' => [['material' => 'pepa', 'weight_grams' => '1', 'gold_purity' => '97', 'price_per_gram' => '100']],
+            'payment_option' => 'partial', 'initial_payment_amount' => '50',
             'idempotency_key' => (string) Str::uuid(),
         ]);
         $tables = ['clients', 'cash_receipts', 'cash_receipt_items', 'cash_movements', 'cash_receipt_payments'];

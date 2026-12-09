@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { createAndSelectClient } from './client-helpers.js';
-import { setQuoteForUnitPrice } from './gold-pricing-helpers.js';
 
 const mysql = (...args) => {
     const result = spawnSync('php', ['tests/e2e/mysql-support.php', ...args], {
@@ -38,10 +37,10 @@ test('la migracion MySQL recupera de forma idempotente el item de un recibo hist
     await page.goto(`/jornadas/${sessionId}/recibos/nuevo`);
     const form = page.locator('[data-cash-receipt-form]');
     await createAndSelectClient(page, form, 'Cliente historico aislado');
-    await setQuoteForUnitPrice(form, 100, 91.6);
     await form.locator('#material').selectOption('pepa');
     await form.locator('#weight').fill('1');
     await form.locator('#purity').fill('91,6');
+    await form.locator('#price').fill('100');
     await form.locator('[name="payment_option"][value="full"]').check();
     const receiptKey = await form.locator('[name="idempotency_key"]').inputValue();
     await form.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();

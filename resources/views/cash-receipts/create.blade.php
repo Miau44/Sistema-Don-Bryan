@@ -3,7 +3,7 @@
 <div class="mb-6">
     <a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a>
     <h1 class="page-title mt-2">Nueva compra de oro</h1>
-    <p class="mt-2 text-sm text-stone-600">La cotización se introduce manualmente. El precio por gramo depende de la ley de cada partida y los importes se calculan con redondeo a dos decimales.</p>
+    <p class="mt-2 text-sm text-stone-600">Registra una o varias partidas en un solo recibo. El subtotal de cada ítem se calcula como peso × precio por gramo; la ley se conserva como dato informativo.</p>
 </div>
 
 <section class="form-card cash-receipt-card cash-receipt-page w-full">
@@ -37,37 +37,6 @@
             <p class="mt-2 text-sm text-rose-700" data-client-selection-error role="alert" hidden>Selecciona un cliente activo antes de confirmar la compra.</p>
         </section>
 
-        <section class="rounded-xl border border-orange-200 bg-orange-50/60 p-4 sm:p-5" aria-labelledby="gold-quote-title" data-gold-quote>
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 id="gold-quote-title" class="text-lg font-semibold">COTIZACIÓN Y PARÁMETROS DEL ORO</h2>
-                    <p class="mt-1 text-sm text-stone-600">Cotización MANUAL. No se consulta ninguna fuente externa. Cada compra conserva estos valores.</p>
-                </div>
-                <span class="rounded-full border border-orange-300 bg-white px-3 py-1 text-xs font-bold tracking-wide text-orange-800">MANUAL</span>
-            </div>
-            <div class="mt-4 grid gap-4 sm:grid-cols-3">
-                <label class="field-label">Precio de la onza troy (USD)
-                    <input class="field-input" type="text" inputmode="decimal" name="ounce_usd" value="{{ old('ounce_usd', $pricingDefaults?->ounce_usd) }}" data-format-number="6" data-gold-quote-input="ounce" autocomplete="off" required>
-                    @error('ounce_usd')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
-                </label>
-                <label class="field-label">Tipo de cambio (Bs/USD)
-                    <input class="field-input" type="text" inputmode="decimal" name="exchange_rate" value="{{ old('exchange_rate', $pricingDefaults?->exchange_rate) }}" data-format-number="6" data-gold-quote-input="rate" autocomplete="off" required>
-                    @error('exchange_rate')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
-                </label>
-                <label class="field-label">Descuento aplicado (%)
-                    <input class="field-input" type="text" inputmode="decimal" name="discount_percent" value="{{ old('discount_percent', $pricingDefaults?->discount_percent ?? '0') }}" data-format-number="6" data-gold-quote-input="discount" autocomplete="off" required>
-                    @error('discount_percent')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
-                </label>
-            </div>
-            @can('cotizacion.administrar')
-                <label class="mt-3 inline-flex items-center gap-2 text-sm font-medium text-stone-700">
-                    <input type="checkbox" name="save_pricing_defaults" value="1" @checked(old('save_pricing_defaults'))>
-                    Guardar esta cotización como predeterminada para las siguientes compras
-                </label>
-            @endcan
-            <p class="mt-3 text-sm text-rose-700" data-gold-quote-error role="alert" hidden></p>
-        </section>
-
         <section class="rounded-xl border border-stone-200 p-4" aria-labelledby="item-entry-title">
             <h2 id="item-entry-title" class="text-lg font-semibold">Partida de oro</h2>
             <div class="mt-4 grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -78,11 +47,10 @@
                     <input class="field-input" id="weight" type="text" inputmode="decimal" data-format-number="6" autocomplete="off">
                 </label>
                 <label class="field-label">Ley de máquina (%)
-                    <input class="field-input" id="purity" type="text" inputmode="decimal" data-format-number="6" autocomplete="off" aria-describedby="purity-help">
-                    <span id="purity-help" class="field-help">Debe estar entre 50 y 99,99 %. Determina el precio por gramo.</span>
+                    <input class="field-input" id="purity" type="text" inputmode="decimal" data-format-number="6" autocomplete="off">
                 </label>
                 <label class="field-label">Precio por gramo (Bs)
-                    <input class="field-input" id="price" type="text" inputmode="decimal" data-format-number="2" autocomplete="off" readonly aria-readonly="true">
+                    <input class="field-input" id="price" type="text" inputmode="numeric" data-format-number="0" autocomplete="off">
                 </label>
             </div>
             <p class="mt-3 text-sm text-stone-600">Subtotal del ítem: <strong>Bs <span id="item-subtotal-preview">0</span></strong></p>
@@ -123,8 +91,8 @@
             <p id="payment-option-hint" class="mt-2 text-sm font-medium text-orange-700">Selecciona cómo pagarás esta compra.</p>
             @error('payment_option')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
             <label class="mt-4 block max-w-sm" data-partial-payment-field hidden>Importe que entregarás hoy (Bs)
-                <input class="field-input mt-1" id="initial-payment" type="text" inputmode="decimal" data-format-number="2" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}" disabled>
-                <span class="field-help">Ingresa el importe con hasta dos decimales.</span>
+                <input class="field-input mt-1" id="initial-payment" type="text" inputmode="numeric" data-format-number="0" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}" disabled>
+                <span class="field-help">Ingresa el importe en bolivianos enteros.</span>
                 <span id="initial-payment-error" class="mt-2 block text-sm text-rose-700" role="alert" hidden></span>
                 @error('initial_payment_amount')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
             </label>

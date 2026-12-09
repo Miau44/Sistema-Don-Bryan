@@ -1,7 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { createAndSelectClient } from './client-helpers.js';
-import { setQuoteForUnitPrice } from './gold-pricing-helpers.js';
 
 const checkNoHorizontalOverflow = async (page, tableSelector = null) => {
     const dimensions = await page.evaluate((selector) => {
@@ -46,10 +45,10 @@ test('mantiene visible el cliente y adapta compra, listado y perfil en escritori
     await page.goto('/jornadas/1/recibos/nuevo');
     const form = page.locator('[data-cash-receipt-form]');
     await expect(form).toBeVisible();
-    await setQuoteForUnitPrice(form, 1250, 91.6);
     await form.locator('#material').selectOption('pepa');
     await form.locator('#weight').fill('2,5');
     await form.locator('#purity').fill('91,6');
+    await form.locator('#price').fill('1250');
 
     const dialog = page.locator('[data-new-client-dialog]');
     await form.locator('[data-open-client-modal]').click();
@@ -66,7 +65,7 @@ test('mantiene visible el cliente y adapta compra, listado y perfil en escritori
     await expect(form.locator('#material')).toHaveValue('pepa');
     await expect(form.locator('#weight')).toHaveValue('2,5');
     await expect(form.locator('#purity')).toHaveValue('91,6');
-    await expect(form.locator('#price')).toHaveValue('1.250,00');
+    await expect(form.locator('#price')).toHaveValue('1.250');
 
     const card = form.locator('[data-selected-client-card]');
     await expect(card).toBeVisible();

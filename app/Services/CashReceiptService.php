@@ -6,7 +6,6 @@ use App\Models\CashReceipt;
 use App\Models\CashReceiptItem;
 use App\Models\CashReceiptPayment;
 use App\Models\Client;
-use App\Models\GoldPricingSetting;
 use App\Models\CashSession;
 use App\Models\OperationType;
 use App\Models\User;
@@ -24,7 +23,6 @@ class CashReceiptService
         private readonly CashMovementService $movements,
         private readonly InternalCodeGenerator $codes,
         private readonly AuditLogger $audit,
-        private readonly GoldPricingCalculator $pricing,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -32,11 +30,7 @@ class CashReceiptService
     {
         $data['operation_type'] ??= 'purchase';
         $data['currency_code'] ??= 'BOB';
-        $quote = $this->normalizeQuote($data);
-        if ($quote !== null) {
-            $data = array_merge($data, $quote);
-        }
-        $normalizedItems = $this->normalizeItems($data, $quote);
+        $normalizedItems = $this->normalizeItems($data);
         $data['items'] = $normalizedItems['rows'];
         $data['weight_total'] = $normalizedItems['weight_total'];
         $data['price_per_gram'] = $normalizedItems['price_per_gram'];
@@ -50,7 +44,7 @@ class CashReceiptService
             'full' => $subtotalCents,
             'none' => 0,
             'partial' => isset($data['initial_payment_amount']) && trim((string) $data['initial_payment_amount']) !== ''
-                ? MoneyAmount::toCents((string) $data['initial_payment_amount'])
+                ? MoneyAmount::toWholeBolivianoCents((string) $data['initial_payment_amount'])
                 : throw ValidationException::withMessages(['initial_payment_amount' => 'Indica cuánto dinero entregarás al cliente.']),
             default => throw ValidationException::withMessages(['payment_option' => 'Elige si pagarás toda la compra, una parte o nada todavía.']),
         };
@@ -82,7 +76,7 @@ class CashReceiptService
         }
 
         try {
-            return DB::transaction(function () use ($session, $user, $data, $quote, $weight, $price, $purity, $subtotalCents, $advanceCents, $initialPaymentCents): CashReceipt {
+            return DB::transaction(function () use ($session, $user, $data, $weight, $price, $purity, $subtotalCents, $advanceCents, $initialPaymentCents): CashReceipt {
                 $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $existing = CashReceipt::query()
                     ->where('idempotency_key', $data['idempotency_key'])
@@ -127,10 +121,6 @@ class CashReceiptService
                     'customer_name' => $client?->fullName() ?? trim($data['customer_name']),
                     'origin' => $client ? $client->municipality.', '.$client->department : trim($data['origin']),
                     'gold_purity' => $purity,
-                    'ounce_usd' => $quote['ounce_usd'] ?? null,
-                    'exchange_rate' => $quote['exchange_rate'] ?? null,
-                    'discount_percent' => $quote['discount_percent'] ?? null,
-                    'pricing_applied_at' => $quote ? now() : null,
                     'idempotency_key' => $data['idempotency_key'],
                     'status' => 'confirmed',
                 ]);
@@ -143,19 +133,6 @@ class CashReceiptService
                         'gold_purity' => $item['gold_purity'],
                         'price_per_gram' => $item['price_per_gram'],
                         'subtotal' => $item['subtotal'],
-                    ]);
-                }
-
-                if (($data['save_pricing_defaults'] ?? false) === true || ($data['save_pricing_defaults'] ?? false) === '1') {
-                    if (! $user->hasPermission('cotizacion.administrar') || ! $quote) {
-                        throw ValidationException::withMessages(['save_pricing_defaults' => 'No tienes permiso para guardar cotizaciones predeterminadas.']);
-                    }
-
-                    GoldPricingSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail()->update([
-                        'ounce_usd' => $quote['ounce_usd'],
-                        'exchange_rate' => $quote['exchange_rate'],
-                        'discount_percent' => $quote['discount_percent'],
-                        'updated_by' => $user->id,
                     ]);
                 }
 
@@ -226,7 +203,7 @@ class CashReceiptService
     }
 
     /** @return array{rows: array<int, array{weight_grams: string, gold_purity: string, price_per_gram: string, subtotal: string}>, weight_total: string, price_per_gram: string, gold_purity: string, subtotal_cents: int} */
-    private function normalizeItems(array $data, ?array $quote = null): array
+    private function normalizeItems(array $data): array
     {
         $sourceItems = $data['items'] ?? [[
             'weight_grams' => $data['weight_total'] ?? '',
@@ -247,6 +224,7 @@ class CashReceiptService
             }
             $weightKey = array_key_exists('weight_grams', $source) ? 'weight_grams' : 'weight_total';
             $weight = $this->normalizeDecimal((string) ($source[$weightKey] ?? ''), 6, 'items.'.$index.'.weight_grams');
+            $price = $this->normalizeWholeDecimal((string) ($source['price_per_gram'] ?? ''), 'items.'.$index.'.price_per_gram');
             $purity = $this->normalizeDecimal((string) ($source['gold_purity'] ?? ''), 6, 'items.'.$index.'.gold_purity');
             $material = $source['material'] ?? null;
             if ($material !== null && ! array_key_exists($material, CashReceiptItem::MATERIALS)) {
@@ -255,38 +233,17 @@ class CashReceiptService
             if (! $this->isPositive($weight)) {
                 throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El peso debe ser mayor que cero.']);
             }
-            if ($quote !== null) {
-                try {
-                    if ($this->exceedsPurityRange($purity) || BigDecimal::of($purity)->compareTo(BigDecimal::of('50')) < 0) {
-                        throw new InvalidArgumentException('La ley debe estar entre 50 y 99,99 %.');
-                    }
-                    $calculated = $this->pricing->calculate(
-                        $quote['ounce_usd'],
-                        $quote['exchange_rate'],
-                        $quote['discount_percent'],
-                        $purity,
-                        $weight,
-                    );
-                    $price = $calculated['price_per_gram'];
-                    $itemSubtotalCents = $calculated['subtotal_cents'];
-                } catch (InvalidArgumentException $exception) {
-                    $field = str_contains($exception->getMessage(), 'ley') ? 'items.'.$index.'.gold_purity' : 'items.'.$index.'.weight_grams';
-                    throw ValidationException::withMessages([$field => $exception->getMessage()]);
-                }
-            } else {
-                // Compatibility for trusted legacy service callers. The HTTP purchase endpoint always requires a quote.
-                $price = $this->normalizeWholeDecimal((string) ($source['price_per_gram'] ?? ''), 'items.'.$index.'.price_per_gram');
-                if (! $this->isPositive($price)) {
-                    throw ValidationException::withMessages(['items.'.$index.'.price_per_gram' => 'El precio por gramo debe ser mayor que cero.']);
-                }
-                if ($this->exceedsPurityRange($purity)) {
-                    throw ValidationException::withMessages(['items.'.$index.'.gold_purity' => 'La ley debe estar entre 0 y 100 por ciento.']);
-                }
-                try {
-                    $itemSubtotalCents = MoneyAmount::roundCentsToWholeBoliviano(MoneyAmount::multiplyDecimalsToCents($weight, $price));
-                } catch (InvalidArgumentException $exception) {
-                    throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item supera el limite permitido.']);
-                }
+            if (! $this->isPositive($price)) {
+                throw ValidationException::withMessages(['items.'.$index.'.price_per_gram' => 'El precio por gramo debe ser mayor que cero.']);
+            }
+            if ($this->exceedsPurityRange($purity)) {
+                throw ValidationException::withMessages(['items.'.$index.'.gold_purity' => 'La ley debe estar entre 0 y 100 por ciento.']);
+            }
+
+            try {
+                $itemSubtotalCents = MoneyAmount::roundCentsToWholeBoliviano(MoneyAmount::multiplyDecimalsToCents($weight, $price));
+            } catch (InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item supera el limite permitido.']);
             }
             if ($itemSubtotalCents <= 0) {
                 throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item debe ser mayor que cero.']);
@@ -327,34 +284,6 @@ class CashReceiptService
                     ->toScale(6, RoundingMode::HalfUp),
             'subtotal_cents' => $subtotalCents,
         ];
-    }
-
-    /** @return array{ounce_usd: string, exchange_rate: string, discount_percent: string}|null */
-    private function normalizeQuote(array $data): ?array
-    {
-        $keys = ['ounce_usd', 'exchange_rate', 'discount_percent'];
-        $provided = array_filter($keys, fn (string $key): bool => array_key_exists($key, $data));
-        if ($provided === []) {
-            return null;
-        }
-        if (count($provided) !== count($keys)) {
-            throw ValidationException::withMessages(['ounce_usd' => 'Ingresa precio de onza, tipo de cambio y descuento para calcular la compra.']);
-        }
-
-        $quote = [
-            'ounce_usd' => $this->normalizeDecimal((string) $data['ounce_usd'], 6, 'ounce_usd'),
-            'exchange_rate' => $this->normalizeDecimal((string) $data['exchange_rate'], 6, 'exchange_rate'),
-            'discount_percent' => $this->normalizeDecimal((string) $data['discount_percent'], 6, 'discount_percent'),
-        ];
-        try {
-            // Check quote level values before the item loop; law and weight are checked per item.
-            $this->pricing->calculate($quote['ounce_usd'], $quote['exchange_rate'], $quote['discount_percent'], '50.000000', '1.000000');
-        } catch (InvalidArgumentException $exception) {
-            $field = str_contains($exception->getMessage(), 'onza') ? 'ounce_usd' : (str_contains($exception->getMessage(), 'cambio') ? 'exchange_rate' : 'discount_percent');
-            throw ValidationException::withMessages([$field => $exception->getMessage()]);
-        }
-
-        return $quote;
     }
 
     private function assertCanCreate(CashSession $session, User $user, string $currencyCode): void
@@ -408,9 +337,6 @@ class CashReceiptService
             && $receipt->weight_total === $weight
             && $receipt->price_per_gram === $price
             && $receipt->gold_purity === $purity
-            && $receipt->ounce_usd === ($data['ounce_usd'] ?? null)
-            && $receipt->exchange_rate === ($data['exchange_rate'] ?? null)
-            && $receipt->discount_percent === ($data['discount_percent'] ?? null)
             && $sameItems
             && $savedInitialPaymentCents === $initialPaymentCents
             && (int) ($receipt->client_id ?? 0) === (int) ($data['client_id'] ?? 0)

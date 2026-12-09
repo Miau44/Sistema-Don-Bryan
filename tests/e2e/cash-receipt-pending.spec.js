@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { createAndSelectClient } from './client-helpers.js';
-import { setQuoteForUnitPrice } from './gold-pricing-helpers.js';
 
 const mysql = (...args) => {
     const result = spawnSync('php', ['tests/e2e/mysql-support.php', ...args], {
@@ -67,9 +66,9 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await page.goto(`/jornadas/${sessionId}/recibos/nuevo`);
     const purchaseForm = page.locator('[data-cash-receipt-form]');
     await createAndSelectClient(page, purchaseForm, customer);
-    await setQuoteForUnitPrice(purchaseForm, 35733, 91.6);
     await purchaseForm.locator('#material').selectOption('pepa');
     await purchaseForm.locator('#weight').fill('1');
+    await purchaseForm.locator('#price').fill('35733');
     await purchaseForm.locator('#purity').fill('91,6');
     await purchaseForm.locator('[name="payment_option"][value="partial"]').check();
     await purchaseForm.locator('#initial-payment').fill('20000');
@@ -259,9 +258,9 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await page.goto('/jornadas/' + sessionId + '/recibos/nuevo');
     const secondPurchaseForm = page.locator('[data-cash-receipt-form]');
     await createAndSelectClient(page, secondPurchaseForm, secondPendingCustomer);
-    await setQuoteForUnitPrice(secondPurchaseForm, 2000, 91.6);
     await secondPurchaseForm.locator('#material').selectOption('pepa');
     await secondPurchaseForm.locator('#weight').fill('1');
+    await secondPurchaseForm.locator('#price').fill('2000');
     await secondPurchaseForm.locator('#purity').fill('91,6');
     await secondPurchaseForm.locator('[name="payment_option"][value="none"]').check();
     const secondReceiptKey = await secondPurchaseForm.locator('[name="idempotency_key"]').inputValue();
@@ -320,9 +319,9 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await page.goto('/jornadas/' + sessionId + '/recibos/nuevo');
     const noPaymentForm = page.locator('[data-cash-receipt-form]');
     await createAndSelectClient(page, noPaymentForm, managementCustomer);
-    await setQuoteForUnitPrice(noPaymentForm, 1000, 91.6);
     await noPaymentForm.locator('#material').selectOption('pepa');
     await noPaymentForm.locator('#weight').fill('1');
+    await noPaymentForm.locator('#price').fill('1000');
     await noPaymentForm.locator('#purity').fill('91,6');
     await noPaymentForm.locator('[name="payment_option"][value="none"]').check();
     await expect(noPaymentForm.locator('#subtotal-preview')).toHaveText('1.000,00');

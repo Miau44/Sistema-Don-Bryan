@@ -130,10 +130,9 @@ const scaledInteger = (canonical, scale) => {
 const formatCents = (cents) => {
     const negative = cents < 0n;
     const absolute = negative ? -cents : cents;
-    const whole = (absolute / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const fraction = (absolute % 100n).toString().padStart(2, '0');
+    const whole = ((absolute + 50n) / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-    return `${negative ? '-' : ''}${whole},${fraction}`;
+    return `${negative ? '-' : ''}${whole}`;
 };
 
 const formatScaled = (amount, scale, minimumFractionDigits = 0) => {
@@ -146,83 +145,18 @@ const formatScaled = (amount, scale, minimumFractionDigits = 0) => {
     return `${negative ? '-' : ''}${whole}${fraction ? `,${fraction}` : ''}`;
 };
 
-const GOLD_SCALE = 1_000_000n;
-const GOLD_PRICE_DENOMINATOR = 311_035n * GOLD_SCALE ** 4n;
-const roundRatioHalfEven = (numerator, denominator) => {
-    const quotient = numerator / denominator;
-    const remainder = numerator % denominator;
-    const doubled = remainder * 2n;
-    return doubled > denominator || (doubled === denominator && quotient % 2n !== 0n) ? quotient + 1n : quotient;
-};
-const fixedScaled = (value, scale) => {
-    const digits = value.toString().padStart(scale + 1, '0');
-    return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
-};
-const goldQuoteValues = (form) => {
-    const ounce = normalizeLocalizedNumber(form.querySelector('[data-gold-quote-input="ounce"]')?.value ?? '', 6);
-    const rate = normalizeLocalizedNumber(form.querySelector('[data-gold-quote-input="rate"]')?.value ?? '', 6);
-    const discount = normalizeLocalizedNumber(form.querySelector('[data-gold-quote-input="discount"]')?.value ?? '', 6);
-    if ([ounce, rate, discount].some((value) => value === null || value === '')) return null;
-    const ounceScaled = scaledInteger(ounce, 6);
-    const rateScaled = scaledInteger(rate, 6);
-    const discountScaled = scaledInteger(discount, 6);
-    if (ounceScaled <= 0n || rateScaled <= 0n || discountScaled < 0n || discountScaled > 100n * GOLD_SCALE) return null;
-    return {ounceScaled, rateScaled, discountScaled, ounce, rate, discount};
-};
-const calculateGoldItem = (form, weight, purity) => {
-    const quote = goldQuoteValues(form);
+const cashReceiptLineCents = (weight, price) => {
     const weightValue = normalizeLocalizedNumber(weight, 6);
-    const purityValue = normalizeLocalizedNumber(purity, 6);
-    if (!quote || weightValue === null || weightValue === '' || purityValue === null || purityValue === '') return null;
-    const weightScaled = scaledInteger(weightValue, 6);
-    const purityScaled = scaledInteger(purityValue, 6);
-    if (weightScaled <= 0n || purityScaled < 50n * GOLD_SCALE || purityScaled > 99_990_000n) return null;
-
-    const discountFactor = 100n * GOLD_SCALE - quote.discountScaled;
-    const numerator = quote.ounceScaled * quote.rateScaled * purityScaled * discountFactor;
-    const unitScaled = roundRatioHalfEven(numerator * GOLD_SCALE, GOLD_PRICE_DENOMINATOR);
-    const subtotalCents = roundRatioHalfEven(numerator * weightScaled * 100n, GOLD_PRICE_DENOMINATOR * GOLD_SCALE);
-    const priceCents = roundRatioHalfEven(unitScaled, 10_000n);
-    if (unitScaled <= 0n || subtotalCents <= 0n) return null;
-
-    return {
-        price_per_gram: fixedScaled(unitScaled, 6),
-        priceDisplay: formatCents(priceCents),
-        subtotalCents,
-    };
-};
-
-const updateGoldQuoteValidity = (form) => {
-    const fields = [
-        {selector: '[data-gold-quote-input="ounce"]', label: 'precio de la onza', positive: true},
-        {selector: '[data-gold-quote-input="rate"]', label: 'tipo de cambio', positive: true},
-        {selector: '[data-gold-quote-input="discount"]', label: 'descuento', positive: false},
-    ];
-    let firstError = '';
-    let hasInput = false;
-    fields.forEach(({selector, label, positive}) => {
-        const input = form.querySelector(selector);
-        if (!input) return;
-        const value = normalizeLocalizedNumber(input.value, 6);
-        hasInput ||= input.value.trim() !== '';
-        let message = '';
-        if (value === null) message = `Ingresa un ${label} válido con hasta 6 decimales.`;
-        else if (value !== '' && positive && scaledInteger(value, 6) <= 0n) message = `El ${label} debe ser mayor que cero.`;
-        else if (value !== '' && !positive && (scaledInteger(value, 6) < 0n || scaledInteger(value, 6) > 100n * GOLD_SCALE)) message = 'El descuento debe estar entre 0 y 100 %.';
-        input.setCustomValidity(message);
-        if (message && !firstError) firstError = message;
-    });
-    const error = form.querySelector('[data-gold-quote-error]');
-    if (error) {
-        error.textContent = firstError;
-        error.hidden = !hasInput || firstError === '';
-    }
+    const priceValue = normalizeLocalizedNumber(price, 6);
+    if (weightValue === null || priceValue === null || weightValue === '' || priceValue === '') return null;
+    const priceWhole = (scaledInteger(priceValue, 6) + 500_000n) / 1_000_000n;
+    const wholeBolivianos = (scaledInteger(weightValue, 6) * priceWhole + 500_000n) / 1_000_000n;
+    return wholeBolivianos * 100n;
 };
 
 const updateCashReceiptPreview = (form) => {
     const state = form.__cashReceiptItems;
     if (!state) return;
-    updateGoldQuoteValidity(form);
     const items = state.items;
     const initialPayment = form.querySelector('#initial-payment');
     const paymentOption = form.querySelector('[name="payment_option"]:checked')?.value ?? '';
@@ -237,9 +171,6 @@ const updateCashReceiptPreview = (form) => {
     let subtotalCents = 0n;
     let weightScaled = 0n;
     items.forEach((item) => {
-        const calculation = calculateGoldItem(form, item.weight_grams, item.gold_purity);
-        item.price_per_gram = calculation?.price_per_gram ?? '';
-        item.subtotalCents = calculation?.subtotalCents ?? 0n;
         subtotalCents += item.subtotalCents;
         weightScaled += scaledInteger(item.weight_grams, 6);
     });
@@ -249,12 +180,10 @@ const updateCashReceiptPreview = (form) => {
     const itemSubtotal = form.querySelector('#item-subtotal-preview');
     const draftWeightValue = normalizeLocalizedNumber(draftWeight?.value ?? '', 6);
     const draftPurityValue = normalizeLocalizedNumber(form.querySelector('#purity')?.value ?? '', 6);
-    const draftCalculation = calculateGoldItem(form, draftWeight?.value ?? '', form.querySelector('#purity')?.value ?? '');
-    if (draftPrice) draftPrice.value = draftCalculation?.priceDisplay ?? '';
-    const draftCents = draftCalculation?.subtotalCents ?? null;
+    const draftCents = cashReceiptLineCents(draftWeight?.value ?? '', draftPrice?.value ?? '');
     if (itemSubtotal) itemSubtotal.textContent = draftCents === null ? '0,00' : formatCents(draftCents);
     let itemCount = items.length;
-    if (draftCents !== null && draftCents > 0n && draftWeightValue !== null && draftWeightValue !== '' && draftPurityValue !== null && draftPurityValue !== '' && scaledInteger(draftWeightValue, 6) > 0n && scaledInteger(draftPurityValue, 6) >= 50n * GOLD_SCALE && scaledInteger(draftPurityValue, 6) <= 99_990_000n) {
+    if (draftCents !== null && draftCents > 0n && draftWeightValue !== null && draftWeightValue !== '' && draftPurityValue !== null && draftPurityValue !== '' && scaledInteger(draftWeightValue, 6) > 0n && scaledInteger(draftPurityValue, 6) <= 100n * 1_000_000n) {
         if (state.editingIndex !== null) {
             const original = items[state.editingIndex];
             if (original) {
@@ -271,11 +200,11 @@ const updateCashReceiptPreview = (form) => {
     if (totalItemCount) totalItemCount.textContent = String(itemCount);
     if (totalWeight) totalWeight.textContent = formatScaled(weightScaled, 6, 2);
 
-    const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 2) : '';
+    const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 0) : '';
     const paymentCents = paymentOption === 'full'
         ? subtotalCents
         : paymentOption === 'partial' && paymentValue !== null && paymentValue !== ''
-            ? scaledInteger(paymentValue, 2)
+            ? BigInt(paymentValue) * 100n
             : 0n;
     const exceedsSubtotal = paymentOption === 'partial' && paymentValue !== null && paymentCents > subtotalCents;
     const invalidPayment = paymentOption === 'partial' && (paymentValue === null || paymentValue === '' || paymentCents === 0n);
@@ -362,7 +291,7 @@ if (receiptForm) {
                 ['Material', itemMaterial.querySelector(`option[value="${item.material}"]`)?.textContent ?? item.material],
                 ['Peso (g)', formatScaled(scaledInteger(item.weight_grams, 6), 6, 2)],
                 ['Ley (%)', formatScaled(scaledInteger(item.gold_purity, 6), 6)],
-                ['Precio por gramo (Bs)', formatCents(roundRatioHalfEven(scaledInteger(item.price_per_gram, 6), 10_000n))],
+                ['Precio por gramo (Bs)', formatScaled(scaledInteger(item.price_per_gram, 6), 6)],
                 ['Subtotal (Bs)', formatCents(item.subtotalCents)],
             ];
             columns.forEach(([label, value]) => {
@@ -394,9 +323,13 @@ if (receiptForm) {
         updateCashReceiptPreview(receiptForm);
     };
     const parseDraft = () => {
-        const fields = [[itemWeight, 'el peso'], [itemPurity, 'la ley']];
-        for (const [input, label] of fields) {
-            const value = normalizeLocalizedNumber(input.value, 6);
+        const fields = [
+            [itemWeight, 'el peso', 6],
+            [itemPurity, 'la ley', 6],
+            [itemPrice, 'el precio por gramo', 0],
+        ];
+        for (const [input, label, scale] of fields) {
+            const value = normalizeLocalizedNumber(input.value, scale);
             input.setCustomValidity(value === null || value === '' ? `Ingresa ${label} con un numero valido.` : '');
             if (value === null || value === '') {
                 input.reportValidity();
@@ -405,6 +338,7 @@ if (receiptForm) {
         }
         const weight = normalizeLocalizedNumber(itemWeight.value, 6);
         const purity = normalizeLocalizedNumber(itemPurity.value, 6);
+        const price = normalizeLocalizedNumber(itemPrice.value, 0);
         const material = itemMaterial.value;
         if (!material) {
             itemMaterial.setCustomValidity('Selecciona el tipo de material.');
@@ -417,20 +351,23 @@ if (receiptForm) {
             itemWeight.reportValidity();
             return null;
         }
-        if (scaledInteger(purity, 6) < 50n * GOLD_SCALE || scaledInteger(purity, 6) > 99_990_000n) {
-            itemPurity.setCustomValidity('La ley debe estar entre 50 y 99,99 por ciento.');
+        if (BigInt(price) <= 0n) {
+            itemPrice.setCustomValidity('El precio por gramo debe ser mayor que cero.');
+            itemPrice.reportValidity();
+            return null;
+        }
+        if (scaledInteger(purity, 6) > 100n * 1_000_000n) {
+            itemPurity.setCustomValidity('La ley debe estar entre 0 y 100 por ciento.');
             itemPurity.reportValidity();
             return null;
         }
-        const calculation = calculateGoldItem(receiptForm, weight, purity);
-        if (!calculation) {
-            updateGoldQuoteValidity(receiptForm);
-            receiptForm.querySelector('[data-gold-quote-input="ounce"]')?.reportValidity();
+        const subtotalCents = cashReceiptLineCents(weight, price);
+        if (subtotalCents === null || subtotalCents <= 0n) {
             itemWeight.setCustomValidity('El subtotal del ítem debe ser mayor que cero.');
             itemWeight.reportValidity();
             return null;
         }
-        return {material, weight_grams: weight, gold_purity: purity, price_per_gram: calculation.price_per_gram, subtotalCents: calculation.subtotalCents};
+        return {material, weight_grams: weight, gold_purity: purity, price_per_gram: price, subtotalCents};
     };
     const saveItem = () => {
         const item = parseDraft();
@@ -452,7 +389,7 @@ if (receiptForm) {
             state.editingIndex = index;
             itemWeight.value = displayLocalizedNumber(item.weight_grams);
             itemPurity.value = displayLocalizedNumber(item.gold_purity);
-            itemPrice.value = formatCents(roundRatioHalfEven(scaledInteger(item.price_per_gram, 6), 10_000n));
+            itemPrice.value = displayLocalizedNumber(item.price_per_gram);
             itemMaterial.value = item.material;
             [itemWeight, itemPurity, itemPrice].forEach((input) => previousNumberDisplay.set(input, input.value));
             addItemButton.textContent = 'Guardar cambios del ítem';
@@ -467,22 +404,18 @@ if (receiptForm) {
         renderItems();
     });
 
-    receiptForm.querySelectorAll('[data-gold-quote-input]').forEach((input) => input.addEventListener('input', renderItems));
-
     try {
         const initial = JSON.parse(receiptForm.querySelector('[data-initial-items]')?.textContent ?? '[]');
-        state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity).map((item) => {
-            const weight = canonicalServerNumber(String(item.weight_grams), 6);
-            const purity = canonicalServerNumber(String(item.gold_purity), 6);
-            const calculation = weight !== null && purity !== null ? calculateGoldItem(receiptForm, weight, purity) : null;
-            return {
-                weight_grams: weight,
-                gold_purity: purity,
-                price_per_gram: calculation?.price_per_gram ?? '',
-                material: item.material ?? '',
-                subtotalCents: calculation?.subtotalCents ?? 0n,
-            };
-        }).filter((item) => item.weight_grams !== null && item.gold_purity !== null) : [];
+        state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity && item.price_per_gram).map((item) => ({
+            weight_grams: canonicalServerNumber(String(item.weight_grams), 6),
+            gold_purity: canonicalServerNumber(String(item.gold_purity), 6),
+            price_per_gram: (() => {
+                const canonical = canonicalServerNumber(String(item.price_per_gram), 6);
+                return canonical === null ? null : ((scaledInteger(canonical, 6) + 500_000n) / 1_000_000n).toString();
+            })(),
+            material: item.material ?? '',
+            subtotalCents: cashReceiptLineCents(String(item.weight_grams), String(item.price_per_gram)) ?? 0n,
+        })).filter((item) => item.weight_grams !== null && item.gold_purity !== null && item.price_per_gram !== null) : [];
     } catch (_) {
         state.items = [];
     }

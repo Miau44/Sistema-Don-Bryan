@@ -2,7 +2,6 @@ import { mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { createAndSelectClient } from './client-helpers.js';
-import { setQuoteForUnitPrice } from './gold-pricing-helpers.js';
 
 const email = 'trabajador06@demo.local';
 const customer = 'Cliente tres jornadas navegador';
@@ -70,9 +69,9 @@ test('una compra sigue pendiente tres jornadas y emite comprobantes A, B y C en 
     await page.goto(`/jornadas/${dayOne}/recibos/nuevo`);
     const form = page.locator('[data-cash-receipt-form]');
     await createAndSelectClient(page, form, customer);
-    await setQuoteForUnitPrice(form, 700, 90);
     await form.locator('#material').selectOption('pepa');
     await form.locator('#weight').fill('50');
+    await form.locator('#price').fill('700');
     await form.locator('#purity').fill('90');
     await form.locator('[name="payment_option"][value="partial"]').check();
     await form.locator('#initial-payment').fill('10000');

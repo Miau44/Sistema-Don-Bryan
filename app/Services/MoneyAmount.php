@@ -62,21 +62,7 @@ final class MoneyAmount
     {
         $cents = self::signedCents($amount);
 
-        if ($cents % 100 !== 0) {
-            return self::localizedCents($amount);
-        }
-
         return self::localizedInteger((string) intdiv(self::roundCentsToWholeBoliviano($cents), 100));
-    }
-
-    public static function localizedCents(string $amount): string
-    {
-        $cents = self::signedCents($amount);
-        $negative = $cents < 0;
-        $absolute = abs($cents);
-        $whole = self::localizedInteger((string) intdiv($absolute, 100));
-
-        return ($negative ? '-' : '').$whole.','.str_pad((string) ($absolute % 100), 2, '0', STR_PAD_LEFT);
     }
 
     public static function localizedInteger(string|int $value): string
@@ -143,10 +129,7 @@ final class MoneyAmount
     {
         $fraction = explode('.', $value, 2)[1] ?? '';
         $scaled = self::scaledDigits($value, $fractionDigits);
-        $roundDigit = (int) ($fraction[$fractionDigits] ?? '0');
-        $remaining = substr($fraction, $fractionDigits + 1);
-        $lastDigit = (int) substr($scaled, -1);
-        if ($roundDigit > 5 || ($roundDigit === 5 && (trim($remaining, '0') !== '' || $lastDigit % 2 === 1))) {
+        if ((int) ($fraction[$fractionDigits] ?? '0') >= 5) {
             $scaled = self::addDigits($scaled, '1');
         }
         $scaled = str_pad($scaled, $fractionDigits + 1, '0', STR_PAD_LEFT);

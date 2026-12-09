@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { createAndSelectClient } from './client-helpers.js';
+import { createAndSelectClient, searchAndSelectClient } from './client-helpers.js';
 
 const mysql = (...args) => {
     const result = spawnSync('php', ['tests/e2e/mysql-support.php', ...args], {
@@ -9,12 +9,19 @@ const mysql = (...args) => {
         encoding: 'utf8',
     });
     if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`Consulta MySQL fallida: ${result.stderr || result.stdout}`);
+    if (result.status !== 0) {
+        throw new Error(`Consulta MySQL fallida: ${result.stderr || result.stdout}`);
+    }
 
     return JSON.parse(result.stdout);
 };
 
-test('recalcula desde la cotización manual, conserva formato y guarda el pago parcial exacto', async ({ page, baseURL }) => {
+const cents = (amount) => {
+    const [whole, fraction = '00'] = String(amount).split('.');
+    return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2));
+};
+
+test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago en MySQL', async ({ page, baseURL }) => {
     expect(process.env.DB_DATABASE).toBe(process.env.CASH_RECEIPT_E2E_DB);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
     await page.goto('/ingresar');
@@ -26,85 +33,135 @@ test('recalcula desde la cotización manual, conserva formato y guarda el pago p
     await page.goto('/jornadas/1/recibos/nuevo');
     const form = page.locator('[data-cash-receipt-form]');
     const client = await createAndSelectClient(page, form, 'Cliente de prueba navegador');
-    const ounce = form.locator('[data-gold-quote-input="ounce"]');
-    const rate = form.locator('[data-gold-quote-input="rate"]');
-    const discount = form.locator('[data-gold-quote-input="discount"]');
-    await ounce.fill('3.782,04');
-    await rate.fill('6,96');
-    await discount.fill('0');
-
-    const weight = form.locator('#weight');
-    const purity = form.locator('#purity');
-    const price = form.locator('#price');
-    const initialPayment = form.locator('#initial-payment');
     await form.locator('#material').selectOption('pepa');
-    await weight.fill('10');
-    await purity.fill('97');
-    await expect(price).toHaveAttribute('readonly', '');
-    await expect(price).toHaveValue('820,91');
-    await expect(form.locator('#item-subtotal-preview')).toHaveText('8.209,14');
+    const weight = form.locator('#weight');
+    const price = form.locator('#price');
+    const purity = form.locator('#purity');
+    const initialPayment = form.locator('#initial-payment');
 
-    const beforeQuoteChange = await price.inputValue();
-    await ounce.fill('4.000,00');
-    await expect(price).not.toHaveValue(beforeQuoteChange);
-    await ounce.fill('3.782,04');
-    await expect(price).toHaveValue('820,91');
+    await expect(form.locator('[name="payment_option"][value="full"]')).toBeVisible();
+    await expect(form.locator('[name="payment_option"][value="partial"]')).toBeVisible();
+    await expect(form.locator('[name="payment_option"][value="none"]')).toBeVisible();
+    await expect(form.locator('#payment-option-hint')).toBeVisible();
 
+    await weight.fill('13');
+    await price.fill('786,68');
+    await purity.fill('91,60');
     await form.locator('[name="payment_option"][value="partial"]').check();
-    await initialPayment.fill('3000,50');
-    await expect(initialPayment).toHaveValue('3.000,50');
-    await expect(form.locator('#initial-preview')).toHaveText('3.000,50');
-    await expect(form.locator('#remaining-preview')).toHaveText('5.208,64');
+    await initialPayment.fill('5000');
+    await expect(initialPayment).toHaveValue('5.000');
+    await expect(form.locator('#subtotal-preview')).toHaveText('10.226,84');
+    await expect(form.locator('#initial-preview')).toHaveText('5.000,00');
+    await expect(form.locator('#remaining-preview')).toHaveText('5.226,84');
     mkdirSync('storage/app/testing', { recursive: true });
-    await page.screenshot({ path: 'storage/app/testing/compra-cotizacion-manual-y-pago-parcial.png', fullPage: true });
+    await page.screenshot({ path: 'storage/app/testing/compra-opcion-pago-parcial.png', fullPage: true });
 
-    await purity.fill('90');
-    await expect(price).toHaveValue('761,67');
-    await expect(form.locator('#subtotal-preview')).toHaveText('7.616,73');
-    await expect(form.locator('#remaining-preview')).toHaveText('4.616,23');
-    await purity.fill('97');
-    await expect(form.locator('#subtotal-preview')).toHaveText('8.209,14');
+    for (const nextPrice of ['800', '700', '786,68']) {
+        await price.fill(nextPrice);
+        await expect(form.locator('#initial-preview')).toHaveText('5.000,00');
+        await expect(initialPayment).toHaveValue('5.000');
+    }
 
+    await page.evaluate(() => navigator.clipboard.writeText('5.000,50'));
+    await initialPayment.click();
+    await initialPayment.press('Control+A');
+    await initialPayment.press('Control+V');
+    await expect(initialPayment).toHaveValue('5.000,50');
+    await weight.fill('13,1');
+    await purity.fill('96,5');
+    await expect(form.locator('#initial-preview')).toHaveText('5.000,50');
+    await expect(form.locator('#subtotal-preview')).toHaveText('10.305,51');
+    await expect(form.locator('#remaining-preview')).toHaveText('5.305,01');
+
+    await initialPayment.fill('');
+    await expect(form.locator('#initial-preview')).toHaveText('0,00');
+    await expect(form.locator('#remaining-preview')).toHaveText('10.305,51');
+    await expect(form.locator('#initial-payment-error')).toContainText('entregarás al cliente');
+    await initialPayment.fill('15000');
+    await expect(initialPayment).toHaveValue('15.000');
+    await initialPayment.evaluate((input) => input.setSelectionRange(4, 4));
+    await initialPayment.press('Backspace');
+    await expect(initialPayment).toHaveValue('1.500');
+
+    await initialPayment.fill('15000,50');
+    await expect(initialPayment).toHaveValue('15.000,50');
+    await initialPayment.evaluate((input) => input.setSelectionRange(4, 4));
+    await initialPayment.press('Backspace');
+    await expect(initialPayment).toHaveValue('1.500,50');
+
+    await form.locator('[name="payment_option"][value="full"]').check();
+    await expect(form.locator('#initial-preview')).toHaveText('10.305,51');
+    await expect(initialPayment).toBeDisabled();
+    await form.locator('[name="payment_option"][value="partial"]').check();
+    await initialPayment.fill('5000');
+    await expect(initialPayment).toHaveValue('5.000');
+    await initialPayment.fill('');
+    await initialPayment.pressSequentially('15000');
+    await expect(initialPayment).toHaveValue('15.000');
+    await expect(form.locator('#initial-payment-error')).toHaveText('El dinero entregado no puede superar el valor de la compra.');
+    await initialPayment.fill('5000');
+
+    await weight.fill('13');
+    await price.fill('786,69');
+    await purity.fill('96');
+    await expect(form.locator('#subtotal-preview')).toHaveText('10.226,97');
+    await expect(form.locator('#initial-preview')).toHaveText('5.000,00');
+    await expect(form.locator('#remaining-preview')).toHaveText('5.226,97');
+
+    await price.fill('100');
+    await expect(form.locator('#initial-payment-error')).toHaveText('El dinero entregado no puede superar el valor de la compra.');
+    await expect(initialPayment).toHaveValue('5.000');
+    await price.fill('786,69');
+    await expect(form.locator('#initial-payment-error')).toBeHidden();
+
+    await form.locator('[data-selected-client-card]').getByRole('button', {name: 'Quitar selección'}).click();
+    await form.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
+    await expect(form.locator('[data-client-selection-error]')).toBeVisible();
+    await expect(initialPayment).toHaveValue('5.000');
+    await expect(form.locator('#initial-preview')).toHaveText('5.000,00');
+    await expect(form.locator('#subtotal-preview')).toHaveText('10.226,97');
+    await expect(form.locator('#remaining-preview')).toHaveText('5.226,97');
+
+    await searchAndSelectClient(page, form, client.fullName);
     const idempotencyKey = await form.locator('[name="idempotency_key"]').inputValue();
     const action = await form.getAttribute('action');
     const csrfToken = await form.locator('[name="_token"]').inputValue();
+    const databaseStatus = mysql('exists', process.env.CASH_RECEIPT_E2E_DB);
+    console.log(`MySQL en navegador: ${JSON.stringify(databaseStatus)}`);
+    expect(databaseStatus.exists).toBe(true);
     const beforeBalance = mysql('balance', process.env.CASH_RECEIPT_E2E_DB, '1').balance;
+
     await form.getByRole('button', { name: 'Confirmar compra y dinero entregado' }).click();
     await expect(page.getByRole('heading', { name: /^Recibo / })).toBeVisible();
-    await expect(page.locator('body')).toContainText('Bs 8.209,14');
-    await expect(page.locator('body')).toContainText('Bs 3.000,50');
-    await expect(page.locator('body')).toContainText('Bs 5.208,64');
+    await expect(page.locator('body')).toContainText('Bs 10.226,97');
+    await expect(page.locator('body')).toContainText('Bs 5.000,00');
+    await expect(page.locator('body')).toContainText('Bs 5.226,97');
 
     const saved = mysql('receipt', process.env.CASH_RECEIPT_E2E_DB, idempotencyKey);
-    expect(saved.weight_total).toBe('10.000000');
-    expect(saved.price_per_gram).toBe('820.914317');
-    expect(saved.gold_purity).toBe('97.000000');
-    expect(saved.ounce_usd).toBe('3782.040000');
-    expect(saved.exchange_rate).toBe('6.960000');
-    expect(saved.discount_percent).toBe('0.000000');
-    expect(saved.subtotal).toBe('8209.14');
-    expect(saved.cancelled_total).toBe('3000.50');
-    expect(saved.initial_payment_amount).toBe('3000.50');
-    expect(saved.remaining_amount).toBe('5208.64');
-    expect(saved.movement_amount).toBe('3000.50');
+    expect(saved.weight_total).toBe('13.000000');
+    expect(saved.price_per_gram).toBe('786.690000');
+    expect(saved.gold_purity).toBe('96.000000');
+    expect(saved.subtotal).toBe('10226.97');
+    expect(saved.cancelled_total).toBe('5000.00');
+    expect(saved.initial_payment_amount).toBe('5000.00');
+    expect(saved.remaining_amount).toBe('5226.97');
+    expect(saved.movement_amount).toBe('5000.00');
     expect(saved.movement_direction).toBe('expense');
     expect(Number(saved.payment_count)).toBe(1);
     expect(Number(saved.receipt_movement_count)).toBe(1);
+    expect(Number(saved.receipt_count)).toBe(1);
 
-    const duplicateResponse = await page.evaluate(async ({ actionUrl, csrf, paymentKey, clientId }) => {
+    const duplicateResponse = await page.evaluate(async ({ actionUrl, csrf, paymentKey }) => {
         const body = new URLSearchParams({
             _token: csrf,
             idempotency_key: paymentKey,
-            client_id: String(clientId),
-            ounce_usd: '3782.04',
-            exchange_rate: '6.96',
-            discount_percent: '0',
+            client_id: String(client.id),
             'items[0][material]': 'pepa',
-            'items[0][weight_grams]': '10',
-            'items[0][gold_purity]': '97',
-            'items[0][price_per_gram]': '1',
+            'items[0][weight_grams]': '13',
+            'items[0][price_per_gram]': '786.69',
+            'items[0][gold_purity]': '96',
             payment_option: 'partial',
-            initial_payment_amount: '3000.50',
+            initial_payment_amount: '5000',
         });
         const response = await fetch(actionUrl, {
             method: 'POST',
@@ -114,15 +171,14 @@ test('recalcula desde la cotización manual, conserva formato y guarda el pago p
         });
 
         return { status: response.status, url: response.url };
-    }, { actionUrl: action, csrf: csrfToken, paymentKey: idempotencyKey, clientId: client.id });
+    }, { actionUrl: action, csrf: csrfToken, paymentKey: idempotencyKey });
     expect(duplicateResponse.status).toBe(200);
     expect(duplicateResponse.url).toContain('/recibos/');
-    expect(mysql('receipt', process.env.CASH_RECEIPT_E2E_DB, idempotencyKey).id).toBe(saved.id);
 
     const afterBalance = mysql('balance', process.env.CASH_RECEIPT_E2E_DB, '1').balance;
-    const cents = (amount) => {
-        const [whole, fraction = '00'] = String(amount).split('.');
-        return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2));
-    };
-    expect(cents(beforeBalance) - cents(afterBalance)).toBe(300_050n);
+    const savedAfterRetry = mysql('receipt', process.env.CASH_RECEIPT_E2E_DB, idempotencyKey);
+    expect(savedAfterRetry.id).toBe(saved.id);
+    expect(Number(savedAfterRetry.payment_count)).toBe(1);
+    expect(Number(savedAfterRetry.receipt_movement_count)).toBe(1);
+    expect(cents(beforeBalance) - cents(afterBalance)).toBe(500_000n);
 });

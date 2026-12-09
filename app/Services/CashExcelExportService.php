@@ -54,7 +54,7 @@ class CashExcelExportService
             $this->text($sheet, $codeCell, $receipt->identifier->code);
             $sheet->getCell($codeCell)->getHyperlink()->setUrl(route('cash-receipts.show', [$session, $receipt]));
             $payment = $report['receipt_running'][$receipt->id];
-            $values = [$receipt->customer_name ?? 'Histórico', $receipt->origin ?? '—', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2), MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($payment['weight']), MoneyAmount::localized($payment['paid_cumulative']), MoneyAmount::localized($payment['paid']), MoneyAmount::localized($payment['pending']), MoneyAmount::localizedDecimal($receipt->gold_purity), $payment['payment_status']];
+            $values = [$receipt->customer_name ?? 'Histórico', $receipt->origin ?? '—', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0), MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($payment['weight']), MoneyAmount::localized($payment['paid_cumulative']), MoneyAmount::localized($payment['paid']), MoneyAmount::localized($payment['pending']), MoneyAmount::localizedDecimal($receipt->gold_purity), $payment['payment_status']];
             foreach ($values as $index => $value) {
                 $this->text($sheet, Coordinate::stringFromColumnIndex($index + 2).$row, (string) $value);
             }

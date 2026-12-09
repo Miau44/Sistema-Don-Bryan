@@ -63,18 +63,15 @@
                     <td data-label="Material">{{ $receipt->items->pluck('material')->filter()->unique()->map(fn ($material) => \App\Http\Controllers\ClientController::materials()[$material] ?? $material)->join(', ') ?: 'No registrado' }}</td>
                     <td data-label="Peso registrado">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</td>
                     <td data-label="Ley">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }} %</td>
-                    <td data-label="Precio aplicado">Bs {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 2) }}/g</td>
+                    <td data-label="Precio aplicado">Bs {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0) }}/g</td>
                     <td data-label="Total de compra">Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td>
                     <td class="client-actions-cell" data-label="Acciones"><div class="flex flex-wrap gap-x-3 gap-y-2"><a class="text-sm font-medium text-orange-700 hover:underline" href="{{ route('cash-receipts.show', [$receipt->cashSession, $receipt]) }}">Detalle</a><a class="text-sm font-medium text-orange-700 hover:underline" href="{{ route('cash-receipts.print', [$receipt->cashSession, $receipt]) }}" target="_blank" rel="noopener">Imprimir</a></div></td>
                 </tr>
-                @if($receipt->items->count() > 1 || $receipt->pricing_applied_at)
+                @if($receipt->items->count() > 1)
                     <tr class="client-details-row"><td colspan="9">
                         <details>
-                            <summary class="cursor-pointer text-sm font-medium text-orange-700">Ver cotización manual y detalle de partidas</summary>
+                            <summary class="cursor-pointer text-sm font-medium text-orange-700">Ver detalle de partidas (peso, ley, precio e importe)</summary>
                             <div class="mt-2">
-                                @if($receipt->pricing_applied_at)
-                                    <p class="mb-3 rounded-lg bg-orange-50 p-3 text-sm">Cotización MANUAL aplicada el {{ $receipt->pricing_applied_at->format('d/m/Y H:i:s') }}: onza troy USD {{ \App\Services\MoneyAmount::localizedDecimal($receipt->ounce_usd, 2, 6) }} · tipo de cambio Bs {{ \App\Services\MoneyAmount::localizedDecimal($receipt->exchange_rate, 2, 6) }} · descuento {{ \App\Services\MoneyAmount::localizedDecimal($receipt->discount_percent, 0, 6) }} %.</p>
-                                @endif
                                 <table class="report-table client-data-table client-item-details-table">
                                     <thead><tr><th>Material</th><th>Peso</th><th>Ley</th><th>Precio por gramo</th><th>Importe</th></tr></thead>
                                     <tbody>
@@ -83,7 +80,7 @@
                                                 <td data-label="Material">{{ \App\Http\Controllers\ClientController::materials()[$item->material] ?? $item->material ?? 'No registrado' }}</td>
                                                 <td data-label="Peso">{{ \App\Services\MoneyAmount::localizedDecimal($item->weight_grams) }} g</td>
                                                 <td data-label="Ley">{{ \App\Services\MoneyAmount::localizedDecimal($item->gold_purity) }} %</td>
-                                                <td data-label="Precio por gramo">Bs {{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 2) }}</td>
+                                                <td data-label="Precio por gramo">Bs {{ \App\Services\MoneyAmount::localizedRoundedDecimal($item->price_per_gram, 0) }}</td>
                                                 <td data-label="Importe">Bs {{ \App\Services\MoneyAmount::localized($item->subtotal) }}</td>
                                             </tr>
                                         @endforeach
