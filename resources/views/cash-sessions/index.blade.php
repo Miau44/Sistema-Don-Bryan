@@ -61,7 +61,7 @@
     </section>
 @endif
 <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-    <div class="border-b border-stone-100 px-5 py-4"><h2 class="font-semibold">Jornadas</h2><p class="text-sm text-stone-500">{{ $canViewAllSessions ? 'Las jornadas cerradas permanecen disponibles para consulta y auditoría.' : 'Puedes consultar las jornadas de hoy y las que cierres hoy. Los reportes anteriores ya no están disponibles para trabajadores.' }}</p></div>
+    <div class="border-b border-stone-100 px-5 py-4"><h2 class="font-semibold">Jornadas</h2><p class="text-sm text-stone-500">{{ $canViewAllSessions ? 'Las jornadas cerradas permanecen disponibles para consulta y auditoría.' : 'Se muestran las jornadas de hoy, las que siguen abiertas y los cierres realizados hoy. Después de hoy, esos reportes dejan de estar disponibles para trabajadores.' }}</p></div>
     <div class="overflow-x-auto"><table class="min-w-full text-left text-sm">
         <thead class="bg-stone-50 text-xs uppercase tracking-wide text-stone-500"><tr><th class="px-5 py-3">Fecha</th><th class="px-5 py-3">Sucursal y caja</th><th class="px-5 py-3">Trabajador</th><th class="px-5 py-3">Estado</th><th class="px-5 py-3"></th></tr></thead>
         <tbody class="divide-y divide-stone-100">
