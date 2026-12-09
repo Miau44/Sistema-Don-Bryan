@@ -7,11 +7,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::table('roles')->where('code', '!=', 'administrador')->orderBy('id')->get()->each(function (object $role): void {
+        DB::table('roles')->where('code', '!=', 'administrador')->orderBy('code')->get()->each(function (object $role): void {
             $permissions = json_decode((string) $role->permissions, true) ?: [];
             $restricted = array_values(array_diff($permissions, ['clientes.ver', 'clientes.administrar']));
             if ($restricted !== $permissions) {
-                DB::table('roles')->where('id', $role->id)->update(['permissions' => json_encode($restricted)]);
+                DB::table('roles')->where('code', $role->code)->update(['permissions' => json_encode($restricted)]);
             }
         });
     }
