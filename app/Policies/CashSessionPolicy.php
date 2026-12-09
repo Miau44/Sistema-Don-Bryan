@@ -18,11 +18,21 @@ class CashSessionPolicy
 
     public function view(User $user, CashSession $session): bool
     {
-        return $user->hasPermission('cajas.ver_todas')
-            || ($user->hasPermission('cajas.ver_asignada') && (
-                (int) $session->user_id === (int) $user->id
-                || $user->assignedCashDrawers()->whereKey($session->cash_drawer_id)->exists()
-            ));
+        if ($user->hasPermission('cajas.ver_todas')) {
+            return true;
+        }
+
+        if (! $user->hasPermission('cajas.ver_asignada')) {
+            return false;
+        }
+
+        $canAccessSession = (int) $session->user_id === (int) $user->id
+            || $user->assignedCashDrawers()->whereKey($session->cash_drawer_id)->exists();
+        $isAvailableToday = $session->work_date?->isToday()
+            || $session->status === 'open'
+            || $session->closed_at?->isToday();
+
+        return $canAccessSession && $isAvailableToday;
     }
 
     public function operate(User $user, CashSession $session): bool

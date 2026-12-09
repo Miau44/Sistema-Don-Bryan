@@ -32,13 +32,19 @@ class CashSessionController extends Controller
     {
         Gate::authorize('viewAny', CashSession::class);
         $user = auth()->user();
+        $canViewAllSessions = $user->hasPermission('cajas.ver_todas');
         $hasOpenSession = CashSession::query()
             ->where('user_id', $user->id)
             ->where('status', 'open')
             ->exists();
         $sessions = CashSession::query()
             ->with(['cashDrawer.branch', 'user', 'closedBy'])
-            ->when(! $user->hasPermission('cajas.ver_todas'), fn ($query) => $query->where(function ($query) use ($user): void {
+            ->when(! $canViewAllSessions, fn ($query) => $query->where(function ($query): void {
+                $query->whereDate('work_date', today())
+                    ->orWhere('status', 'open')
+                    ->orWhereDate('closed_at', today());
+            }))
+            ->when(! $canViewAllSessions, fn ($query) => $query->where(function ($query) use ($user): void {
                 $query->whereIn('cash_drawer_id', $user->assignedCashDrawers()->select('cash_drawers.id'))
                     ->orWhere('user_id', $user->id);
             }))
@@ -83,6 +89,7 @@ class CashSessionController extends Controller
 
         return view('cash-sessions.index', [
             'sessions' => $sessions,
+            'canViewAllSessions' => $canViewAllSessions,
             'availableDrawers' => $availableDrawers,
             'hasOpenSession' => $hasOpenSession,
             'openingKeys' => $availableDrawers->mapWithKeys(fn (CashDrawer $drawer) => [$drawer->id => (string) Str::uuid()]),
