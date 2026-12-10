@@ -33,7 +33,7 @@
 <section class="report-section">
     <h2>Operaciones y recibos</h2>
     <div class="overflow-x-auto"><table class="report-table">
-        <thead><tr><th>Código</th><th>Cliente</th><th>Barra</th><th>Peso de barra (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal de barra (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley de barra (%)</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Código</th><th>Cliente</th><th>Barra</th><th>Peso de barra (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal de barra (Bs)</th><th>Ajuste acumulado (Bs)</th><th>Total recibo (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley de barra (%)</th><th>Estado</th></tr></thead>
         <tbody>
             @forelse($bob_receipts as $receipt)
                 @php($receiptItems = $receipt->items->isNotEmpty() ? $receipt->items : collect([null]))
@@ -42,7 +42,7 @@
                     @php($itemWeight = $item?->weight_grams ?? $receipt->weight_total)
                     @php($itemPurity = $item?->gold_purity ?? $receipt->gold_purity)
                     @php($itemPrice = $item?->price_per_gram ?? $receipt->price_per_gram)
-                    @php($itemSubtotal = $item?->subtotal ?? $receipt->subtotal ?? $receipt->cancelled_total)
+                    @php($itemSubtotal = $item?->subtotal ?? $receipt_running[$receipt->id]['bar_subtotal'])
                     <tr>
                         @if($itemIndex === 0)
                             <td rowspan="{{ $receiptItemCount }}"><a class="font-semibold text-orange-700 underline" href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
@@ -53,6 +53,8 @@
                         <td>{{ \App\Services\MoneyAmount::localizedRoundedDecimal($itemPrice, 0) }}</td>
                         <td>{{ \App\Services\MoneyAmount::localized($itemSubtotal) }}</td>
                         @if($itemIndex === 0)
+                            <td rowspan="{{ $receiptItemCount }}">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['adjustment']) }}</td>
+                            <td rowspan="{{ $receiptItemCount }}">{{ \App\Services\MoneyAmount::localized($receipt_running[$receipt->id]['subtotal']) }}</td>
                             <td rowspan="{{ $receiptItemCount }}">{{ $receipt->created_at->format('d/m/Y') }}</td>
                             <td rowspan="{{ $receiptItemCount }}">{{ $receipt->created_at->format('H:i') }}</td>
                             <td rowspan="{{ $receiptItemCount }}">{{ \App\Services\MoneyAmount::localizedDecimal($receipt_running[$receipt->id]['weight']) }}</td>
@@ -65,10 +67,10 @@
                     </tr>
                 @endforeach
             @empty
-                <tr><td colspan="14" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
+                <tr><td colspan="16" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
             @endforelse
         </tbody>
-        @if(count($bob_receipts))<tfoot><tr><th colspan="3">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
+        @if(count($bob_receipts))<tfoot><tr><th colspan="3">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['bar_subtotal']) }}</th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['adjustments']) }}</th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
     </table></div>
 </section>
 

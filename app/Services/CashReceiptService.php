@@ -207,13 +207,14 @@ class CashReceiptService
     public function edit(CashReceipt $receipt, CashSession $session, User $user, array $data): CashReceiptEdit
     {
         $normalizedItems = $this->normalizeItems(['items' => $data['items']]);
-        $newSubtotalCents = $normalizedItems['subtotal_cents'];
+        $barsSubtotalCents = $normalizedItems['subtotal_cents'];
+        $amountAddedCents = MoneyAmount::toWholeBolivianoCents((string) $data['amount_added']);
         $reason = trim((string) $data['reason']);
         if (mb_strlen($reason) < 5) {
             throw ValidationException::withMessages(['reason' => 'Explica el motivo de la edición con al menos cinco caracteres.']);
         }
 
-        return DB::transaction(function () use ($receipt, $session, $user, $data, $normalizedItems, $newSubtotalCents, $reason): CashReceiptEdit {
+        return DB::transaction(function () use ($receipt, $session, $user, $data, $normalizedItems, $barsSubtotalCents, $amountAddedCents, $reason): CashReceiptEdit {
             $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
             $lockedReceipt = CashReceipt::query()->whereKey($receipt->id)->lockForUpdate()->firstOrFail();
             $existingEdit = CashReceiptEdit::query()->where('idempotency_key', $data['idempotency_key'])->lockForUpdate()->first();
@@ -228,6 +229,22 @@ class CashReceiptService
             }
 
             $this->assertCanEdit($lockedReceipt, $lockedSession, $user);
+            $previousEdit = CashReceiptEdit::query()
+                ->where('cash_receipt_id', $lockedReceipt->id)
+                ->orderByDesc('edited_at')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+            $previousEditData = $previousEdit?->after_data ?? [];
+            $manualAdjustmentCents = MoneyAmount::toCents((string) ($previousEditData['manual_adjustment_total'] ?? '0.00'));
+            if ($amountAddedCents > MoneyAmount::MAX_CENTS - $manualAdjustmentCents) {
+                throw ValidationException::withMessages(['amount_added' => 'El monto acumulado supera el lÃ­mite permitido.']);
+            }
+            $newManualAdjustmentCents = $manualAdjustmentCents + $amountAddedCents;
+            if ($barsSubtotalCents > MoneyAmount::MAX_CENTS - $newManualAdjustmentCents) {
+                throw ValidationException::withMessages(['amount_added' => 'El total final supera el lÃ­mite permitido.']);
+            }
+            $newSubtotalCents = $barsSubtotalCents + $newManualAdjustmentCents;
             $client = Client::withTrashed()->whereKey($data['client_id'])->lockForUpdate()->firstOrFail();
             $sameClient = (int) ($lockedReceipt->client_id ?? 0) === (int) $client->id;
             if ((! $client->is_active || $client->trashed()) && ! $sameClient) {
@@ -245,7 +262,7 @@ class CashReceiptService
                 $paidCents += MoneyAmount::toCents($payment->amount);
             }
             if ($newSubtotalCents < $paidCents) {
-                throw ValidationException::withMessages(['items' => 'El nuevo subtotal no puede ser menor al dinero que ya se entregó al cliente.']);
+                throw ValidationException::withMessages(['items' => 'El total final no puede ser menor al dinero que ya se entregó al cliente.']);
             }
 
             $remainingCents = $newSubtotalCents - $paidCents;
@@ -266,7 +283,7 @@ class CashReceiptService
             }
 
             $lockedReceipt->load('items');
-            $beforeData = $this->receiptSnapshot($lockedReceipt, $paidCents);
+            $beforeData = $this->receiptSnapshot($lockedReceipt, $paidCents, $manualAdjustmentCents);
             $newReceiptData = [
                 'client_id' => (int) $client->id,
                 'customer_name' => $customerName,
@@ -315,7 +332,8 @@ class CashReceiptService
                 ]);
             }
             $lockedReceipt->load('items');
-            $afterData = $this->receiptSnapshot($lockedReceipt, $paidCents + $additionalPaymentCents);
+            $afterData = $this->receiptSnapshot($lockedReceipt, $paidCents + $additionalPaymentCents, $newManualAdjustmentCents);
+            $afterData['amount_added'] = MoneyAmount::fromCents($amountAddedCents);
 
             $edit = CashReceiptEdit::query()->create([
                 'cash_receipt_id' => $lockedReceipt->id,
@@ -370,6 +388,8 @@ class CashReceiptService
                 'new_subtotal' => $edit->new_subtotal,
                 'amount_delta' => $edit->amount_delta,
                 'additional_payment_amount' => $edit->additional_payment_amount,
+                'amount_added' => MoneyAmount::fromCents($amountAddedCents),
+                'manual_adjustment_total' => MoneyAmount::fromCents($newManualAdjustmentCents),
                 'edited_by' => $user->id,
             ]);
 
@@ -395,7 +415,7 @@ class CashReceiptService
     }
 
     /** @return array<string, mixed> */
-    private function receiptSnapshot(CashReceipt $receipt, int $paidCents): array
+    private function receiptSnapshot(CashReceipt $receipt, int $paidCents, int $manualAdjustmentCents): array
     {
         return [
             'client_id' => (int) $receipt->client_id,
@@ -405,6 +425,7 @@ class CashReceiptService
             'price_per_gram' => $receipt->price_per_gram,
             'gold_purity' => $receipt->gold_purity,
             'subtotal' => (string) ($receipt->subtotal ?? $receipt->cancelled_total),
+            'manual_adjustment_total' => MoneyAmount::fromCents($manualAdjustmentCents),
             'paid_total' => MoneyAmount::fromCents($paidCents),
             'items' => $receipt->items->map(static fn (CashReceiptItem $item): array => [
                 'position' => $item->position,

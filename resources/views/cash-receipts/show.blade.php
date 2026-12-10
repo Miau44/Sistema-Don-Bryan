@@ -5,6 +5,8 @@
     <div class="flex flex-wrap gap-2">@can('operate', $session)@if($session->status === 'open')<a class="button-secondary" href="{{ route('cash-receipts.edit', [$session, $receipt]) }}">Editar recibo</a>@endif @endcan @if($receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')<a class="button-primary" href="{{ route('cash-receipts.print', [$session, $receipt]) }}">Imprimir 2 copias · térmica 80 mm</a>@endif<a class="button-secondary" href="{{ route('cash-receipts.pdf', [$session, $receipt]) }}">Descargar PDF</a></div>
 </div>
 <article class="report-screen max-w-3xl">
+    @php($latestEditData = $receipt->edits->first()?->after_data ?? [])
+    @php($manualAdjustmentTotal = $latestEditData['manual_adjustment_total'] ?? '0.00')
     <p class="eyebrow">Compra de oro · comprobante interno, no es factura fiscal</p>
     <h2 class="mt-2 text-2xl font-semibold">Compra registrada en Bs</h2>
     <dl class="mt-6 grid gap-4 sm:grid-cols-2">
@@ -17,7 +19,8 @@
         <div><dt class="stat-label">Peso total</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->weight_total) }} g</dd></div>
         <div><dt class="stat-label">Ley promedio ponderada</dt><dd>{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }} %</dd></div>
         <div><dt class="stat-label">Precio promedio por gramo</dt><dd>{{ $receipt->currency_code }} {{ \App\Services\MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0) }}</dd></div>
-        <div><dt class="stat-label">Subtotal</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</dd></div>
+        <div><dt class="stat-label">Monto total del recibo</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</dd></div>
+        <div><dt class="stat-label">Ajustes adicionales acumulados</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($manualAdjustmentTotal) }}</dd></div>
         <div><dt class="stat-label">Dinero entregado al comprar</dt><dd>Bs {{ \App\Services\MoneyAmount::localized($receipt->payments->firstWhere('payment_type', 'initial')?->amount ?? '0.00') }}</dd></div>
         <div><dt class="stat-label">Estado de compra</dt><dd class="font-semibold">{{ $receipt->status === 'confirmed' ? 'Confirmada' : ucfirst($receipt->status) }}</dd></div>
         <div><dt class="stat-label">Dinero pagado</dt><dd class="text-xl font-semibold">Bs {{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }}</dd></div>
@@ -42,7 +45,8 @@
                             <td>Bs {{ \App\Services\MoneyAmount::localized($item->subtotal) }}</td>
                         </tr>
                     @endforeach
-                    <tr><th colspan="5">TOTAL DE COMPRA</th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</th></tr>
+                    <tr><th colspan="5">Ajustes adicionales acumulados</th><th>Bs {{ \App\Services\MoneyAmount::localized($manualAdjustmentTotal) }}</th></tr>
+                    <tr><th colspan="5">TOTAL FINAL DEL RECIBO</th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</th></tr>
                 </tbody>
             </table>
         </div>
@@ -53,7 +57,7 @@
         <p class="mt-1 text-sm text-stone-600">Cada cambio conserva el motivo, la fecha y hora, los montos y los datos anteriores del recibo.</p>
         <div class="mt-3 overflow-x-auto">
             <table class="report-table">
-                <thead><tr><th>Fecha</th><th>Hora</th><th>Responsable</th><th>Motivo</th><th>Subtotal anterior (Bs)</th><th>Nuevo subtotal (Bs)</th><th>Cambio (Bs)</th><th>Pago adicional / movimiento</th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Hora</th><th>Responsable</th><th>Motivo</th><th>Total anterior (Bs)</th><th>Nuevo total (Bs)</th><th>Cambio total (Bs)</th><th>Monto agregado en esta edición (Bs)</th><th>Pago adicional / movimiento</th></tr></thead>
                 <tbody>
                     @forelse($receipt->edits as $edit)
                         @php($deltaCents = \App\Services\MoneyAmount::signedCents($edit->amount_delta))
@@ -65,6 +69,7 @@
                             <td>Bs {{ \App\Services\MoneyAmount::localized($edit->previous_subtotal) }}</td>
                             <td>Bs {{ \App\Services\MoneyAmount::localized($edit->new_subtotal) }}</td>
                             <td>{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
+                            <td>Bs {{ \App\Services\MoneyAmount::localized($edit->after_data['amount_added'] ?? '0.00') }}</td>
                             <td>
                                 @if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
                                     Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso
@@ -75,7 +80,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="empty-cell">Este recibo todavía no tiene ediciones.</td></tr>
+                        <tr><td colspan="9" class="empty-cell">Este recibo todavía no tiene ediciones.</td></tr>
                     @endforelse
                 </tbody>
             </table>

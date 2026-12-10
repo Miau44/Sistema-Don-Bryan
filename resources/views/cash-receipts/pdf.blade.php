@@ -36,6 +36,10 @@
 </head>
 <body>
 <article class="receipt">
+    @php($latestEditData = $receipt->edits->first()?->after_data ?? [])
+    @php($manualAdjustmentTotal = $latestEditData['manual_adjustment_total'] ?? '0.00')
+    @php($receiptTotalCents = \App\Services\MoneyAmount::toCents((string) ($receipt->subtotal ?? $receipt->cancelled_total)))
+    @php($barSubtotal = \App\Services\MoneyAmount::fromCents(max(0, $receiptTotalCents - \App\Services\MoneyAmount::toCents($manualAdjustmentTotal))))
     <p class="store">{{ $receipt->cashSession->branch_name_snapshot }} · {{ $receipt->cashSession->cash_drawer_name_snapshot }}</p>
     <h1>RECIBO</h1>
     <p class="subtitle">{{ $receipt->operation_type === 'sale' ? 'VENTA HISTÓRICA' : 'COMPRA DE ORO' }} · COMPROBANTE INTERNO</p>
@@ -67,7 +71,8 @@
     </table>
     <table class="summary">
         <tbody>
-            <tr><td>SUBTOTAL:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
+            <tr><td>SUBTOTAL DE BARRAS:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($barSubtotal) }} {{ $receipt->currency_code }}</td></tr>
+            @if(\App\Services\MoneyAmount::toCents($manualAdjustmentTotal) > 0)<tr><td>AJUSTES ADICIONALES:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($manualAdjustmentTotal) }} {{ $receipt->currency_code }}</td></tr>@endif
             <tr><td>ENTREGADO AL COMPRAR:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->payments->firstWhere('payment_type', 'initial')?->amount ?? '0.00') }} {{ $receipt->currency_code }}</td></tr>
             <tr class="total"><td>TOTAL:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }} {{ $receipt->currency_code }}</td></tr>
             <tr class="paid"><td>PAGADO HASTA AHORA:</td><td class="amount">{{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }} {{ $receipt->currency_code }}</td></tr>

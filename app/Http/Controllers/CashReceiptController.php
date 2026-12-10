@@ -55,7 +55,9 @@ class CashReceiptController extends Controller
     {
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open' && (int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
-        $cashReceipt->load(['identifier', 'client', 'items', 'payments']);
+        $cashReceipt->load(['identifier', 'client', 'items', 'payments', 'edits']);
+        $latestEditData = $cashReceipt->edits->first()?->after_data ?? [];
+        $manualAdjustmentCents = MoneyAmount::toCents((string) ($latestEditData['manual_adjustment_total'] ?? '0.00'));
         $selectedClient = old('client_id')
             ? Client::withTrashed()->find(old('client_id'))
             : $cashReceipt->client()->withTrashed()->first();
@@ -72,6 +74,7 @@ class CashReceiptController extends Controller
             'editing' => true,
             'idempotencyKey' => (string) Str::uuid(),
             'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
+            'manualAdjustmentCents' => $manualAdjustmentCents,
             'paidAmountCents' => (string) MoneyAmount::toCents($cashReceipt->paid_amount),
             'items' => old('items', $items),
             'selectedClient' => $selectedClient,
@@ -104,6 +107,7 @@ class CashReceiptController extends Controller
             'items.*.weight_grams' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'items.*.price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}$/'],
             'items.*.gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
+            'amount_added' => ['required', 'string', 'regex:/^\d{1,16}$/'],
             'payment_option' => ['required', Rule::in(['full', 'partial', 'none'])],
             'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}$/'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
@@ -202,7 +206,7 @@ class CashReceiptController extends Controller
     public function pdf(CashSession $cashSession, CashReceipt $cashReceipt)
     {
         $this->authorizeReceipt($cashSession, $cashReceipt);
-        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'items', 'payments', 'cashSession.cashDrawer.branch']);
+        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'items', 'payments', 'edits', 'cashSession.cashDrawer.branch']);
 
         return Pdf::loadView('cash-receipts.pdf', ['receipt' => $cashReceipt])
             ->setPaper('a5', 'portrait')
@@ -213,7 +217,7 @@ class CashReceiptController extends Controller
     {
         $this->authorizeReceipt($cashSession, $cashReceipt);
         abort_unless($cashReceipt->operation_type === 'purchase' && $cashReceipt->currency_code === 'BOB', 404);
-        $cashReceipt->load(['identifier', 'recordedBy', 'items', 'payments', 'cashSession.cashDrawer.branch']);
+        $cashReceipt->load(['identifier', 'recordedBy', 'items', 'payments', 'edits', 'cashSession.cashDrawer.branch']);
 
         return view('cash-receipts.thermal', ['receipt' => $cashReceipt]);
     }

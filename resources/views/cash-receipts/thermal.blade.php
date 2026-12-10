@@ -39,6 +39,10 @@
 <div class="toolbar"><button type="button" onclick="window.print()">Imprimir 2 copias</button> <span>Rollo térmico de 80 mm</span></div>
 @foreach(['CLIENTE', 'REGISTRO / ARCHIVO'] as $index => $copy)
     <article class="slip {{ $index === 1 ? 'second' : '' }}">
+        @php($latestEditData = $receipt->edits->first()?->after_data ?? [])
+        @php($manualAdjustmentTotal = $latestEditData['manual_adjustment_total'] ?? '0.00')
+        @php($receiptTotalCents = \App\Services\MoneyAmount::toCents((string) ($receipt->subtotal ?? $receipt->cancelled_total)))
+        @php($barSubtotal = \App\Services\MoneyAmount::fromCents(max(0, $receiptTotalCents - \App\Services\MoneyAmount::toCents($manualAdjustmentTotal))))
         <h1>RECIBO</h1>
         @if($index === 1)<p class="copy-label">COPIA {{ $copy }}</p>@endif
         <dl class="metadata">
@@ -69,7 +73,8 @@
         </table>
         <table class="summary">
             <tbody>
-                <tr><td>SUBTOTAL:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
+                <tr><td>SUBTOTAL DE BARRAS:</td><td>Bs {{ \App\Services\MoneyAmount::localized($barSubtotal) }}</td></tr>
+                @if(\App\Services\MoneyAmount::toCents($manualAdjustmentTotal) > 0)<tr><td>AJUSTES ADICIONALES:</td><td>Bs {{ \App\Services\MoneyAmount::localized($manualAdjustmentTotal) }}</td></tr>@endif
                 <tr><td>ANTICIPO:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->payments->firstWhere('payment_type', 'initial')?->amount ?? '0.00') }}</td></tr>
                 <tr class="total"><td>TOTAL:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</td></tr>
                 <tr><td>TOTAL PAGADO:</td><td>Bs {{ \App\Services\MoneyAmount::localized($receipt->paid_amount) }}</td></tr>

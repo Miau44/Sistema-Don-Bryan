@@ -32,19 +32,19 @@ class CashExcelExportService
         $session = $report['session'];
         $sheet = (new Spreadsheet)->getActiveSheet();
         $sheet->setTitle('Reporte Diario');
-        foreach (['A' => 30, 'B' => 22, 'C' => 22, 'D' => 14, 'E' => 18, 'F' => 18, 'G' => 28, 'H' => 28, 'I' => 20, 'J' => 20, 'K' => 18, 'L' => 18, 'M' => 14, 'N' => 22] as $column => $width) {
+        foreach (['A' => 30, 'B' => 22, 'C' => 14, 'D' => 18, 'E' => 18, 'F' => 16, 'G' => 18, 'H' => 14, 'I' => 14, 'J' => 20, 'K' => 20, 'L' => 18, 'M' => 18, 'N' => 14, 'O' => 22] as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
         }
         $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
-        $sheet->mergeCells('A1:N1');
+        $sheet->mergeCells('A1:O1');
         $this->text($sheet, 'A1', 'REPORTE DIARIO · '.$session->branch_name_snapshot.' · BOLIVIANOS');
-        $sheet->mergeCells('A2:N2');
+        $sheet->mergeCells('A2:O2');
         $this->text($sheet, 'A2', 'Sucursal '.$session->branch_code_snapshot.' · Caja '.$session->cash_drawer_code_snapshot.' · Fecha '.$session->work_date->format('d/m/Y').' · '.$session->user->name);
-        $sheet->mergeCells('A3:N3');
+        $sheet->mergeCells('A3:O3');
         $this->text($sheet, 'A3', 'Dinero disponible según caja Bs '.MoneyAmount::localized($report['cash_real']).' · Dinero que debemos a clientes Bs '.MoneyAmount::localized($report['pending_totals']['amount']).' · Dinero que falta conseguir Bs '.MoneyAmount::localized($report['cash_to_get']));
-        $sheet->mergeCells('A5:N5');
+        $sheet->mergeCells('A5:O5');
         $this->text($sheet, 'A5', 'COMPRAS DE ORO Y RECIBOS');
-        $headers = ['Código (recibo)', 'Cliente', 'Procedencia', 'Peso total (g)', 'Precio promedio / g (Bs)', 'Subtotal (Bs)', 'Fecha', 'Hora', 'Pago acumulado (g)', 'Pago acumulado (Bs)', 'Pagado (Bs)', 'Pendiente (Bs)', 'Ley promedio ponderada (%)', 'Estado'];
+        $headers = ['Código (recibo)', 'Cliente', 'Peso total (g)', 'Precio promedio / g (Bs)', 'Subtotal de barras (Bs)', 'Ajustes adicionales (Bs)', 'Total recibo (Bs)', 'Fecha', 'Hora', 'Pago acumulado (g)', 'Pago acumulado (Bs)', 'Pagado (Bs)', 'Pendiente (Bs)', 'Ley promedio ponderada (%)', 'Estado'];
         foreach ($headers as $index => $header) {
             $this->text($sheet, Coordinate::stringFromColumnIndex($index + 1).'6', $header);
         }
@@ -54,24 +54,26 @@ class CashExcelExportService
             $this->text($sheet, $codeCell, $receipt->identifier->code);
             $sheet->getCell($codeCell)->getHyperlink()->setUrl(route('cash-receipts.show', [$session, $receipt]));
             $payment = $report['receipt_running'][$receipt->id];
-            $values = [$receipt->customer_name ?? 'Histórico', $receipt->origin ?? '—', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0), MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($payment['weight']), MoneyAmount::localized($payment['paid_cumulative']), MoneyAmount::localized($payment['paid']), MoneyAmount::localized($payment['pending']), MoneyAmount::localizedDecimal($receipt->gold_purity), $payment['payment_status']];
+            $values = [$receipt->customer_name ?? 'Histórico', MoneyAmount::localizedDecimal($receipt->weight_total), MoneyAmount::localizedRoundedDecimal($receipt->price_per_gram, 0), MoneyAmount::localized($payment['bar_subtotal']), MoneyAmount::localized($payment['adjustment']), MoneyAmount::localized($payment['subtotal']), $receipt->created_at->format('d/m/Y'), $receipt->created_at->format('H:i:s'), MoneyAmount::localizedDecimal($payment['weight']), MoneyAmount::localized($payment['paid_cumulative']), MoneyAmount::localized($payment['paid']), MoneyAmount::localized($payment['pending']), MoneyAmount::localizedDecimal($receipt->gold_purity), $payment['payment_status']];
             foreach ($values as $index => $value) {
                 $this->text($sheet, Coordinate::stringFromColumnIndex($index + 2).$row, (string) $value);
             }
             $row++;
         }
         if ($row === 7) {
-            $sheet->mergeCells('A7:N7');
+            $sheet->mergeCells('A7:O7');
             $this->text($sheet, 'A7', 'Sin compras de oro registradas.');
             $row++;
         }
-        $sheet->mergeCells('A'.$row.':C'.$row);
+        $sheet->mergeCells('A'.$row.':B'.$row);
         $this->text($sheet, 'A'.$row, 'TOTALES DEL DÍA');
-        $this->text($sheet, 'D'.$row, MoneyAmount::localizedDecimal($report['receipt_totals']['weight']).' g');
-        $this->text($sheet, 'F'.$row, MoneyAmount::localized($report['receipt_totals']['purchase_value']));
-        $this->text($sheet, 'K'.$row, MoneyAmount::localized($report['receipt_totals']['paid']));
-        $this->text($sheet, 'L'.$row, MoneyAmount::localized($report['receipt_totals']['pending']));
-        $this->text($sheet, 'M'.$row, $report['receipt_totals']['average_purity'] !== null ? MoneyAmount::localizedDecimal($report['receipt_totals']['average_purity']).' %' : '—');
+        $this->text($sheet, 'C'.$row, MoneyAmount::localizedDecimal($report['receipt_totals']['weight']).' g');
+        $this->text($sheet, 'E'.$row, MoneyAmount::localized($report['receipt_totals']['bar_subtotal']));
+        $this->text($sheet, 'F'.$row, MoneyAmount::localized($report['receipt_totals']['adjustments']));
+        $this->text($sheet, 'G'.$row, MoneyAmount::localized($report['receipt_totals']['purchase_value']));
+        $this->text($sheet, 'L'.$row, MoneyAmount::localized($report['receipt_totals']['paid']));
+        $this->text($sheet, 'M'.$row, MoneyAmount::localized($report['receipt_totals']['pending']));
+        $this->text($sheet, 'N'.$row, $report['receipt_totals']['average_purity'] !== null ? MoneyAmount::localizedDecimal($report['receipt_totals']['average_purity']).' %' : '—');
 
         $row += 2;
         $sheet->mergeCells('A'.$row.':J'.$row);
@@ -151,7 +153,7 @@ class CashExcelExportService
         $this->text($sheet, 'A'.$row, 'RESUMEN Y CIERRE');
         $row++;
         $bob = $report['balances']['BOB'] ?? ['opening' => '0.00', 'income' => '0.00', 'expense' => '0.00', 'theoretical' => '0.00'];
-        foreach ([['Saldo inicial (Bs)', $bob['opening']], ['Total comprado hoy (Bs)', $report['receipt_totals']['purchase_value']], ['Pagos realizados hoy desde caja (Bs)', $report['receipt_totals']['paid']], ['Pagos acumulados al corte (Bs)', $report['pending_totals']['paid_accumulated']], ['Pendiente de compras del día (Bs)', $report['receipt_totals']['pending']], ['Dinero que debemos a clientes (Bs)', $report['pending_totals']['amount']], ['Dinero que falta conseguir (Bs)', $report['cash_to_get']], ['Dinero disponible según caja (Bs)', $report['cash_real']], ['Otros ingresos (Bs)', $report['manual_totals']['income']], ['Otros egresos (Bs)', $report['manual_totals']['expense']], ['Recibido de sucursales (Bs)', $report['transfer_totals']['received']], ['Enviado a sucursales (Bs)', $report['transfer_totals']['sent']], ['Saldo teórico (Bs)', $bob['theoretical']]] as [$label, $value]) {
+        foreach ([['Saldo inicial (Bs)', $bob['opening']], ['Subtotal de barras (Bs)', $report['receipt_totals']['bar_subtotal']], ['Ajustes adicionales acumulados (Bs)', $report['receipt_totals']['adjustments']], ['Total comprado hoy (Bs)', $report['receipt_totals']['purchase_value']], ['Pagos realizados hoy desde caja (Bs)', $report['receipt_totals']['paid']], ['Pagos acumulados al corte (Bs)', $report['pending_totals']['paid_accumulated']], ['Pendiente de compras del día (Bs)', $report['receipt_totals']['pending']], ['Dinero que debemos a clientes (Bs)', $report['pending_totals']['amount']], ['Dinero que falta conseguir (Bs)', $report['cash_to_get']], ['Dinero disponible según caja (Bs)', $report['cash_real']], ['Otros ingresos (Bs)', $report['manual_totals']['income']], ['Otros egresos (Bs)', $report['manual_totals']['expense']], ['Recibido de sucursales (Bs)', $report['transfer_totals']['received']], ['Enviado a sucursales (Bs)', $report['transfer_totals']['sent']], ['Saldo teórico (Bs)', $bob['theoretical']]] as [$label, $value]) {
             $this->text($sheet, 'A'.$row, $label);
             $this->text($sheet, 'B'.$row, MoneyAmount::localized($value));
             $row++;

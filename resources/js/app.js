@@ -169,6 +169,12 @@ const updateCashReceiptPreview = (form) => {
     const totalWeight = form.querySelector('[data-total-weight]');
     const isEditingReceipt = form.dataset.editing === 'true';
     const previouslyPaidCents = isEditingReceipt ? BigInt(form.dataset.paidCents || '0') : 0n;
+    const currentAdjustmentCents = isEditingReceipt ? BigInt(form.dataset.adjustmentCents || '0') : 0n;
+    const amountAddedInput = form.querySelector('[name="amount_added"]');
+    const amountAddedValue = amountAddedInput ? normalizeLocalizedNumber(amountAddedInput.value, 0) : '0';
+    const amountAddedCents = isEditingReceipt && amountAddedValue !== null && amountAddedValue !== ''
+        ? BigInt(amountAddedValue) * 100n
+        : 0n;
 
     let subtotalCents = 0n;
     let weightScaled = 0n;
@@ -198,13 +204,18 @@ const updateCashReceiptPreview = (form) => {
         subtotalCents += draftCents;
         weightScaled += scaledInteger(draftWeightValue, 6);
     }
-    if (subtotalPreview) subtotalPreview.textContent = formatCents(subtotalCents);
+    const finalSubtotalCents = subtotalCents + currentAdjustmentCents + amountAddedCents;
+    const currentAdjustmentPreview = form.querySelector('[data-current-adjustment]');
+    const totalAdjustmentPreview = form.querySelector('[data-total-adjustment]');
+    if (subtotalPreview) subtotalPreview.textContent = formatCents(finalSubtotalCents);
+    if (currentAdjustmentPreview) currentAdjustmentPreview.textContent = formatCents(amountAddedCents);
+    if (totalAdjustmentPreview) totalAdjustmentPreview.textContent = formatCents(currentAdjustmentCents + amountAddedCents);
     if (totalItemCount) totalItemCount.textContent = String(itemCount);
     if (totalWeight) totalWeight.textContent = formatScaled(weightScaled, 6, 2);
 
     const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 0) : '';
-    const remainingBeforePayment = isEditingReceipt && subtotalCents > previouslyPaidCents
-        ? subtotalCents - previouslyPaidCents
+    const remainingBeforePayment = isEditingReceipt && finalSubtotalCents > previouslyPaidCents
+        ? finalSubtotalCents - previouslyPaidCents
         : isEditingReceipt ? 0n : subtotalCents;
     const paymentCents = paymentOption === 'full'
         ? remainingBeforePayment

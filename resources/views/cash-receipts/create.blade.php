@@ -3,7 +3,7 @@
 <div class="mb-6">
     <a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a>
     <h1 class="page-title mt-2">{{ $editing ?? false ? 'Editar recibo '.$receipt->identifier->code : 'Nueva compra de oro' }}</h1>
-    <p class="mt-2 text-sm text-stone-600">{{ ($editing ?? false) ? 'Actualiza el cliente o las barras. Explica el motivo del cambio; los datos anteriores quedan en el historial.' : 'Registra una o varias barras en un solo recibo. El subtotal de cada barra se calcula como peso × precio por gramo; la ley se conserva como dato informativo.' }}</p>
+    <p class="mt-2 text-sm text-stone-600">{{ ($editing ?? false) ? 'Actualiza el cliente o las barras, o agrega un monto al total final. Explica el motivo; los datos anteriores quedan en el historial.' : 'Registra una o varias barras en un solo recibo. El subtotal de cada barra se calcula como peso × precio por gramo; la ley se conserva como dato informativo.' }}</p>
 </div>
 
 <section class="form-card cash-receipt-card cash-receipt-page w-full">
@@ -21,7 +21,7 @@
         <p><strong>Jornada:</strong> {{ $session->work_date->format('d/m/Y') }}</p>
     </div>
 
-    <form method="post" action="{{ ($editing ?? false) ? route('cash-receipts.update', [$session, $receipt]) : route('cash-receipts.store', $session) }}" class="cash-receipt-form mt-5 grid gap-5" data-cash-receipt-form data-editing="{{ ($editing ?? false) ? 'true' : 'false' }}" data-paid-cents="{{ $paidAmountCents ?? '0' }}" data-status-url="{{ route('cash-sessions.status', $session) }}">
+    <form method="post" action="{{ ($editing ?? false) ? route('cash-receipts.update', [$session, $receipt]) : route('cash-receipts.store', $session) }}" class="cash-receipt-form mt-5 grid gap-5" data-cash-receipt-form data-editing="{{ ($editing ?? false) ? 'true' : 'false' }}" data-paid-cents="{{ $paidAmountCents ?? '0' }}" data-adjustment-cents="{{ $manualAdjustmentCents ?? '0' }}" data-status-url="{{ route('cash-sessions.status', $session) }}">
         @csrf
         @if($editing ?? false) @method('PUT') @endif
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
@@ -75,6 +75,14 @@
             <div data-cash-receipt-item-inputs></div>
         </section>
 
+        @if($editing ?? false)
+            <label class="field-label">Monto adicional que sumarás al total final (Bs)
+                <input class="field-input mt-1 max-w-sm" type="text" inputmode="numeric" data-format-number="0" name="amount_added" value="{{ old('amount_added', '0') }}" required>
+                <span class="field-help">Ingresa un monto entero en bolivianos, por ejemplo 10 o 50. Ya hay Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($manualAdjustmentCents ?? 0)) }} acumulados. Ingresa 0 si no agregarás más; el pago que selecciones decide cuánto sale ahora de caja.</span>
+                @error('amount_added')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
+            </label>
+        @endif
+
         <fieldset class="field-label cash-receipt-payment">
             <legend>{{ ($editing ?? false) ? '¿Pagarás saldo adicional al cliente ahora?' : '¿Cuánto dinero entregarás al cliente?' }}</legend>
             <p class="mb-3 text-sm font-normal text-stone-600">{{ ($editing ?? false) ? 'Solo el dinero que entregues ahora se registrará como egreso. Lo que no pagues seguirá como pendiente.' : 'Elige una opción. La compra se registra por el valor total de todas sus barras.' }}</p>
@@ -113,6 +121,10 @@
         <section class="cash-receipt-summary grid min-w-0 gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite">
             <p>Número de barras: <strong data-total-item-count>0</strong></p>
             <p>Peso total acumulado: <strong><span data-total-weight>0,00</span> g</strong></p>
+            @if($editing ?? false)
+                <p>Monto agregado ahora: <strong>Bs <span data-current-adjustment>0</span></strong></p>
+                <p>Ajustes adicionales acumulados: <strong>Bs <span data-total-adjustment>{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($manualAdjustmentCents ?? 0)) }}</span></strong></p>
+            @endif
             <p>Valor total de la compra: <strong>Bs <span id="subtotal-preview">0</span></strong></p>
             <p>Dinero disponible en caja: <strong>Bs <span data-cash-available>{{ \App\Services\MoneyAmount::localized($cashAvailable) }}</span></strong></p>
             <p>{{ ($editing ?? false) ? 'Pago adicional ahora' : 'Pago inicial' }}: <strong>Bs <span id="initial-preview">0</span></strong></p>

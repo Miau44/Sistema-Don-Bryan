@@ -37,6 +37,7 @@ class CashReportService
                 'currency',
                 'cashMovement',
                 'items',
+                'edits',
                 'payments' => fn ($payments) => $payments->where('paid_at', '<=', $cutoff),
             ])->orderBy('created_at')->orderBy('id'),
             'transferRequests' => fn ($query) => $query->with(['counterpartyBranch', 'creator', 'reviewer', 'pairedRequest'])->orderBy('created_at')->orderBy('id'),
@@ -87,6 +88,8 @@ class CashReportService
         $weightTotal = '0.000000';
         $receiptPaidCumulativeCents = 0;
         $purchaseValueCents = 0;
+        $barSubtotalTotalCents = 0;
+        $adjustmentTotalCents = 0;
         $pendingForDayCents = 0;
         $weightedPurityTotal = BigDecimal::of('0');
         $weightForAverage = BigDecimal::of('0');
@@ -97,10 +100,17 @@ class CashReportService
         foreach ($bobReceipts as $receipt) {
             $weightTotal = MoneyAmount::addDecimals($weightTotal, $receipt->weight_total);
             $subtotalCents = MoneyAmount::toCents($receipt->subtotal ?? $receipt->cancelled_total);
+            $latestEditData = $receipt->edits->first()?->after_data ?? [];
+            $adjustmentCents = MoneyAmount::toCents((string) ($latestEditData['manual_adjustment_total'] ?? '0.00'));
+            $barSubtotalCents = $receipt->items->isNotEmpty()
+                ? $receipt->items->sum(fn ($item): int => MoneyAmount::toCents($item->subtotal))
+                : max(0, $subtotalCents - $adjustmentCents);
             $paidForReceiptCents = MoneyAmount::toCents($receipt->paid_amount);
             $remainingForReceiptCents = max(0, $subtotalCents - $paidForReceiptCents);
             $receiptPaidCumulativeCents += $paidForReceiptCents;
             $purchaseValueCents += $subtotalCents;
+            $barSubtotalTotalCents += $barSubtotalCents;
+            $adjustmentTotalCents += $adjustmentCents;
             $pendingForDayCents += $remainingForReceiptCents;
             $receiptWeight = BigDecimal::of($receipt->weight_total);
             $weightForAverage = $weightForAverage->plus($receiptWeight);
@@ -110,6 +120,9 @@ class CashReportService
                 'paid' => MoneyAmount::fromCents($paidForReceiptCents),
                 'paid_cumulative' => MoneyAmount::fromCents($receiptPaidCumulativeCents),
                 'pending' => MoneyAmount::fromCents($remainingForReceiptCents),
+                'bar_subtotal' => MoneyAmount::fromCents($barSubtotalCents),
+                'adjustment' => MoneyAmount::fromCents($adjustmentCents),
+                'subtotal' => MoneyAmount::fromCents($subtotalCents),
                 'payment_status' => $receipt->payment_status,
                 'last_paid_at' => $receipt->payments->last()?->paid_at,
             ];
@@ -181,6 +194,8 @@ class CashReportService
             'receipt_running' => $receiptRunning,
             'receipt_totals' => [
                 'weight' => $weightTotal,
+                'bar_subtotal' => MoneyAmount::fromCents($barSubtotalTotalCents),
+                'adjustments' => MoneyAmount::fromCents($adjustmentTotalCents),
                 'purchase_value' => MoneyAmount::fromCents($purchaseValueCents),
                 'paid' => MoneyAmount::fromCents($paidCents),
                 'pending' => MoneyAmount::fromCents($pendingForDayCents),
