@@ -2,7 +2,7 @@
 @section('content')
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
     <div><a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a><h1 class="page-title mt-2">Recibo {{ $receipt->identifier->code }}</h1></div>
-    <div class="flex flex-wrap gap-2">@if($receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')<a class="button-primary" href="{{ route('cash-receipts.print', [$session, $receipt]) }}">Imprimir 2 copias · térmica 80 mm</a>@endif<a class="button-secondary" href="{{ route('cash-receipts.pdf', [$session, $receipt]) }}">Descargar PDF</a></div>
+    <div class="flex flex-wrap gap-2">@can('operate', $session)@if($session->status === 'open')<a class="button-secondary" href="{{ route('cash-receipts.edit', [$session, $receipt]) }}">Editar recibo</a>@endif @endcan @if($receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')<a class="button-primary" href="{{ route('cash-receipts.print', [$session, $receipt]) }}">Imprimir 2 copias · térmica 80 mm</a>@endif<a class="button-secondary" href="{{ route('cash-receipts.pdf', [$session, $receipt]) }}">Descargar PDF</a></div>
 </div>
 <article class="report-screen max-w-3xl">
     <p class="eyebrow">Compra de oro · comprobante interno, no es factura fiscal</p>
@@ -27,10 +27,10 @@
     </dl>
 
     <section class="mt-8">
-        <h3 class="text-lg font-semibold">Detalle de ítems de oro</h3>
+        <h3 class="text-lg font-semibold">Detalle de barras de oro</h3>
         <div class="mt-3 overflow-x-auto">
             <table class="report-table">
-                <thead><tr><th>NR</th><th>Material</th><th>Peso (g)</th><th>Ley (%)</th><th>Precio/g (Bs)</th><th>Subtotal (Bs)</th></tr></thead>
+                <thead><tr><th>Barra</th><th>Material</th><th>Peso (g)</th><th>Ley (%)</th><th>Precio/g (Bs)</th><th>Subtotal (Bs)</th></tr></thead>
                 <tbody>
                     @foreach($receipt->items as $item)
                         <tr>
@@ -49,6 +49,40 @@
     </section>
 
     <section class="mt-8">
+        <h3 class="text-lg font-semibold">Historial de ediciones</h3>
+        <p class="mt-1 text-sm text-stone-600">Cada cambio conserva el motivo, la fecha y hora, los montos y los datos anteriores del recibo.</p>
+        <div class="mt-3 overflow-x-auto">
+            <table class="report-table">
+                <thead><tr><th>Fecha</th><th>Hora</th><th>Responsable</th><th>Motivo</th><th>Subtotal anterior (Bs)</th><th>Nuevo subtotal (Bs)</th><th>Cambio (Bs)</th><th>Pago adicional / movimiento</th></tr></thead>
+                <tbody>
+                    @forelse($receipt->edits as $edit)
+                        @php($deltaCents = \App\Services\MoneyAmount::signedCents($edit->amount_delta))
+                        <tr>
+                            <td>{{ $edit->edited_at->format('d/m/Y') }}</td>
+                            <td>{{ $edit->edited_at->format('H:i:s') }}</td>
+                            <td>{{ $edit->editedBy->name }}</td>
+                            <td>{{ $edit->reason }}</td>
+                            <td>Bs {{ \App\Services\MoneyAmount::localized($edit->previous_subtotal) }}</td>
+                            <td>Bs {{ \App\Services\MoneyAmount::localized($edit->new_subtotal) }}</td>
+                            <td>{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
+                            <td>
+                                @if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
+                                    Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso
+                                    @if($edit->cashMovement)<a class="ml-1 text-orange-700 underline" href="{{ route('cash-sessions.movements.show', [$edit->cashSession, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>@endif
+                                @else
+                                    Sin pago en caja
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="8" class="empty-cell">Este recibo todavía no tiene ediciones.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="mt-8">
         <h3 class="text-lg font-semibold">Pagos registrados</h3>
         <div class="mt-3 overflow-x-auto">
             <table class="report-table">
@@ -56,7 +90,7 @@
                 <tbody>
                     @forelse($receipt->payments as $payment)
                         <tr>
-                            <td>{{ match ($payment->payment_type) { 'initial' => 'Pago al registrar compra', 'management' => 'Pago directo de Gerencia', default => 'Pago de caja' } }}</td>
+                            <td>{{ match ($payment->payment_type) { 'initial' => 'Pago al registrar compra', 'edit_adjustment' => 'Pago adicional al editar', 'management' => 'Pago directo de Gerencia', default => 'Pago de caja' } }}</td>
                             <td>{{ $payment->paid_at->format('d/m/Y H:i') }}</td>
                             <td>Bs {{ \App\Services\MoneyAmount::localized($payment->amount) }}</td>
                             <td>{{ $payment->recordedBy->name }}</td>

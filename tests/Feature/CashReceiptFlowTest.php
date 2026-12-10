@@ -178,18 +178,18 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('6088.00', $report['receipt_totals']['pending']);
 
         $dailyHtml = $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
-            ->assertSee('Peso por ítem (g)')->assertSee('Precio por gramo (Bs)')->assertSee('Subtotal por ítem (Bs)')
+            ->assertSee('Peso de barra (g)')->assertSee('Precio por gramo (Bs)')->assertSee('Subtotal de barra (Bs)')
             ->getContent();
         foreach (['1.330', '1.150', '1.400', '8.113', '5.175', '2.800'] as $itemAmount) {
             $this->assertStringContainsString($itemAmount, $dailyHtml);
         }
 
         $dailyPdfHtml = view('cash-sessions.pdf', [...$report, 'isPdf' => true])->render();
-        $this->assertStringContainsString('Peso por ítem (g)', $dailyPdfHtml);
+        $this->assertStringContainsString('Peso de barra (g)', $dailyPdfHtml);
         $this->assertStringContainsString('1.150', $dailyPdfHtml);
 
         $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))
-            ->assertOk()->assertSee('Detalle de ítems de oro')->assertSee('6,10')->assertSee('4,50')->assertSee('2,00')
+            ->assertOk()->assertSee('Detalle de barras de oro')->assertSee('6,10')->assertSee('4,50')->assertSee('2,00')
             ->assertSee('8.113')->assertSee('5.175')->assertSee('2.800');
         $thermal = $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
         $this->assertSame(1, substr_count($thermal, 'COPIA'));

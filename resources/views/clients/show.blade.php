@@ -44,7 +44,7 @@
     <div class="mb-4">
         <p class="eyebrow">Registro comercial</p>
         <h2 class="text-xl font-bold text-brand-navy">Historial de compras</h2>
-        <p class="mt-1 text-sm text-stone-500">El sistema registra el peso de cada partida; no hay campos históricos de peso bruto o merma.</p>
+        <p class="mt-1 text-sm text-stone-500">El sistema registra el peso de cada barra; no hay campos históricos de peso bruto o merma.</p>
     </div>
     <form class="mb-5 grid gap-3 rounded-xl bg-stone-50 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end" method="get">
         <label class="field-label">Desde<input class="field-input" type="date" name="from" value="{{ $filters['from'] ?? '' }}"></label>
@@ -72,7 +72,7 @@
                 @if($receipt->items->count() > 1)
                     <tr class="client-details-row"><td colspan="9">
                         <details>
-                            <summary class="cursor-pointer text-sm font-medium text-orange-700">Ver detalle de partidas (peso, ley, precio e importe)</summary>
+                            <summary class="cursor-pointer text-sm font-medium text-orange-700">Ver detalle de barras (peso, ley, precio e importe)</summary>
                             <div class="mt-2">
                                 <table class="report-table client-data-table client-item-details-table">
                                     <thead><tr><th>Material</th><th>Peso</th><th>Ley</th><th>Precio por gramo</th><th>Importe</th></tr></thead>

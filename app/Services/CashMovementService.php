@@ -87,7 +87,7 @@ class CashMovementService
 
                 $current = $this->balances->theoreticalCents($lockedSession, $currencyCode);
                 if ($direction === 'expense' && $amountCents > $current) {
-                    $message = in_array($sourceType, ['receipt', 'receipt_payment'], true)
+                    $message = in_array($sourceType, ['receipt', 'receipt_payment', 'receipt_edit_payment'], true)
                         ? 'El efectivo registrado no alcanza para este pago. Registra y confirma primero la reposición mediante el flujo de traslados autorizado.'
                         : 'El egreso supera el efectivo disponible en esta moneda.';
                     throw ValidationException::withMessages(['amount' => $message]);

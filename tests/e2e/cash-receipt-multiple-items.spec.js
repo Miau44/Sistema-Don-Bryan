@@ -37,10 +37,10 @@ const enterItem = async (form, { weight, purity, price }) => {
     await form.locator('#weight').fill(weight);
     await form.locator('#purity').fill(purity);
     await form.locator('#price').fill(price);
-    await form.getByRole('button', { name: 'Guardar ítem y agregar otro' }).click();
+    await form.getByRole('button', { name: 'Guardar barra y agregar otra' }).click();
 };
 
-test('agrega, edita y elimina partidas antes de confirmar un unico recibo y pago en MySQL', async ({ page }) => {
+test('agrega, edita y elimina barras antes de confirmar un unico recibo y pago en MySQL', async ({ page }) => {
     const database = process.env.CASH_RECEIPT_E2E_DB;
     expect(process.env.DB_DATABASE).toBe(database);
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -75,7 +75,7 @@ test('agrega, edita y elimina partidas antes de confirmar un unico recibo y pago
     const secondItem = form.locator('[data-cash-receipt-items] tr').nth(1);
     await secondItem.getByRole('button', { name: 'Editar' }).click();
     await form.locator('#price').fill('1200');
-    await form.getByRole('button', { name: 'Guardar cambios del ítem' }).click();
+    await form.getByRole('button', { name: 'Guardar cambios de la barra' }).click();
     await expect(form.locator('#subtotal-preview')).toHaveText('16.313,00');
 
     await enterItem(form, { weight: '0,5', purity: '75', price: '2000' });
@@ -122,7 +122,7 @@ test('agrega, edita y elimina partidas antes de confirmar un unico recibo y pago
     await expect(page.locator('body')).toContainText('La Paz');
     await expect(page.locator('body')).toContainText('16.313,00');
 
-    const detailSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Detalle de ítems de oro' }) });
+    const detailSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Detalle de barras de oro' }) });
     await expect(detailSection.locator('tbody tr')).toHaveCount(4);
     await page.goto(`${receiptUrl}/imprimir`);
     await expect(page.locator('.slip')).toHaveCount(2);

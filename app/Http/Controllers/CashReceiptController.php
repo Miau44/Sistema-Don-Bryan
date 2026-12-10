@@ -51,6 +51,70 @@ class CashReceiptController extends Controller
         ]);
     }
 
+    public function edit(CashSession $cashSession, CashReceipt $cashReceipt, CashBalanceService $balances): View
+    {
+        Gate::authorize('operate', $cashSession);
+        abort_unless($cashSession->status === 'open' && (int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
+        $cashReceipt->load(['identifier', 'client', 'items', 'payments']);
+        $selectedClient = old('client_id')
+            ? Client::withTrashed()->find(old('client_id'))
+            : $cashReceipt->client()->withTrashed()->first();
+        $items = $cashReceipt->items->map(fn (CashReceiptItem $item): array => [
+            'material' => $item->material,
+            'weight_grams' => $item->weight_grams,
+            'gold_purity' => $item->gold_purity,
+            'price_per_gram' => $item->price_per_gram,
+        ])->all();
+
+        return view('cash-receipts.create', [
+            'session' => $cashSession->load(['cashDrawer.branch', 'user']),
+            'receipt' => $cashReceipt,
+            'editing' => true,
+            'idempotencyKey' => (string) Str::uuid(),
+            'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
+            'paidAmountCents' => (string) MoneyAmount::toCents($cashReceipt->paid_amount),
+            'items' => old('items', $items),
+            'selectedClient' => $selectedClient,
+            'selectedClientPayload' => $selectedClient ? array_filter([
+                    'id' => $selectedClient->id,
+                    'full_name' => $selectedClient->fullName(),
+                    ...(auth()->user()->can('clientes.ver') ? [
+                        'ci' => $selectedClient->ci,
+                        'phone' => $selectedClient->phone,
+                        'municipality' => $selectedClient->municipality,
+                        'department' => $selectedClient->department,
+                        'activity' => Client::ACTIVITIES[$selectedClient->activity] ?? $selectedClient->activity,
+                        'origin' => $selectedClient->municipality.', '.$selectedClient->department,
+                        'merma_reference' => $selectedClient->merma_reference,
+                        'material_reference' => $selectedClient->material_reference,
+                    ] : []),
+                ], fn ($value): bool => $value !== null) : null,
+            'departments' => ['Beni', 'Chuquisaca', 'Cochabamba', 'La Paz', 'Oruro', 'Pando', 'Potosí', 'Santa Cruz', 'Tarija'],
+        ]);
+    }
+
+    public function update(Request $request, CashSession $cashSession, CashReceipt $cashReceipt, CashReceiptService $receipts): RedirectResponse
+    {
+        Gate::authorize('operate', $cashSession);
+        abort_unless($cashSession->status === 'open' && (int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
+        $data = $request->validate([
+            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.material' => ['nullable', Rule::in(array_keys(CashReceiptItem::MATERIALS))],
+            'items.*.weight_grams' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
+            'items.*.price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}$/'],
+            'items.*.gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
+            'payment_option' => ['required', Rule::in(['full', 'partial', 'none'])],
+            'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}$/'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+            'idempotency_key' => ['required', 'uuid'],
+        ]);
+        $edit = $receipts->edit($cashReceipt, $cashSession, $request->user(), $data);
+
+        return redirect()->route('cash-receipts.show', [$cashSession, $cashReceipt])
+            ->with('status', 'Recibo actualizado. El cambio quedó registrado en el historial.'.($edit->cash_movement_id ? ' El pago adicional quedó registrado como egreso.' : ''));
+    }
+
     public function store(Request $request, CashSession $cashSession, CashReceiptService $receipts): RedirectResponse
     {
         Gate::authorize('operate', $cashSession);
@@ -83,7 +147,7 @@ class CashReceiptController extends Controller
     public function show(CashSession $cashSession, CashReceipt $cashReceipt): View
     {
         $this->authorizeReceipt($cashSession, $cashReceipt);
-        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'items', 'payments.cashSession', 'payments.recordedBy', 'payments.cashMovement']);
+        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'items', 'payments.cashSession', 'payments.recordedBy', 'payments.cashMovement', 'edits.editedBy', 'edits.cashSession', 'edits.cashMovement']);
         $paymentSession = CashSession::query()
             ->whereHas('cashDrawer', fn ($query) => $query->where('branch_id', $cashSession->cashDrawer->branch_id))
             ->where('user_id', auth()->id())

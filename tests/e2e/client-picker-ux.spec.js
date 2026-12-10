@@ -73,7 +73,7 @@ test('mantiene visible el cliente y adapta compra, listado y perfil en escritori
     await expect(card).toContainText(`CI: ${ci}`);
     await expect(card.getByRole('button', { name: 'Cambiar cliente' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Quitar selección' })).toBeVisible();
-    await form.getByRole('button', { name: 'Guardar ítem y agregar otro' }).click();
+    await form.getByRole('button', { name: 'Guardar barra y agregar otra' }).click();
     await expect(form.locator('[data-cash-receipt-items] tr')).toHaveCount(1);
 
     const viewports = [

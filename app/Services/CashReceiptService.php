@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CashReceipt;
+use App\Models\CashReceiptEdit;
 use App\Models\CashReceiptItem;
 use App\Models\CashReceiptPayment;
 use App\Models\Client;
@@ -202,6 +203,220 @@ class CashReceiptService
         }
     }
 
+    /** @param array<string, mixed> $data */
+    public function edit(CashReceipt $receipt, CashSession $session, User $user, array $data): CashReceiptEdit
+    {
+        $normalizedItems = $this->normalizeItems(['items' => $data['items']]);
+        $newSubtotalCents = $normalizedItems['subtotal_cents'];
+        $reason = trim((string) $data['reason']);
+        if (mb_strlen($reason) < 5) {
+            throw ValidationException::withMessages(['reason' => 'Explica el motivo de la edición con al menos cinco caracteres.']);
+        }
+
+        return DB::transaction(function () use ($receipt, $session, $user, $data, $normalizedItems, $newSubtotalCents, $reason): CashReceiptEdit {
+            $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
+            $lockedReceipt = CashReceipt::query()->whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+            $existingEdit = CashReceiptEdit::query()->where('idempotency_key', $data['idempotency_key'])->lockForUpdate()->first();
+            if ($existingEdit) {
+                if ((int) $existingEdit->cash_receipt_id !== (int) $lockedReceipt->id
+                    || (int) $existingEdit->edited_by !== (int) $user->id
+                    || $existingEdit->reason !== $reason) {
+                    throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para otra edición de recibo.']);
+                }
+
+                return $existingEdit->load('cashMovement');
+            }
+
+            $this->assertCanEdit($lockedReceipt, $lockedSession, $user);
+            $client = Client::withTrashed()->whereKey($data['client_id'])->lockForUpdate()->firstOrFail();
+            $sameClient = (int) ($lockedReceipt->client_id ?? 0) === (int) $client->id;
+            if ((! $client->is_active || $client->trashed()) && ! $sameClient) {
+                throw ValidationException::withMessages(['client_id' => 'Selecciona un cliente activo para cambiar el recibo.']);
+            }
+            $customerName = $sameClient && ($client->trashed() || ! $client->is_active)
+                ? $lockedReceipt->customer_name
+                : $client->fullName();
+            $origin = $sameClient && ($client->trashed() || ! $client->is_active)
+                ? $lockedReceipt->origin
+                : $client->municipality.', '.$client->department;
+            $oldSubtotalCents = MoneyAmount::toCents((string) ($lockedReceipt->subtotal ?? $lockedReceipt->cancelled_total));
+            $paidCents = 0;
+            foreach ($lockedReceipt->payments()->lockForUpdate()->get(['amount']) as $payment) {
+                $paidCents += MoneyAmount::toCents($payment->amount);
+            }
+            if ($newSubtotalCents < $paidCents) {
+                throw ValidationException::withMessages(['items' => 'El nuevo subtotal no puede ser menor al dinero que ya se entregó al cliente.']);
+            }
+
+            $remainingCents = $newSubtotalCents - $paidCents;
+            $paymentOption = $data['payment_option'];
+            $additionalPaymentCents = match ($paymentOption) {
+                'full' => $remainingCents,
+                'none' => 0,
+                'partial' => isset($data['initial_payment_amount']) && trim((string) $data['initial_payment_amount']) !== ''
+                    ? MoneyAmount::toWholeBolivianoCents((string) $data['initial_payment_amount'])
+                    : throw ValidationException::withMessages(['initial_payment_amount' => 'Indica cuánto dinero entregarás al cliente.']),
+                default => throw ValidationException::withMessages(['payment_option' => 'Elige si pagarás todo el saldo, una parte o nada todavía.']),
+            };
+            if ($additionalPaymentCents > $remainingCents) {
+                throw ValidationException::withMessages(['initial_payment_amount' => 'El dinero adicional no puede superar el saldo pendiente después de editar.']);
+            }
+            if ($paymentOption === 'partial' && $additionalPaymentCents <= 0) {
+                throw ValidationException::withMessages(['initial_payment_amount' => 'Para entregar una parte, escribe un importe mayor que cero.']);
+            }
+
+            $lockedReceipt->load('items');
+            $beforeData = $this->receiptSnapshot($lockedReceipt, $paidCents);
+            $newReceiptData = [
+                'client_id' => (int) $client->id,
+                'customer_name' => $customerName,
+                'origin' => $origin,
+                'weight_total' => $normalizedItems['weight_total'],
+                'price_per_gram' => $normalizedItems['price_per_gram'],
+                'gold_purity' => $normalizedItems['gold_purity'],
+                'subtotal' => MoneyAmount::fromCents($newSubtotalCents),
+            ];
+            $newRows = array_map(static fn (array $item): array => [
+                'material' => $item['material'],
+                'weight_grams' => $item['weight_grams'],
+                'gold_purity' => $item['gold_purity'],
+                'price_per_gram' => $item['price_per_gram'],
+                'subtotal' => $item['subtotal'],
+            ], $normalizedItems['rows']);
+            $receiptDataUnchanged = [
+                'client_id' => (int) $lockedReceipt->client_id,
+                'customer_name' => $lockedReceipt->customer_name,
+                'origin' => $lockedReceipt->origin,
+                'weight_total' => $lockedReceipt->weight_total,
+                'price_per_gram' => $lockedReceipt->price_per_gram,
+                'gold_purity' => $lockedReceipt->gold_purity,
+                'subtotal' => (string) $lockedReceipt->subtotal,
+            ] === $newReceiptData;
+            $oldRows = $lockedReceipt->items->map(static fn (CashReceiptItem $item): array => [
+                'material' => $item->material,
+                'weight_grams' => $item->weight_grams,
+                'gold_purity' => $item->gold_purity,
+                'price_per_gram' => $item->price_per_gram,
+                'subtotal' => $item->subtotal,
+            ])->all();
+            if ($receiptDataUnchanged && $oldRows === $newRows && $additionalPaymentCents === 0) {
+                throw ValidationException::withMessages(['reason' => 'No hay cambios para guardar en este recibo.']);
+            }
+
+            $lockedReceipt->update([
+                ...$newReceiptData,
+                'cancelled_total' => MoneyAmount::fromCents($paidCents + $additionalPaymentCents),
+            ]);
+            $lockedReceipt->items()->delete();
+            foreach ($normalizedItems['rows'] as $position => $item) {
+                $lockedReceipt->items()->create([
+                    'position' => $position + 1,
+                    ...$item,
+                ]);
+            }
+            $lockedReceipt->load('items');
+            $afterData = $this->receiptSnapshot($lockedReceipt, $paidCents + $additionalPaymentCents);
+
+            $edit = CashReceiptEdit::query()->create([
+                'cash_receipt_id' => $lockedReceipt->id,
+                'cash_session_id' => $lockedSession->id,
+                'edited_by' => $user->id,
+                'idempotency_key' => $data['idempotency_key'],
+                'reason' => $reason,
+                'previous_subtotal' => MoneyAmount::fromCents($oldSubtotalCents),
+                'new_subtotal' => MoneyAmount::fromCents($newSubtotalCents),
+                'amount_delta' => MoneyAmount::fromCents($newSubtotalCents - $oldSubtotalCents),
+                'additional_payment_amount' => MoneyAmount::fromCents($additionalPaymentCents),
+                'before_data' => $beforeData,
+                'after_data' => $afterData,
+                'edited_at' => now(),
+            ]);
+
+            $movement = null;
+            if ($additionalPaymentCents > 0) {
+                $lockedReceipt->loadMissing('identifier');
+                $code = $lockedReceipt->identifier?->code ?? 'REC-'.$lockedReceipt->id;
+                $movement = $this->movements->record(
+                    $lockedSession,
+                    $user,
+                    'expense',
+                    MoneyAmount::fromCents($additionalPaymentCents),
+                    'BOB',
+                    'Pago adicional al editar recibo '.$code,
+                    $code,
+                    $data['idempotency_key'],
+                    'receipt_edit_payment',
+                    $data['idempotency_key'],
+                    'Pago entregado durante la edición. Motivo: '.$reason,
+                );
+                $lockedReceipt->payments()->create([
+                    'cash_session_id' => $lockedSession->id,
+                    'cash_movement_id' => $movement->id,
+                    'recorded_by' => $user->id,
+                    'payment_type' => 'edit_adjustment',
+                    'payment_sequence' => ((int) $lockedReceipt->payments()->max('payment_sequence')) + 1,
+                    'amount' => MoneyAmount::fromCents($additionalPaymentCents),
+                    'idempotency_key' => $data['idempotency_key'],
+                    'paid_at' => now(),
+                ]);
+                $edit->update(['cash_movement_id' => $movement->id]);
+            }
+
+            $this->audit->record('recibo_editado', $edit, reason: $reason, metadata: [
+                'cash_receipt_id' => $lockedReceipt->id,
+                'cash_session_id' => $lockedSession->id,
+                'cash_movement_id' => $movement?->id,
+                'previous_subtotal' => $edit->previous_subtotal,
+                'new_subtotal' => $edit->new_subtotal,
+                'amount_delta' => $edit->amount_delta,
+                'additional_payment_amount' => $edit->additional_payment_amount,
+                'edited_by' => $user->id,
+            ]);
+
+            return $edit->load('cashMovement');
+        }, 5);
+    }
+
+    private function assertCanEdit(CashReceipt $receipt, CashSession $session, User $user): void
+    {
+        if ($receipt->operation_type !== 'purchase' || $receipt->currency_code !== 'BOB') {
+            throw ValidationException::withMessages(['cash_receipt' => 'Solo se pueden editar compras de oro en bolivianos.']);
+        }
+        if ($receipt->status !== 'confirmed') {
+            throw ValidationException::withMessages(['cash_receipt' => 'Solo se pueden editar recibos confirmados.']);
+        }
+        if ((int) $receipt->cash_session_id !== (int) $session->id
+            || $session->status !== 'open'
+            || (int) $session->user_id !== (int) $user->id
+            || ! $user->is_active
+            || ! $user->assignedCashDrawers()->whereKey($session->cash_drawer_id)->exists()) {
+            throw ValidationException::withMessages(['cash_session' => 'El recibo solo se puede editar en tu jornada abierta y asignada.']);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function receiptSnapshot(CashReceipt $receipt, int $paidCents): array
+    {
+        return [
+            'client_id' => (int) $receipt->client_id,
+            'customer_name' => $receipt->customer_name,
+            'origin' => $receipt->origin,
+            'weight_total' => $receipt->weight_total,
+            'price_per_gram' => $receipt->price_per_gram,
+            'gold_purity' => $receipt->gold_purity,
+            'subtotal' => (string) ($receipt->subtotal ?? $receipt->cancelled_total),
+            'paid_total' => MoneyAmount::fromCents($paidCents),
+            'items' => $receipt->items->map(static fn (CashReceiptItem $item): array => [
+                'position' => $item->position,
+                'material' => $item->material,
+                'weight_grams' => $item->weight_grams,
+                'gold_purity' => $item->gold_purity,
+                'price_per_gram' => $item->price_per_gram,
+                'subtotal' => $item->subtotal,
+            ])->values()->all(),
+        ];
+    }
+
     /** @return array{rows: array<int, array{weight_grams: string, gold_purity: string, price_per_gram: string, subtotal: string}>, weight_total: string, price_per_gram: string, gold_purity: string, subtotal_cents: int} */
     private function normalizeItems(array $data): array
     {
@@ -211,7 +426,7 @@ class CashReceiptService
             'price_per_gram' => $data['price_per_gram'] ?? '',
         ]];
         if (! is_array($sourceItems) || $sourceItems === []) {
-            throw ValidationException::withMessages(['items' => 'Agrega al menos un item a la compra.']);
+            throw ValidationException::withMessages(['items' => 'Agrega al menos una barra a la compra.']);
         }
 
         $rows = [];
@@ -220,7 +435,7 @@ class CashReceiptService
         $subtotalCents = 0;
         foreach (array_values($sourceItems) as $index => $source) {
             if (! is_array($source)) {
-                throw ValidationException::withMessages(['items.'.$index => 'El item de oro no es valido.']);
+                throw ValidationException::withMessages(['items.'.$index => 'La barra de oro no es válida.']);
             }
             $weightKey = array_key_exists('weight_grams', $source) ? 'weight_grams' : 'weight_total';
             $weight = $this->normalizeDecimal((string) ($source[$weightKey] ?? ''), 6, 'items.'.$index.'.weight_grams');
@@ -243,10 +458,10 @@ class CashReceiptService
             try {
                 $itemSubtotalCents = MoneyAmount::roundCentsToWholeBoliviano(MoneyAmount::multiplyDecimalsToCents($weight, $price));
             } catch (InvalidArgumentException $exception) {
-                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item supera el limite permitido.']);
+                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal de la barra supera el límite permitido.']);
             }
             if ($itemSubtotalCents <= 0) {
-                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal del item debe ser mayor que cero.']);
+                throw ValidationException::withMessages(['items.'.$index.'.weight_grams' => 'El subtotal de la barra debe ser mayor que cero.']);
             }
             if ($subtotalCents > MoneyAmount::MAX_CENTS - $itemSubtotalCents) {
                 throw ValidationException::withMessages(['items' => 'El valor total supera el limite permitido.']);

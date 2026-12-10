@@ -56,7 +56,7 @@ test('la migracion MySQL recupera de forma idempotente el item de un recibo hist
     expect(mysql('balance', database, String(sessionId)).balance).toBe('4900.00');
 
     await page.reload();
-    const details = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Detalle de ítems de oro' }) });
+    const details = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Detalle de barras de oro' }) });
     await expect(details.locator('tbody tr')).toHaveCount(2);
     await expect(details).toContainText('91,6');
     await expect(details).toContainText('100,00');

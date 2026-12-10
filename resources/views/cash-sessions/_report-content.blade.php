@@ -33,7 +33,7 @@
 <section class="report-section">
     <h2>Operaciones y recibos</h2>
     <div class="overflow-x-auto"><table class="report-table">
-        <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Ítem</th><th>Peso por ítem (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal por ítem (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley por ítem (%)</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Código</th><th>Cliente</th><th>Barra</th><th>Peso de barra (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal de barra (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acumulado (g)</th><th>Pago acumulado (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley de barra (%)</th><th>Estado</th></tr></thead>
         <tbody>
             @forelse($bob_receipts as $receipt)
                 @php($receiptItems = $receipt->items->isNotEmpty() ? $receipt->items : collect([null]))
@@ -47,7 +47,6 @@
                         @if($itemIndex === 0)
                             <td rowspan="{{ $receiptItemCount }}"><a class="font-semibold text-orange-700 underline" href="{{ route('cash-receipts.show', [$session, $receipt]) }}">{{ $receipt->identifier->code }}</a></td>
                             <td rowspan="{{ $receiptItemCount }}">{{ $receipt->customer_name ?? 'Histórico' }}</td>
-                            <td rowspan="{{ $receiptItemCount }}">{{ $receipt->origin ?? '—' }}</td>
                         @endif
                         <td>{{ $item ? $item->position : '1' }}</td>
                         <td>{{ \App\Services\MoneyAmount::localizedDecimal($itemWeight) }}</td>
@@ -66,10 +65,10 @@
                     </tr>
                 @endforeach
             @empty
-                <tr><td colspan="15" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
+                <tr><td colspan="14" class="empty-cell">Sin recibos registrados en esta jornada.</td></tr>
             @endforelse
         </tbody>
-        @if(count($bob_receipts))<tfoot><tr><th colspan="4">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
+        @if(count($bob_receipts))<tfoot><tr><th colspan="3">Totales del día</th><th>{{ \App\Services\MoneyAmount::localizedDecimal($receipt_totals['weight']) }} g</th><th></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }}</th><th colspan="5"></th><th>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</th><th>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</th><th></th></tr></tfoot>@endif
     </table></div>
 </section>
 

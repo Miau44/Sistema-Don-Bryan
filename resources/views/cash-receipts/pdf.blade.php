@@ -49,7 +49,7 @@
     <div class="rule"></div>
     <table class="items">
         <colgroup><col style="width:6%"><col style="width:17%"><col style="width:15%"><col style="width:12%"><col style="width:22%"><col style="width:28%"></colgroup>
-        <thead><tr><th>NR</th><th>MATERIAL</th><th>PESO<br>(g)</th><th>LEY<br>%</th><th>PRECIO/g<br>({{ $receipt->currency_code }})</th><th>SUB-TOTAL<br>({{ $receipt->currency_code }})</th></tr></thead>
+        <thead><tr><th>BARRA</th><th>MATERIAL</th><th>PESO<br>(g)</th><th>LEY<br>%</th><th>PRECIO/g<br>({{ $receipt->currency_code }})</th><th>SUB-TOTAL<br>({{ $receipt->currency_code }})</th></tr></thead>
         <tbody>
             @forelse($receipt->items as $item)
                 <tr>

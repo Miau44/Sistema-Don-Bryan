@@ -50,7 +50,7 @@
         <div class="rule"></div>
         <table class="items">
             <colgroup><col style="width:5%"><col style="width:18%"><col style="width:15%"><col style="width:10%"><col style="width:20%"><col style="width:22%"><col style="width:10%"></colgroup>
-            <thead><tr><th>NR</th><th>MAT.</th><th>PESO</th><th>LEY %</th><th>PRECIO/G</th><th>SUBTOTAL</th><th>ONZA</th></tr></thead>
+            <thead><tr><th>BARRA</th><th>MAT.</th><th>PESO</th><th>LEY %</th><th>PRECIO/G</th><th>SUBTOTAL</th><th>ONZA</th></tr></thead>
             <tbody>
                 @forelse($receipt->items as $item)
                     <tr>

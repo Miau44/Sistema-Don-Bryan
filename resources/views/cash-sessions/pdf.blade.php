@@ -122,7 +122,7 @@
         <div class="section-title"><span class="number">01</span>Operaciones y recibos <span style="float:right" class="muted">Compras Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['purchase_value']) }} · Pagos hoy Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['paid']) }}</span></div>
         <table class="data">
             <colgroup><col style="width:10%"><col style="width:8%"><col style="width:9%"><col style="width:4%"><col style="width:6%"><col style="width:7%"><col style="width:8%"><col style="width:6%"><col style="width:4%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:6%"><col style="width:3%"></colgroup>
-            <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Ítem</th><th>Peso por ítem (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal por ítem (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acum. (g)</th><th>Pago acum. (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley por ítem (%)</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Código</th><th>Cliente</th><th>Procedencia</th><th>Barra</th><th>Peso de barra (g)</th><th>Precio por gramo (Bs)</th><th>Subtotal de barra (Bs)</th><th>Fecha</th><th>Hora</th><th>Pago acum. (g)</th><th>Pago acum. (Bs)</th><th>Pagado (Bs)</th><th>Pendiente (Bs)</th><th>Ley de barra (%)</th><th>Estado</th></tr></thead>
             <tbody>
                 @forelse($bob_receipts as $receipt)
                     @php($receiptItems = $receipt->items->isNotEmpty() ? $receipt->items : collect([null]))

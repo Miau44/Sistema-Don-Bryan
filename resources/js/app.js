@@ -167,6 +167,8 @@ const updateCashReceiptPreview = (form) => {
     const paymentOptionHint = form.querySelector('#payment-option-hint');
     const totalItemCount = form.querySelector('[data-total-item-count]');
     const totalWeight = form.querySelector('[data-total-weight]');
+    const isEditingReceipt = form.dataset.editing === 'true';
+    const previouslyPaidCents = isEditingReceipt ? BigInt(form.dataset.paidCents || '0') : 0n;
 
     let subtotalCents = 0n;
     let weightScaled = 0n;
@@ -201,20 +203,23 @@ const updateCashReceiptPreview = (form) => {
     if (totalWeight) totalWeight.textContent = formatScaled(weightScaled, 6, 2);
 
     const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 0) : '';
+    const remainingBeforePayment = isEditingReceipt && subtotalCents > previouslyPaidCents
+        ? subtotalCents - previouslyPaidCents
+        : isEditingReceipt ? 0n : subtotalCents;
     const paymentCents = paymentOption === 'full'
-        ? subtotalCents
+        ? remainingBeforePayment
         : paymentOption === 'partial' && paymentValue !== null && paymentValue !== ''
             ? BigInt(paymentValue) * 100n
             : 0n;
-    const exceedsSubtotal = paymentOption === 'partial' && paymentValue !== null && paymentCents > subtotalCents;
+    const exceedsSubtotal = paymentOption === 'partial' && paymentValue !== null && paymentCents > remainingBeforePayment;
     const invalidPayment = paymentOption === 'partial' && (paymentValue === null || paymentValue === '' || paymentCents === 0n);
     if (initialPreview) initialPreview.textContent = formatCents(paymentCents);
-    if (remainingPreview) remainingPreview.textContent = formatCents(subtotalCents > paymentCents ? subtotalCents - paymentCents : 0n);
+    if (remainingPreview) remainingPreview.textContent = formatCents(remainingBeforePayment > paymentCents ? remainingBeforePayment - paymentCents : 0n);
 
     const message = invalidPayment
         ? 'Escribe cuánto dinero entregarás al cliente para registrar el pago parcial.'
         : exceedsSubtotal
-            ? 'El dinero entregado no puede superar el valor de la compra.'
+            ? 'El dinero entregado no puede superar el saldo pendiente.'
             : '';
     if (initialPayment) initialPayment.setCustomValidity(message);
     if (paymentOptionHint) paymentOptionHint.hidden = paymentOption !== '';
@@ -254,7 +259,7 @@ if (receiptForm) {
         });
         itemMaterial.value = '';
         state.editingIndex = null;
-        addItemButton.textContent = 'Guardar ítem y agregar otro';
+        addItemButton.textContent = 'Guardar barra y agregar otra';
         showItemError();
         updateCashReceiptPreview(receiptForm);
         itemWeight.focus();
@@ -280,15 +285,15 @@ if (receiptForm) {
             cell.colSpan = 7;
             cell.className = 'empty-cell';
             cell.dataset.emptyCell = '';
-            cell.textContent = 'Aún no hay ítems agregados.';
+            cell.textContent = 'Aún no hay barras agregadas.';
             row.append(cell);
             itemsBody.append(row);
         }
         state.items.forEach((item, index) => {
             const row = document.createElement('tr');
             const columns = [
-                ['Partida', String(index + 1)],
-                ['Material', itemMaterial.querySelector(`option[value="${item.material}"]`)?.textContent ?? item.material],
+                ['Barra', String(index + 1)],
+                ['Material', item.material ? (itemMaterial.querySelector(`option[value="${item.material}"]`)?.textContent ?? item.material) : 'No registrado'],
                 ['Peso (g)', formatScaled(scaledInteger(item.weight_grams, 6), 6, 2)],
                 ['Ley (%)', formatScaled(scaledInteger(item.gold_purity, 6), 6)],
                 ['Precio por gramo (Bs)', formatScaled(scaledInteger(item.price_per_gram, 6), 6)],
@@ -340,7 +345,10 @@ if (receiptForm) {
         const purity = normalizeLocalizedNumber(itemPurity.value, 6);
         const price = normalizeLocalizedNumber(itemPrice.value, 0);
         const material = itemMaterial.value;
-        if (!material) {
+        const existingUnknownMaterial = state.editingIndex !== null
+            && !state.items[state.editingIndex]?.material
+            && material === '';
+        if (!material && !existingUnknownMaterial) {
             itemMaterial.setCustomValidity('Selecciona el tipo de material.');
             itemMaterial.reportValidity();
             return null;
@@ -363,7 +371,7 @@ if (receiptForm) {
         }
         const subtotalCents = cashReceiptLineCents(weight, price);
         if (subtotalCents === null || subtotalCents <= 0n) {
-            itemWeight.setCustomValidity('El subtotal del ítem debe ser mayor que cero.');
+            itemWeight.setCustomValidity('El subtotal de la barra debe ser mayor que cero.');
             itemWeight.reportValidity();
             return null;
         }
@@ -392,7 +400,7 @@ if (receiptForm) {
             itemPrice.value = displayLocalizedNumber(item.price_per_gram);
             itemMaterial.value = item.material;
             [itemWeight, itemPurity, itemPrice].forEach((input) => previousNumberDisplay.set(input, input.value));
-            addItemButton.textContent = 'Guardar cambios del ítem';
+            addItemButton.textContent = 'Guardar cambios de la barra';
             showItemError();
             updateCashReceiptPreview(receiptForm);
             itemWeight.focus();
@@ -448,7 +456,7 @@ if (receiptForm) {
         if (clientError) clientError.hidden = true;
         if (draftHasValue() && !saveItem()) return false;
         if (state.items.length === 0) {
-            showItemError('Agrega al menos un ítem antes de confirmar la compra.');
+            showItemError('Agrega al menos una barra antes de confirmar la compra.');
             itemWeight.focus();
             return false;
         }

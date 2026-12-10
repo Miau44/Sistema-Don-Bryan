@@ -155,7 +155,7 @@ class CashReportService
         $manualCents = ['income' => 0, 'expense' => 0];
         $transferCents = ['income' => 0, 'expense' => 0];
         foreach ($session->movements->where('currency_code', 'BOB') as $movement) {
-            if (in_array($movement->source_type, ['receipt', 'receipt_payment'], true)) {
+            if (in_array($movement->source_type, ['receipt', 'receipt_payment', 'receipt_edit_payment'], true)) {
                 continue;
             }
             if ($movement->source_type === 'internal_transfer' || in_array($movement->movement_reason, ['branch_receive', 'branch_send'], true)) {
@@ -261,7 +261,7 @@ class CashReportService
                 'detail' => $this->movementDetail($movement, $receipt, $payment, $transfer),
                 'income' => $movement->direction === 'income' ? $movement->amount : null,
                 'expense' => $movement->direction === 'expense' ? $movement->amount : null,
-                'installment_payment' => $movement->source_type === 'receipt_payment' ? $movement->amount : null,
+                'installment_payment' => in_array($movement->source_type, ['receipt_payment', 'receipt_edit_payment'], true) ? $movement->amount : null,
                 'balance' => MoneyAmount::fromCents($balanceCents),
                 'received_branch' => $receivedBranch,
                 'sent_branch' => $sentBranch,
@@ -280,6 +280,10 @@ class CashReportService
 
     private function movementDetail(CashMovement $movement, ?CashReceipt $receipt, ?CashReceiptPayment $payment, ?CashTransferRequest $transfer): string
     {
+        if ($movement->source_type === 'receipt_edit_payment') {
+            return 'Pago adicional por edición de recibo';
+        }
+
         if ($movement->source_type === 'receipt_payment') {
             return 'Abono a compra pendiente';
         }

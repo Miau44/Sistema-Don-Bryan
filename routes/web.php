@@ -66,6 +66,8 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/jornadas/{cashSession}/recibos/nuevo', [CashReceiptController::class, 'create'])->name('cash-receipts.create');
     Route::post('/jornadas/{cashSession}/recibos', [CashReceiptController::class, 'store'])->name('cash-receipts.store');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}', [CashReceiptController::class, 'show'])->whereNumber('cashReceipt')->name('cash-receipts.show');
+    Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/editar', [CashReceiptController::class, 'edit'])->whereNumber('cashReceipt')->name('cash-receipts.edit');
+    Route::put('/jornadas/{cashSession}/recibos/{cashReceipt}', [CashReceiptController::class, 'update'])->whereNumber('cashReceipt')->name('cash-receipts.update');
     Route::post('/jornadas/{cashSession}/recibos/{cashReceipt}/abonos', [CashReceiptController::class, 'storeInstallment'])->whereNumber('cashReceipt')->name('cash-receipts.installments.store');
     Route::post('/gerencia/recibos/{cashReceipt}/pago-directo', [CashReceiptController::class, 'storeManagementDirectPayment'])->whereNumber('cashReceipt')->middleware('can:recibos.pago_directo')->name('cash-receipts.management-payment.store');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/pdf', [CashReceiptController::class, 'pdf'])->whereNumber('cashReceipt')->name('cash-receipts.pdf');
