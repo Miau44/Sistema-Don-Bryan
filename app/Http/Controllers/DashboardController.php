@@ -25,6 +25,8 @@ class DashboardController extends Controller
         $todaySessions = collect();
         $cashAvailable = '0.00';
         $purchaseValueToday = '0.00';
+        $purchaseCountToday = 0;
+        $goldWeightToday = '0.000000';
         $pendingAmount = '0.00';
         $openSessionCount = 0;
         $closedSessionCount = 0;
@@ -50,6 +52,8 @@ class DashboardController extends Controller
                 $report = $reports->forSession($session);
                 $dailyReportData[$session->id] = $report;
                 $purchaseCents += MoneyAmount::toCents($report['receipt_totals']['purchase_value']);
+                $purchaseCountToday += $report['bob_receipts']->count();
+                $goldWeightToday = MoneyAmount::addDecimals($goldWeightToday, $report['receipt_totals']['weight']);
             }
             $purchaseValueToday = MoneyAmount::fromCents($purchaseCents);
 
@@ -88,6 +92,8 @@ class DashboardController extends Controller
             'recentAudits' => $user->hasPermission('auditoria.ver') ? AuditLog::query()->with('user')->latest('created_at')->limit(8)->get() : collect(),
             'cashAvailable' => $cashAvailable,
             'purchaseValueToday' => $purchaseValueToday,
+            'purchaseCountToday' => $purchaseCountToday,
+            'goldWeightToday' => $goldWeightToday,
             'pendingAmount' => $pendingAmount,
             'todaySessions' => $todaySessions,
             'openSessionCount' => $openSessionCount,

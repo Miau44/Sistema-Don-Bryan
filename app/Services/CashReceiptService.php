@@ -245,17 +245,24 @@ class CashReceiptService
                 throw ValidationException::withMessages(['amount_added' => 'El total final supera el lÃ­mite permitido.']);
             }
             $newSubtotalCents = $barsSubtotalCents + $newManualAdjustmentCents;
-            $client = Client::withTrashed()->whereKey($data['client_id'])->lockForUpdate()->firstOrFail();
-            $sameClient = (int) ($lockedReceipt->client_id ?? 0) === (int) $client->id;
-            if ((! $client->is_active || $client->trashed()) && ! $sameClient) {
+            $clientId = $data['client_id'] ?? null;
+            $client = $clientId === null
+                ? null
+                : Client::withTrashed()->whereKey($clientId)->lockForUpdate()->firstOrFail();
+            $sameClient = ($lockedReceipt->client_id === null && $client === null)
+                || ($client !== null && (int) $lockedReceipt->client_id === (int) $client->id);
+            if ($lockedReceipt->client_id !== null && $client === null) {
+                throw ValidationException::withMessages(['client_id' => 'Selecciona el cliente asociado a este recibo.']);
+            }
+            if ($client && (! $client->is_active || $client->trashed()) && ! $sameClient) {
                 throw ValidationException::withMessages(['client_id' => 'Selecciona un cliente activo para cambiar el recibo.']);
             }
-            $customerName = $sameClient && ($client->trashed() || ! $client->is_active)
-                ? $lockedReceipt->customer_name
-                : $client->fullName();
-            $origin = $sameClient && ($client->trashed() || ! $client->is_active)
-                ? $lockedReceipt->origin
-                : $client->municipality.', '.$client->department;
+            $customerName = $client
+                ? ($sameClient && ($client->trashed() || ! $client->is_active) ? $lockedReceipt->customer_name : $client->fullName())
+                : ($sameClient ? $lockedReceipt->customer_name : 'Cliente ocasional');
+            $origin = $client
+                ? ($sameClient && ($client->trashed() || ! $client->is_active) ? $lockedReceipt->origin : $client->municipality.', '.$client->department)
+                : ($sameClient ? $lockedReceipt->origin : '');
             $oldSubtotalCents = MoneyAmount::toCents((string) ($lockedReceipt->subtotal ?? $lockedReceipt->cancelled_total));
             $paidCents = 0;
             foreach ($lockedReceipt->payments()->lockForUpdate()->get(['amount']) as $payment) {
@@ -285,7 +292,7 @@ class CashReceiptService
             $lockedReceipt->load('items');
             $beforeData = $this->receiptSnapshot($lockedReceipt, $paidCents, $manualAdjustmentCents);
             $newReceiptData = [
-                'client_id' => (int) $client->id,
+                'client_id' => $client?->id,
                 'customer_name' => $customerName,
                 'origin' => $origin,
                 'weight_total' => $normalizedItems['weight_total'],
@@ -301,7 +308,7 @@ class CashReceiptService
                 'subtotal' => $item['subtotal'],
             ], $normalizedItems['rows']);
             $receiptDataUnchanged = [
-                'client_id' => (int) $lockedReceipt->client_id,
+                'client_id' => $lockedReceipt->client_id === null ? null : (int) $lockedReceipt->client_id,
                 'customer_name' => $lockedReceipt->customer_name,
                 'origin' => $lockedReceipt->origin,
                 'weight_total' => $lockedReceipt->weight_total,
@@ -418,7 +425,7 @@ class CashReceiptService
     private function receiptSnapshot(CashReceipt $receipt, int $paidCents, int $manualAdjustmentCents): array
     {
         return [
-            'client_id' => (int) $receipt->client_id,
+            'client_id' => $receipt->client_id === null ? null : (int) $receipt->client_id,
             'customer_name' => $receipt->customer_name,
             'origin' => $receipt->origin,
             'weight_total' => $receipt->weight_total,

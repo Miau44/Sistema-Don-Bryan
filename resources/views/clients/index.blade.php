@@ -17,7 +17,7 @@
 
 <div class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
     <table class="report-table client-data-table client-index-table">
-        <thead><tr><th>Nombre completo</th><th>CI</th><th>Celular</th><th>Procedencia</th><th>Actividad</th><th>Compras</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>Nombre completo</th><th>CI</th><th>Celular</th><th>Procedencia</th><th>Actividad</th><th>Registrado por</th><th>Oficina / sucursal</th><th>Estado</th><th>Acciones</th></tr></thead>
         <tbody>
             @forelse($clients as $client)
                 <tr>
@@ -26,7 +26,8 @@
                     <td data-label="Celular">{{ $client->phone ?: '—' }}</td>
                     <td data-label="Procedencia">{{ $client->municipality }}, {{ $client->department }}</td>
                     <td data-label="Actividad">{{ \App\Models\Client::ACTIVITIES[$client->activity] ?? $client->activity }}</td>
-                    <td data-label="Compras">{{ $client->receipts_count }}</td>
+                    <td data-label="Registrado por">{{ $client->registeredBy?->name ?? ($client->registered_by ? 'Usuario eliminado' : 'Registro histórico') }}</td>
+                    <td data-label="Oficina / sucursal">{{ $client->registeredBranch?->name ?? 'Sin sucursal registrada' }}</td>
                     <td data-label="Estado"><span class="status-pill {{ $client->is_active ? 'status-active' : 'status-inactive' }}">{{ $client->is_active ? 'Activo' : 'Inactivo' }}</span></td>
                     <td class="client-actions-cell" data-label="Acciones">
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -43,7 +44,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="empty-cell">No se encontraron clientes.</td></tr>
+                <tr><td colspan="9" class="empty-cell">No se encontraron clientes.</td></tr>
             @endforelse
         </tbody>
     </table>

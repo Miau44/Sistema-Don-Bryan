@@ -254,6 +254,19 @@ if (receiptForm) {
     const itemError = receiptForm.querySelector('[data-item-error]');
     const cashBalanceError = receiptForm.closest('.form-card')?.querySelector('[data-cash-balance-error]');
     const addItemButton = receiptForm.querySelector('[data-add-receipt-item]');
+    const clientPickerSection = receiptForm.querySelector('[data-client-picker]');
+    const clientSelectionError = receiptForm.querySelector('[data-client-selection-error]');
+    const customerModeRadios = receiptForm.querySelectorAll('[name="customer_mode"]');
+    const isOccasionalPurchase = () => receiptForm.dataset.anonymousCustomer === 'true'
+        || receiptForm.querySelector('[name="customer_mode"]:checked')?.value === 'occasional'
+        || receiptForm.querySelector('[name="customer_mode"]')?.value === 'occasional';
+    const updateCustomerMode = () => {
+        const occasional = isOccasionalPurchase();
+        if (clientPickerSection) clientPickerSection.hidden = occasional;
+        if (occasional && clientSelectionError) clientSelectionError.hidden = true;
+    };
+    customerModeRadios.forEach((radio) => radio.addEventListener('change', updateCustomerMode));
+    updateCustomerMode();
     const state = {items: [], editingIndex: null};
     receiptForm.__cashReceiptItems = state;
 
@@ -459,7 +472,7 @@ if (receiptForm) {
     receiptForm.__prepareCashReceiptSubmit = () => {
         const clientId = receiptForm.querySelector('[name="client_id"]');
         const clientError = receiptForm.querySelector('[data-client-selection-error]');
-        if (!clientId?.value) {
+        if (!clientId?.value && !isOccasionalPurchase()) {
             if (clientError) clientError.hidden = false;
             receiptForm.querySelector('[data-client-search]')?.focus();
             return false;

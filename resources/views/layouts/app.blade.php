@@ -53,6 +53,7 @@
                                 <x-nav-icon name="report"/><span><strong>Reporte Diario</strong><small>Jornadas, compras y recibos</small></span>
                             </a>
                             @can('cajas.ver_todas')
+                                <a class="nav-link {{ request()->routeIs('cash-sessions.global-report') ? 'is-active' : '' }}" href="{{ route('cash-sessions.global-report') }}"><x-nav-icon name="report"/><span>Reporte diario de todos</span></a>
                                 <a class="nav-link {{ request()->routeIs('cash-receipts.pending') ? 'is-active' : '' }}" href="{{ route('cash-receipts.pending') }}"><x-nav-icon name="clock"/><span>Control de pendientes</span></a>
                                 <a class="nav-link {{ request()->routeIs('cash-overview.*') ? 'is-active' : '' }}" href="{{ route('cash-overview.index') }}"><x-nav-icon name="chart"/><span>Saldos gerenciales</span></a>
                             @endcan

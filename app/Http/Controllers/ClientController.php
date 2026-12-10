@@ -29,9 +29,8 @@ class ClientController extends Controller
             'status' => ['nullable', Rule::in(['activo', 'inactivo', 'todos'])],
         ]);
 
-        $user = $request->user();
         $clients = Client::query()
-            ->withCount(['receipts' => fn (Builder $query) => $this->visiblePurchases($query, $user)])
+            ->with(['registeredBy', 'registeredBranch'])
             ->when(($filters['status'] ?? 'activo') === 'activo', fn (Builder $query) => $query->where('is_active', true))
             ->when(($filters['status'] ?? '') === 'inactivo', fn (Builder $query) => $query->where('is_active', false))
             ->when(filled($filters['q'] ?? null), fn (Builder $query) => $this->applyTextSearch($query, $filters['q']))
@@ -44,7 +43,11 @@ class ClientController extends Controller
     {
         Gate::authorize('clientes.administrar');
 
-        return view('clients.form', ['client' => new Client, 'departments' => $this->departments()]);
+        return view('clients.form', [
+            'client' => new Client,
+            'departments' => $this->departments(),
+            'registrationBranches' => Branch::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function store(Request $request, AuditLogger $audit): RedirectResponse|JsonResponse
@@ -64,8 +67,22 @@ class ClientController extends Controller
         }
 
         $data = $this->validated($request);
+        if ($request->filled('cash_session_id')) {
+            $registrationSession = CashSession::query()->with('cashDrawer')->findOrFail($request->integer('cash_session_id'));
+            $registeredBranchId = (int) $registrationSession->cashDrawer->branch_id;
+        } else {
+            $registration = $request->validate([
+                'registered_branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
+            ]);
+            $registeredBranchId = $registration['registered_branch_id'] ?? null;
+        }
         try {
-            $client = DB::transaction(fn (): Client => Client::query()->create([...$data, 'is_active' => true]));
+            $client = DB::transaction(fn (): Client => Client::query()->create([
+                ...$data,
+                'is_active' => true,
+                'registered_by' => $request->user()->id,
+                'registered_branch_id' => $registeredBranchId,
+            ]));
         } catch (\Illuminate\Database\QueryException $exception) {
             $existing = filled($data['ci'] ?? null) ? Client::query()->where('ci', $data['ci'])->first() : null;
             if (! $existing) {
@@ -79,7 +96,11 @@ class ClientController extends Controller
             }
             throw ValidationException::withMessages(['ci' => 'Ese CI ya está registrado.']);
         }
-        $audit->record('cliente_creado', $client, metadata: ['client_id' => $client->id]);
+        $audit->record('cliente_creado', $client, metadata: [
+            'client_id' => $client->id,
+            'registered_by' => $request->user()->id,
+            'registered_branch_id' => $registeredBranchId,
+        ]);
 
         if ($request->expectsJson()) {
             return response()->json(['client' => $this->clientPayload($client, $request->user()->can('clientes.ver'))], 201);

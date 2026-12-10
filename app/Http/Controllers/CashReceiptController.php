@@ -30,6 +30,7 @@ class CashReceiptController extends Controller
         return view('cash-receipts.create', [
             'session' => $cashSession->load(['cashDrawer.branch', 'user']),
             'idempotencyKey' => (string) Str::uuid(),
+            'anonymousReceipt' => false,
             'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
             'items' => old('items', []),
             'selectedClient' => $selectedClient,
@@ -56,6 +57,7 @@ class CashReceiptController extends Controller
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open' && (int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
         $cashReceipt->load(['identifier', 'client', 'items', 'payments', 'edits']);
+        $anonymousReceipt = $cashReceipt->client_id === null;
         $latestEditData = $cashReceipt->edits->first()?->after_data ?? [];
         $manualAdjustmentCents = MoneyAmount::toCents((string) ($latestEditData['manual_adjustment_total'] ?? '0.00'));
         $selectedClient = old('client_id')
@@ -72,6 +74,7 @@ class CashReceiptController extends Controller
             'session' => $cashSession->load(['cashDrawer.branch', 'user']),
             'receipt' => $cashReceipt,
             'editing' => true,
+            'anonymousReceipt' => $anonymousReceipt,
             'idempotencyKey' => (string) Str::uuid(),
             'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
             'manualAdjustmentCents' => $manualAdjustmentCents,
@@ -101,7 +104,8 @@ class CashReceiptController extends Controller
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open' && (int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
         $data = $request->validate([
-            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')],
+            'customer_mode' => ['required', Rule::in(['registered', 'occasional'])],
+            'client_id' => ['exclude_unless:customer_mode,registered', 'required', 'integer', Rule::exists('clients', 'id')],
             'items' => ['required', 'array', 'min:1'],
             'items.*.material' => ['nullable', Rule::in(array_keys(CashReceiptItem::MATERIALS))],
             'items.*.weight_grams' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
@@ -113,6 +117,9 @@ class CashReceiptController extends Controller
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
+        if ($data['customer_mode'] === 'occasional') {
+            $data['client_id'] = null;
+        }
         $edit = $receipts->edit($cashReceipt, $cashSession, $request->user(), $data);
 
         return redirect()->route('cash-receipts.show', [$cashSession, $cashReceipt])
@@ -125,7 +132,8 @@ class CashReceiptController extends Controller
         abort_unless($cashSession->status === 'open', 404);
 
         $data = $request->validate([
-            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'customer_mode' => ['required', Rule::in(['registered', 'occasional'])],
+            'client_id' => ['exclude_unless:customer_mode,registered', 'required', 'integer', Rule::exists('clients', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'items' => ['sometimes', 'array', 'min:1'],
             'items.*.material' => ['required_with:items', Rule::in(array_keys(CashReceiptItem::MATERIALS))],
             'items.*.weight_grams' => ['required_with:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
@@ -138,9 +146,15 @@ class CashReceiptController extends Controller
             'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}$/'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
-        $client = Client::query()->where('is_active', true)->findOrFail($data['client_id']);
-        $data['customer_name'] = $client->fullName();
-        $data['origin'] = $client->municipality.', '.$client->department;
+        if ($data['customer_mode'] === 'registered') {
+            $client = Client::query()->where('is_active', true)->findOrFail($data['client_id']);
+            $data['customer_name'] = $client->fullName();
+            $data['origin'] = $client->municipality.', '.$client->department;
+        } else {
+            $data['client_id'] = null;
+            $data['customer_name'] = 'Cliente ocasional';
+            $data['origin'] = '';
+        }
         $data['operation_type'] = 'purchase';
         $data['currency_code'] = 'BOB';
         $receipt = $receipts->create($cashSession, $request->user(), $data);

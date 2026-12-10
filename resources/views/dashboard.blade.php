@@ -7,14 +7,19 @@
         <p class="mt-2 text-slate-600">Hola, {{ auth()->user()->name }}. Aquí tienes el estado de la operación de hoy.</p>
     </div>
     @canany(['cajas.ver_asignada', 'cajas.ver_todas'])
-        <a class="button-primary" href="{{ route('cash-sessions.index') }}">Abrir Reporte Diario</a>
+        <div class="flex flex-wrap gap-2">
+            @can('cajas.ver_todas')<a class="button-secondary" href="{{ route('cash-sessions.global-report') }}">Reporte diario de todos</a>@endcan
+            <a class="button-primary" href="{{ route('cash-sessions.index') }}">Abrir Reporte Diario</a>
+        </div>
     @endcanany
 </div>
 
 @canany(['cajas.ver_asignada', 'cajas.ver_todas'])
-    <section class="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores de caja">
+    <section class="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Indicadores de caja">
         <article class="stat-card dashboard-stat dashboard-stat-cash"><p class="stat-label">Dinero disponible según caja</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cashAvailable) }}</p><p class="stat-note">Según movimientos y cierres registrados</p></article>
-        <article class="stat-card dashboard-stat dashboard-stat-purchases"><p class="stat-label">Compras de hoy</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($purchaseValueToday) }}</p><p class="stat-note">Valor total de compras en jornadas de hoy</p></article>
+        <article class="stat-card dashboard-stat dashboard-stat-purchases"><p class="stat-label">Compras de hoy</p><p class="stat-value">{{ \App\Services\MoneyAmount::localizedInteger($purchaseCountToday) }}</p><p class="stat-note">Recibos de compra registrados hoy</p></article>
+        <article class="stat-card dashboard-stat"><p class="stat-label">Oro comprado hoy</p><p class="stat-value">{{ \App\Services\MoneyAmount::localizedDecimal($goldWeightToday) }} g</p><p class="stat-note">Peso acumulado de las barras</p></article>
+        <article class="stat-card dashboard-stat"><p class="stat-label">Valor comprado hoy</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($purchaseValueToday) }}</p><p class="stat-note">Incluye ajustes auditados de recibos</p></article>
         <article class="stat-card dashboard-stat dashboard-stat-pending"><p class="stat-label">Dinero pendiente de pago</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($pendingAmount) }}</p><p class="stat-note">Saldos pendientes en las cajas visibles</p></article>
         <article class="stat-card dashboard-stat dashboard-stat-sessions"><p class="stat-label">Jornadas de hoy</p><p class="stat-value">{{ $todaySessions->count() }}</p><p class="stat-note"><span class="text-emerald-700">{{ $openSessionCount }} abiertas</span> · <span class="text-slate-600">{{ $closedSessionCount }} cerradas</span></p></article>
     </section>

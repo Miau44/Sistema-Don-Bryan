@@ -21,7 +21,7 @@
         <p><strong>Jornada:</strong> {{ $session->work_date->format('d/m/Y') }}</p>
     </div>
 
-    <form method="post" action="{{ ($editing ?? false) ? route('cash-receipts.update', [$session, $receipt]) : route('cash-receipts.store', $session) }}" class="cash-receipt-form mt-5 grid gap-5" data-cash-receipt-form data-editing="{{ ($editing ?? false) ? 'true' : 'false' }}" data-paid-cents="{{ $paidAmountCents ?? '0' }}" data-adjustment-cents="{{ $manualAdjustmentCents ?? '0' }}" data-status-url="{{ route('cash-sessions.status', $session) }}">
+    <form method="post" action="{{ ($editing ?? false) ? route('cash-receipts.update', [$session, $receipt]) : route('cash-receipts.store', $session) }}" class="cash-receipt-form mt-5 grid gap-5" data-cash-receipt-form data-editing="{{ ($editing ?? false) ? 'true' : 'false' }}" data-anonymous-customer="{{ ($anonymousReceipt ?? false) ? 'true' : 'false' }}" data-paid-cents="{{ $paidAmountCents ?? '0' }}" data-adjustment-cents="{{ $manualAdjustmentCents ?? '0' }}" data-status-url="{{ route('cash-sessions.status', $session) }}">
         @csrf
         @if($editing ?? false) @method('PUT') @endif
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
@@ -30,7 +30,26 @@
             @error($errorField)<p class="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">{{ $message }}</p>@enderror
         @endforeach
 
-        <section class="rounded-xl border border-stone-200 p-4 sm:p-5" data-client-picker data-search-url="{{ route('clients.search') }}" data-session-id="{{ $session->id }}" data-show-client-details="{{ auth()->user()->can('clientes.ver') ? 'true' : 'false' }}" aria-labelledby="client-picker-title">
+        @if($editing ?? false)
+            <input type="hidden" name="customer_mode" value="{{ ($anonymousReceipt ?? false) ? 'occasional' : 'registered' }}">
+            @if($anonymousReceipt ?? false)
+                <div class="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">Este recibo pertenece a una compra ocasional y no está asociado a un perfil de cliente.</div>
+            @endif
+        @else
+            <fieldset class="grid gap-3 sm:grid-cols-2" aria-label="Tipo de compra">
+                <legend class="field-label mb-2">¿Registrar esta compra con un cliente?</legend>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
+                    <input class="mt-1" type="radio" name="customer_mode" value="registered" @checked(old('customer_mode', 'registered') === 'registered') required>
+                    <span><strong class="block">Usar cliente registrado</strong><span class="text-sm text-stone-600">Selecciona un cliente existente o registra uno nuevo.</span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
+                    <input class="mt-1" type="radio" name="customer_mode" value="occasional" @checked(old('customer_mode') === 'occasional') required>
+                    <span><strong class="block">Compra ocasional sin cliente</strong><span class="text-sm text-stone-600">Se guarda la compra y el movimiento de caja como “Cliente ocasional”, sin crear un perfil.</span></span>
+                </label>
+            </fieldset>
+        @endif
+
+        <section class="rounded-xl border border-stone-200 p-4 sm:p-5" data-client-picker data-search-url="{{ route('clients.search') }}" data-session-id="{{ $session->id }}" data-show-client-details="{{ auth()->user()->can('clientes.ver') ? 'true' : 'false' }}" aria-labelledby="client-picker-title" @if(($anonymousReceipt ?? false) || (!($editing ?? false) && old('customer_mode') === 'occasional')) hidden @endif>
             <div class="flex flex-wrap items-end justify-between gap-3"><label class="field-label min-w-56 flex-1" id="client-picker-title">Buscar cliente por nombre, CI o celular<input class="field-input" type="search" data-client-search autocomplete="off" placeholder="Escribe para buscar"></label><button class="button-secondary" type="button" data-open-client-modal>+ Nuevo cliente</button></div>
             <input type="hidden" name="client_id" value="{{ old('client_id', $selectedClient?->id) }}" data-client-id>
             <input type="hidden" name="customer_name" value="{{ $selectedClient?->fullName() ?? old('customer_name') }}" data-client-name>
