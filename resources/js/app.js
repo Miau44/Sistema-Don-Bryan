@@ -52,6 +52,12 @@ const displayLocalizedNumber = (canonical, keepDecimal = false) => {
     return whole + (fraction !== '' || keepDecimal ? `,${fraction}` : '');
 };
 
+const displayEditableDecimal = (canonical) => {
+    const [whole, fraction = ''] = String(canonical ?? '').split('.');
+    const significantFraction = fraction.replace(/0+$/, '');
+    return displayLocalizedNumber(significantFraction ? `${whole}.${significantFraction}` : whole);
+};
+
 const cursorAfterDigits = (value, digitCount, decimalWasBeforeCursor) => {
     let seenDigits = 0;
     let position = 0;
@@ -429,9 +435,9 @@ if (receiptForm) {
         if (button.dataset.itemAction === 'edit') {
             const item = state.items[index];
             state.editingIndex = index;
-            itemWeight.value = displayLocalizedNumber(item.weight_grams);
-            itemPurity.value = displayLocalizedNumber(item.gold_purity);
-            itemPrice.value = displayLocalizedNumber(item.price_per_gram);
+            itemWeight.value = displayEditableDecimal(item.weight_grams);
+            itemPurity.value = displayEditableDecimal(item.gold_purity);
+            itemPrice.value = displayEditableDecimal(item.price_per_gram);
             itemMaterial.value = item.material;
             [itemWeight, itemPurity, itemPrice].forEach((input) => previousNumberDisplay.set(input, input.value));
             addItemButton.textContent = 'Guardar cambios de la barra';
@@ -448,16 +454,19 @@ if (receiptForm) {
 
     try {
         const initial = JSON.parse(receiptForm.querySelector('[data-initial-items]')?.textContent ?? '[]');
-        state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity && item.price_per_gram).map((item) => ({
-            weight_grams: canonicalServerNumber(String(item.weight_grams), 6),
-            gold_purity: canonicalServerNumber(String(item.gold_purity), 6),
-            price_per_gram: (() => {
-                const canonical = canonicalServerNumber(String(item.price_per_gram), 6);
-                return canonical === null ? null : ((scaledInteger(canonical, 6) + 500_000n) / 1_000_000n).toString();
-            })(),
-            material: item.material ?? '',
-            subtotalCents: cashReceiptLineCents(String(item.weight_grams), String(item.price_per_gram)) ?? 0n,
-        })).filter((item) => item.weight_grams !== null && item.gold_purity !== null && item.price_per_gram !== null) : [];
+        state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity && item.price_per_gram).map((item) => {
+            const savedSubtotal = canonicalServerNumber(String(item.subtotal ?? ''), 2);
+            return {
+                weight_grams: canonicalServerNumber(String(item.weight_grams), 6),
+                gold_purity: canonicalServerNumber(String(item.gold_purity), 6),
+                price_per_gram: (() => {
+                    const canonical = canonicalServerNumber(String(item.price_per_gram), 6);
+                    return canonical === null ? null : ((scaledInteger(canonical, 6) + 500_000n) / 1_000_000n).toString();
+                })(),
+                material: item.material ?? '',
+                subtotalCents: savedSubtotal === null ? 0n : scaledInteger(savedSubtotal, 2),
+            };
+        }).filter((item) => item.weight_grams !== null && item.gold_purity !== null && item.price_per_gram !== null) : [];
     } catch (_) {
         state.items = [];
     }

@@ -68,6 +68,7 @@ class CashReceiptController extends Controller
             'weight_grams' => $item->weight_grams,
             'gold_purity' => $item->gold_purity,
             'price_per_gram' => $item->price_per_gram,
+            'subtotal' => $item->subtotal,
         ])->all();
 
         return view('cash-receipts.create', [
