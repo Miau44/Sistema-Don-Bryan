@@ -2,7 +2,7 @@
 @section('content')
 <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
     <div><p class="eyebrow">Caja y trabajadores</p><h1 class="page-title">Reporte diario</h1><p class="mt-2 text-sm text-stone-600">Las jornadas y movimientos operan en BOB.</p></div>
-    <span class="status-pill status-active">{{ now()->format('d/m/Y') }} · America/La_Paz</span>
+    <span class="status-pill status-active">Hoy · {{ now()->format('d/m/Y') }} · America/La_Paz</span>
 </div>
 @if($hasOpenSession)
     <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
