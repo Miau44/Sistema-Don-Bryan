@@ -31,6 +31,45 @@ class CashReceiptFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_thermal_printing_signs_qz_hash_for_authorized_receipt(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker);
+        $this->withoutVite();
+
+        $this->get(route('cash-receipts.print', [$session, $receipt]))
+            ->assertOk()
+            ->assertSee('data-direct-print', false)
+            ->assertSee('data-browser-print', false);
+
+        $certificateUrl = route('cash-receipts.print.certificate', [$session, $receipt]);
+        $signatureUrl = route('cash-receipts.print.signature', [$session, $receipt]);
+        $this->get($certificateUrl)->assertStatus(503);
+        $payload = json_encode(['call' => 'printers.find', 'params' => [], 'timestamp' => now()->valueOf()]);
+        $hash = hash('sha256', $payload);
+        $this->postJson($signatureUrl, ['request' => $hash, 'payload' => $payload])->assertStatus(503);
+
+        $keyOptions = ['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
+        $windowsConfig = dirname(PHP_BINARY).'/extras/ssl/openssl.cnf';
+        if (is_file($windowsConfig)) {
+            $keyOptions['config'] = $windowsConfig;
+        }
+        $key = openssl_pkey_new($keyOptions);
+        $this->assertNotFalse($key);
+        openssl_pkey_export($key, $privateKey, null, $keyOptions);
+        $publicKey = openssl_pkey_get_details($key)['key'];
+        config()->set('printing.qz_certificate_base64', base64_encode("-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----"));
+        config()->set('printing.qz_private_key_base64', base64_encode($privateKey));
+
+        $this->get($certificateUrl)->assertOk()->assertSee('BEGIN CERTIFICATE');
+        $signature = base64_decode($this->postJson($signatureUrl, ['request' => $hash, 'payload' => $payload])->assertOk()->getContent(), true);
+        $this->assertSame(1, openssl_verify($hash, $signature, $publicKey, OPENSSL_ALGO_SHA512));
+        $this->postJson($signatureUrl, ['request' => 'arbitrary JSON', 'payload' => $payload])->assertStatus(422);
+        $this->postJson($signatureUrl, ['request' => str_repeat('a', 64), 'payload' => $payload])->assertStatus(422);
+        $dangerousPayload = json_encode(['call' => 'file.write', 'params' => [], 'timestamp' => now()->valueOf()]);
+        $this->postJson($signatureUrl, ['request' => hash('sha256', $dangerousPayload), 'payload' => $dangerousPayload])->assertStatus(422);
+    }
+
     public function test_branch_pending_survives_three_days_and_payments_get_distinct_thermal_vouchers(): void
     {
         [$firstWorker, $dayOne] = $this->openSession('35000.00');

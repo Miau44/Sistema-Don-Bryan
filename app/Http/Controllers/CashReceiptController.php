@@ -244,6 +244,49 @@ class CashReceiptController extends Controller
         return view('cash-receipts.thermal', ['receipt' => $cashReceipt]);
     }
 
+    public function printCertificate(CashSession $cashSession, CashReceipt $cashReceipt)
+    {
+        $this->authorizeReceipt($cashSession, $cashReceipt);
+        $certificate = base64_decode((string) config('printing.qz_certificate_base64'), true);
+        abort_unless($certificate && str_contains($certificate, 'BEGIN CERTIFICATE'), 503, 'La firma de impresión directa no está configurada.');
+
+        return response($certificate, 200, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store']);
+    }
+
+    public function printSignature(Request $request, CashSession $cashSession, CashReceipt $cashReceipt)
+    {
+        $this->authorizeReceipt($cashSession, $cashReceipt);
+        $data = $request->validate([
+            'request' => ['required', 'string', 'size:64', 'regex:/\A[a-fA-F0-9]{64}\z/'],
+            'payload' => ['required', 'string', 'max:250000'],
+        ]);
+        abort_unless(hash_equals(hash('sha256', $data['payload']), strtolower($data['request'])), 422);
+        $message = json_decode($data['payload'], true);
+        abort_unless(is_array($message) && in_array($message['call'] ?? null, ['printers.find', 'print'], true), 422);
+        if ($message['call'] === 'print') {
+            $params = $message['params'] ?? null;
+            abort_unless(is_array($params) && is_string($params['printer'] ?? null) && is_array($params['data'] ?? null), 422);
+            $items = $params['data'];
+            $isReceipt = count($items) === 2 && collect($items)->every(fn ($item) => is_array($item)
+                && ($item['type'] ?? null) === 'pixel'
+                && ($item['format'] ?? null) === 'html'
+                && ($item['flavor'] ?? null) === 'plain'
+                && is_string($item['data'] ?? null));
+            $isCut = count($items) === 1 && is_array($items[0])
+                && ($items[0]['type'] ?? null) === 'raw'
+                && ($items[0]['format'] ?? null) === 'command'
+                && ($items[0]['flavor'] ?? null) === 'hex'
+                && ($items[0]['data'] ?? null) === '1D5600';
+            abort_unless($isReceipt || $isCut, 422);
+        }
+        $privateKeyPem = base64_decode((string) config('printing.qz_private_key_base64'), true);
+        $privateKey = $privateKeyPem ? openssl_pkey_get_private($privateKeyPem) : false;
+        abort_unless($privateKey, 503, 'La firma de impresión directa no está configurada.');
+        abort_unless(openssl_sign($data['request'], $signature, $privateKey, OPENSSL_ALGO_SHA512), 503);
+
+        return response(base64_encode($signature), 200, ['Content-Type' => 'text/plain; charset=utf-8', 'Cache-Control' => 'no-store']);
+    }
+
     public function printPayment(CashSession $cashSession, CashReceipt $cashReceipt, CashReceiptPayment $cashReceiptPayment): View
     {
         $this->authorizeReceipt($cashSession, $cashReceipt);

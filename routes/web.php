@@ -73,6 +73,8 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::post('/gerencia/recibos/{cashReceipt}/pago-directo', [CashReceiptController::class, 'storeManagementDirectPayment'])->whereNumber('cashReceipt')->middleware('can:recibos.pago_directo')->name('cash-receipts.management-payment.store');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/pdf', [CashReceiptController::class, 'pdf'])->whereNumber('cashReceipt')->name('cash-receipts.pdf');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/imprimir', [CashReceiptController::class, 'print'])->whereNumber('cashReceipt')->name('cash-receipts.print');
+    Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/imprimir/certificado', [CashReceiptController::class, 'printCertificate'])->whereNumber('cashReceipt')->name('cash-receipts.print.certificate');
+    Route::post('/jornadas/{cashSession}/recibos/{cashReceipt}/imprimir/firmar', [CashReceiptController::class, 'printSignature'])->whereNumber('cashReceipt')->middleware('throttle:30,1')->name('cash-receipts.print.signature');
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/pagos/{cashReceiptPayment}/imprimir', [CashReceiptController::class, 'printPayment'])->whereNumber('cashReceipt')->whereNumber('cashReceiptPayment')->name('cash-receipts.payments.print');
     Route::get('/gerencia/saldos', CashOverviewController::class)->name('cash-overview.index');
     Route::get('/gerencia/reporte-diario', CashDailyReportController::class)->name('cash-sessions.global-report')->middleware('can:cajas.ver_todas');

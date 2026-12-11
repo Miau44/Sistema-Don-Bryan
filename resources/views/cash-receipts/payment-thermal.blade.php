@@ -3,13 +3,24 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Comprobante de abono</title>
-    <style>
+    @vite('resources/js/thermal-print.js')
+    <style data-receipt-style>
         @page { size: 80mm auto; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; background: #fff; color: #111; font: 10px/1.35 "Courier New", monospace; }
-        .toolbar { padding: 12px; font: 14px Arial, sans-serif; }
-        .toolbar button { padding: 10px 16px; cursor: pointer; }
+        .toolbar { padding: 12px; font: 14px Arial, sans-serif; max-width: 900px; margin: 0 auto; }
+        .toolbar-actions, .toolbar-settings { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin-bottom: 8px; }
+        .toolbar button, .toolbar select, .toolbar input[type="number"] { padding: 9px 12px; font: inherit; border: 1px solid #94a3b8; border-radius: 5px; background: #fff; }
+        .toolbar button { cursor: pointer; }
+        .toolbar button.primary { background: #1e293b; color: #fff; border-color: #1e293b; font-weight: bold; }
+        .toolbar button:disabled { opacity: .6; cursor: not-allowed; }
+        .toolbar label { display: grid; gap: 4px; }
+        .toolbar .cut-setting { display: flex; align-items: center; min-height: 40px; }
+        .toolbar input[type="number"] { width: 95px; }
+        .toolbar-hint, .toolbar-status { margin: 5px 0; color: #334155; }
+        .toolbar-status[data-error="true"] { color: #b91c1c; font-weight: bold; }
         .slip { width: 72mm; margin: 0 auto; padding: 4mm 1mm 7mm; }
         h1 { margin: 0 0 3mm; text-align: center; font-size: 13px; letter-spacing: .5px; }
         .copy { margin: -2mm 0 3mm; text-align: center; font-size: 9px; }
@@ -25,7 +36,7 @@
     </style>
 </head>
 <body>
-<div class="toolbar"><button type="button" onclick="window.print()">Imprimir 2 copias</button> <span>Rollo térmico de 80 mm</span></div>
+@include('cash-receipts.thermal-toolbar', ['receiptCode' => $voucherCode])
 @foreach(['CLIENTE', 'REGISTRO / ARCHIVO'] as $index => $copy)
     <article class="slip {{ $index === 1 ? 'second' : '' }}">
         <h1>COMPROBANTE DE ABONO</h1>
