@@ -3,7 +3,7 @@
 <div class="mb-6">
     <a class="button-secondary mb-3 gap-2" href="{{ route('cash-sessions.show', $session) }}"><span aria-hidden="true">←</span><span>Reporte diario</span></a>
     <h1 class="page-title mt-2">{{ $editing ?? false ? 'Editar recibo '.$receipt->identifier->code : 'Nueva compra de oro' }}</h1>
-    <p class="mt-2 text-sm text-stone-600">{{ ($editing ?? false) ? 'Actualiza el cliente o las barras, o agrega un monto al total final. Explica el motivo; los datos anteriores quedan en el historial.' : 'Registra una o varias barras en un solo recibo. El subtotal de cada barra se calcula como peso × precio por gramo; la ley se conserva como dato informativo.' }}</p>
+    <p class="mt-2 text-sm text-stone-600">{{ ($editing ?? false) ? 'Actualiza el cliente o registra el pago del saldo pendiente. El detalle de barras y el monto total se conservan.' : 'Registra una o varias barras en un solo recibo. El subtotal de cada barra se calcula como peso × precio por gramo; la ley se conserva como dato informativo.' }}</p>
 </div>
 
 <section class="form-card cash-receipt-card cash-receipt-page w-full">
@@ -67,6 +67,7 @@
             <p class="mt-2 text-sm text-rose-700" data-client-selection-error role="alert" hidden>Selecciona un cliente activo antes de confirmar la compra.</p>
         </section>
 
+        @if(!($editing ?? false))
         <section class="rounded-xl border border-stone-200 p-4" aria-labelledby="item-entry-title">
             <h2 id="item-entry-title" class="text-lg font-semibold">Barra de oro</h2>
             <div class="mt-4 grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -98,24 +99,17 @@
                     </tbody>
                 </table>
             </div>
-            <div data-cash-receipt-item-inputs></div>
         </section>
-
-        @if($editing ?? false)
-            <label class="field-label">Monto adicional que sumarás al total final (Bs)
-                <input class="field-input mt-1 max-w-sm" type="text" inputmode="numeric" data-format-number="0" name="amount_added" value="{{ old('amount_added', '0') }}" required>
-                <span class="field-help">Ingresa un monto entero en bolivianos, por ejemplo 10 o 50. Ya hay Bs {{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($manualAdjustmentCents ?? 0)) }} acumulados. Ingresa 0 si no agregarás más; el pago que selecciones decide cuánto sale ahora de caja.</span>
-                @error('amount_added')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
-            </label>
+            <div data-cash-receipt-item-inputs></div>
         @endif
 
         <fieldset class="field-label cash-receipt-payment">
-            <legend>{{ ($editing ?? false) ? '¿Pagarás saldo adicional al cliente ahora?' : '¿Cuánto dinero entregarás al cliente?' }}</legend>
+            <legend>{{ ($editing ?? false) ? '¿Pagarás el saldo pendiente al cliente ahora?' : '¿Cuánto dinero entregarás al cliente?' }}</legend>
             <p class="mb-3 text-sm font-normal text-stone-600">{{ ($editing ?? false) ? 'Solo el dinero que entregues ahora se registrará como egreso. Lo que no pagues seguirá como pendiente.' : 'Elige una opción. La compra se registra por el valor total de todas sus barras.' }}</p>
             <div class="grid min-w-0 gap-3 md:grid-cols-3">
                 <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
                     <input class="mt-1" type="radio" name="payment_option" value="full" @checked(old('payment_option', ($editing ?? false) ? 'none' : '') === 'full') required>
-                    <span class="min-w-0 break-words"><strong class="block">{{ ($editing ?? false) ? 'Pagar todo el saldo pendiente' : 'Pagar toda la compra' }}</strong><span class="text-sm text-stone-600">{{ ($editing ?? false) ? 'Entregarás todo el saldo restante después del cambio.' : 'Entregarás el valor completo ahora.' }}</span></span>
+                    <span class="min-w-0 break-words"><strong class="block">{{ ($editing ?? false) ? 'Pagar todo el saldo pendiente' : 'Pagar toda la compra' }}</strong><span class="text-sm text-stone-600">{{ ($editing ?? false) ? 'Entregarás todo el saldo restante.' : 'Entregarás el valor completo ahora.' }}</span></span>
                 </label>
                 <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
                     <input class="mt-1" type="radio" name="payment_option" value="partial" @checked(old('payment_option', ($editing ?? false) ? 'none' : '') === 'partial') required>
@@ -147,14 +141,10 @@
         <section class="cash-receipt-summary grid min-w-0 gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite">
             <p>Número de barras: <strong data-total-item-count>0</strong></p>
             <p>Peso total acumulado: <strong><span data-total-weight>0,00</span> g</strong></p>
-            @if($editing ?? false)
-                <p>Monto agregado ahora: <strong>Bs <span data-current-adjustment>0</span></strong></p>
-                <p>Ajustes adicionales acumulados: <strong>Bs <span data-total-adjustment>{{ \App\Services\MoneyAmount::localized(\App\Services\MoneyAmount::fromCents($manualAdjustmentCents ?? 0)) }}</span></strong></p>
-            @endif
             <p>Valor total de la compra: <strong>Bs <span id="subtotal-preview">0</span></strong></p>
             <p>Dinero disponible en caja: <strong>Bs <span data-cash-available>{{ \App\Services\MoneyAmount::localized($cashAvailable) }}</span></strong></p>
-            <p>{{ ($editing ?? false) ? 'Pago adicional ahora' : 'Pago inicial' }}: <strong>Bs <span id="initial-preview">0</span></strong></p>
-            <p>{{ ($editing ?? false) ? 'Pendiente después del cambio' : 'Saldo pendiente' }}: <strong>Bs <span id="remaining-preview">0</span></strong></p>
+            <p>{{ ($editing ?? false) ? 'Pago ahora' : 'Pago inicial' }}: <strong>Bs <span id="initial-preview">0</span></strong></p>
+            <p>Saldo pendiente: <strong>Bs <span id="remaining-preview">0</span></strong></p>
         </section>
 
         <div class="flex flex-wrap gap-3">

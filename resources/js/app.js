@@ -287,10 +287,11 @@ if (receiptForm) {
     receiptForm.__cashReceiptItems = state;
 
     const showItemError = (message = '') => {
+        if (!itemError) return;
         itemError.textContent = message;
         itemError.hidden = message === '';
     };
-    const draftHasValue = () => [itemWeight, itemPurity, itemPrice].some((input) => input.value.trim() !== '') || itemMaterial.value !== '';
+    const draftHasValue = () => [itemWeight, itemPurity, itemPrice].some((input) => input && input.value.trim() !== '') || (itemMaterial?.value ?? '') !== '';
     const clearItemDraft = () => {
         [itemWeight, itemPurity, itemPrice].forEach((input) => {
             input.value = '';
@@ -317,6 +318,10 @@ if (receiptForm) {
         });
     };
     const renderItems = () => {
+        if (!itemsBody) {
+            updateCashReceiptPreview(receiptForm);
+            return;
+        }
         itemsBody.replaceChildren();
         if (state.items.length === 0) {
             const row = document.createElement('tr');
@@ -427,8 +432,8 @@ if (receiptForm) {
         return true;
     };
 
-    addItemButton.addEventListener('click', saveItem);
-    itemsBody.addEventListener('click', (event) => {
+    addItemButton?.addEventListener('click', saveItem);
+    itemsBody?.addEventListener('click', (event) => {
         const button = event.target.closest('[data-item-action]');
         if (!button) return;
         const index = Number(button.dataset.itemIndex);
@@ -500,7 +505,7 @@ if (receiptForm) {
         if (draftHasValue() && !saveItem()) return false;
         if (state.items.length === 0) {
             showItemError('Agrega al menos una barra antes de confirmar la compra.');
-            itemWeight.focus();
+            itemWeight?.focus();
             return false;
         }
         showItemError();
