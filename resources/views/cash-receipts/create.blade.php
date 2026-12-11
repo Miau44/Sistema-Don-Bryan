@@ -44,15 +44,22 @@
                 </label>
                 <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
                     <input class="mt-1" type="radio" name="customer_mode" value="occasional" @checked(old('customer_mode') === 'occasional') required>
-                    <span><strong class="block">Compra ocasional sin cliente</strong><span class="text-sm text-stone-600">Se guarda la compra y el movimiento de caja como “Cliente ocasional”, sin crear un perfil.</span></span>
+                    <span><strong class="block">Compra ocasional sin cliente</strong><span class="text-sm text-stone-600">Guarda el nombre en el recibo sin crear un perfil de cliente.</span></span>
                 </label>
             </fieldset>
+            <section class="rounded-xl border border-stone-200 p-4" data-occasional-customer hidden>
+                <label class="field-label">Nombre del cliente
+                    <input class="field-input mt-1" type="text" name="customer_name" value="{{ old('customer_name') }}" maxlength="160" autocomplete="name" data-occasional-name disabled>
+                    <span class="field-help">El nombre aparecerá en el recibo y los reportes. No se creará un perfil en Clientes.</span>
+                    @error('customer_name')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
+                </label>
+            </section>
         @endif
 
         <section class="rounded-xl border border-stone-200 p-4 sm:p-5" data-client-picker data-search-url="{{ route('clients.search') }}" data-session-id="{{ $session->id }}" data-show-client-details="{{ auth()->user()->can('clientes.ver') ? 'true' : 'false' }}" aria-labelledby="client-picker-title" @if(($anonymousReceipt ?? false) || (!($editing ?? false) && old('customer_mode') === 'occasional')) hidden @endif>
             <div class="flex flex-wrap items-end justify-between gap-3"><label class="field-label min-w-56 flex-1" id="client-picker-title">Buscar cliente por nombre, CI o celular<input class="field-input" type="search" data-client-search autocomplete="off" placeholder="Escribe para buscar"></label><button class="button-secondary" type="button" data-open-client-modal>+ Nuevo cliente</button></div>
             <input type="hidden" name="client_id" value="{{ old('client_id', $selectedClient?->id) }}" data-client-id>
-            <input type="hidden" name="customer_name" value="{{ $selectedClient?->fullName() ?? old('customer_name') }}" data-client-name>
+            <input type="hidden" value="{{ $selectedClient?->fullName() ?? old('customer_name') }}" data-client-name>
             <input type="hidden" name="origin" value="{{ auth()->user()->can('clientes.ver') && $selectedClient ? $selectedClient->municipality.', '.$selectedClient->department : (auth()->user()->can('clientes.ver') ? old('origin') : '') }}" data-client-origin>
             <script type="application/json" data-selected-client>@json($selectedClientPayload)</script>
             <ul class="mt-3 grid gap-2" data-client-results aria-live="polite"><li class="text-sm text-stone-500">Escribe al menos dos caracteres para buscar.</li></ul>

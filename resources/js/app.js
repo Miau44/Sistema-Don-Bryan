@@ -256,13 +256,23 @@ if (receiptForm) {
     const addItemButton = receiptForm.querySelector('[data-add-receipt-item]');
     const clientPickerSection = receiptForm.querySelector('[data-client-picker]');
     const clientSelectionError = receiptForm.querySelector('[data-client-selection-error]');
+    const registeredClientFields = clientPickerSection?.querySelectorAll('[data-client-id], [data-client-name], [data-client-origin]') ?? [];
+    const occasionalCustomerSection = receiptForm.querySelector('[data-occasional-customer]');
+    const occasionalCustomerName = receiptForm.querySelector('[data-occasional-name]');
     const customerModeRadios = receiptForm.querySelectorAll('[name="customer_mode"]');
     const isOccasionalPurchase = () => receiptForm.dataset.anonymousCustomer === 'true'
         || receiptForm.querySelector('[name="customer_mode"]:checked')?.value === 'occasional'
         || receiptForm.querySelector('[name="customer_mode"]')?.value === 'occasional';
     const updateCustomerMode = () => {
         const occasional = isOccasionalPurchase();
+        const showOccasionalCustomer = occasional && receiptForm.dataset.editing !== 'true';
         if (clientPickerSection) clientPickerSection.hidden = occasional;
+        registeredClientFields.forEach((field) => { field.disabled = occasional; });
+        if (occasionalCustomerSection) occasionalCustomerSection.hidden = !showOccasionalCustomer;
+        if (occasionalCustomerName) {
+            occasionalCustomerName.disabled = !showOccasionalCustomer;
+            occasionalCustomerName.required = showOccasionalCustomer;
+        }
         if (occasional && clientSelectionError) clientSelectionError.hidden = true;
     };
     customerModeRadios.forEach((radio) => radio.addEventListener('change', updateCustomerMode));
