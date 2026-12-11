@@ -3,9 +3,9 @@
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
     <div>
         @can('view', $session)
-            <a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a>
+            <a class="button-secondary mb-3 gap-2" href="{{ route('cash-sessions.show', $session) }}"><span aria-hidden="true">←</span><span>Reporte diario</span></a>
         @else
-            <a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.index') }}">← Volver a jornadas</a>
+            <a class="button-secondary mb-3 gap-2" href="{{ route('cash-sessions.index') }}"><span aria-hidden="true">←</span><span>Volver a jornadas</span></a>
         @endcan
         <h1 class="page-title mt-2">Recibo {{ $receipt->identifier->code }}</h1>
     </div>

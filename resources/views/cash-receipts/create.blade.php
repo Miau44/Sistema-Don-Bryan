@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('content')
 <div class="mb-6">
-    <a class="text-sm text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">← Reporte diario</a>
+    <a class="button-secondary mb-3 gap-2" href="{{ route('cash-sessions.show', $session) }}"><span aria-hidden="true">←</span><span>Reporte diario</span></a>
     <h1 class="page-title mt-2">{{ $editing ?? false ? 'Editar recibo '.$receipt->identifier->code : 'Nueva compra de oro' }}</h1>
     <p class="mt-2 text-sm text-stone-600">{{ ($editing ?? false) ? 'Actualiza el cliente o las barras, o agrega un monto al total final. Explica el motivo; los datos anteriores quedan en el historial.' : 'Registra una o varias barras en un solo recibo. El subtotal de cada barra se calcula como peso × precio por gramo; la ley se conserva como dato informativo.' }}</p>
 </div>
