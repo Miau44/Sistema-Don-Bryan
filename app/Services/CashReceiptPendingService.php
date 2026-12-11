@@ -78,13 +78,17 @@ class CashReceiptPendingService
     /**
      * @return array{receipts: \Illuminate\Support\Collection<int, CashReceipt>, pending_receipts: \Illuminate\Support\Collection<int, CashReceipt>, count: int, amount: string, paid_amount: string}
      */
-    public function snapshotForBranch(CashSession $session, Carbon $cutoff): array
+    public function snapshotForBranch(CashSession $session, Carbon $cutoff, bool $includePreviousDays = false): array
     {
         $receipts = CashReceipt::query()
             ->where('operation_type', 'purchase')
             ->where('currency_code', 'BOB')
             ->where('cash_receipts.created_at', '<=', $cutoff)
             ->whereHas('cashSession.cashDrawer', fn (Builder $query) => $query->where('branch_id', $session->cashDrawer->branch_id))
+            ->when(! $includePreviousDays, fn (Builder $query) => $query->whereHas(
+                'cashSession',
+                fn (Builder $cashSessionQuery) => $cashSessionQuery->whereDate('work_date', $session->work_date),
+            ))
             ->with([
                 'identifier',
                 'cashSession.cashDrawer.branch',

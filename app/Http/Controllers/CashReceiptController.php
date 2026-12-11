@@ -185,6 +185,7 @@ class CashReceiptController extends Controller
     {
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open', 404);
+        $this->authorizePendingReceiptDay($cashSession, $cashReceipt);
         $data = $request->validate([
             'amount' => ['required', 'string', 'regex:/^\d{1,16}$/'],
             'idempotency_key' => ['required', 'uuid'],
@@ -261,6 +262,7 @@ class CashReceiptController extends Controller
     private function authorizeReceipt(CashSession $cashSession, CashReceipt $cashReceipt): void
     {
         abort_unless((int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
+        $this->authorizePendingReceiptVisibility($cashSession, $cashReceipt);
         if (Gate::allows('view', $cashSession)) {
             return;
         }
@@ -268,5 +270,46 @@ class CashReceiptController extends Controller
         $user = auth()->user();
         abort_unless($user->hasPermission('cajas.ver_asignada')
             && $user->assignedCashDrawers()->where('branch_id', $cashSession->cashDrawer->branch_id)->exists(), 403);
+    }
+
+    private function authorizePendingReceiptVisibility(CashSession $cashSession, CashReceipt $cashReceipt): void
+    {
+        $user = auth()->user();
+        if ($user->hasPermission('cajas.ver_todas') || ! $this->isPendingPurchase($cashReceipt)) {
+            return;
+        }
+
+        $paymentSession = CashSession::query()
+            ->whereHas('cashDrawer', fn ($query) => $query->where('branch_id', $cashSession->cashDrawer->branch_id))
+            ->where('user_id', $user->id)
+            ->where('status', 'open')
+            ->first();
+
+        if ($paymentSession) {
+            $receiptSession = $cashReceipt->cashSession()->firstOrFail();
+            abort_unless($receiptSession->work_date->isSameDay($paymentSession->work_date), 403);
+
+            return;
+        }
+
+        abort_unless($cashSession->status === 'open', 403);
+    }
+
+    private function authorizePendingReceiptDay(CashSession $paymentSession, CashReceipt $cashReceipt): void
+    {
+        $user = auth()->user();
+        if ($user->hasPermission('cajas.ver_todas') || ! $this->isPendingPurchase($cashReceipt)) {
+            return;
+        }
+
+        $receiptSession = $cashReceipt->cashSession()->firstOrFail();
+        abort_unless($receiptSession->work_date->isSameDay($paymentSession->work_date), 403);
+    }
+
+    private function isPendingPurchase(CashReceipt $cashReceipt): bool
+    {
+        return $cashReceipt->operation_type === 'purchase'
+            && $cashReceipt->currency_code === 'BOB'
+            && MoneyAmount::toCents($cashReceipt->remaining_amount) > 0;
     }
 }

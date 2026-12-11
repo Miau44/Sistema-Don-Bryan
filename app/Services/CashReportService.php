@@ -140,7 +140,8 @@ class CashReportService
         $criticalCents = MoneyAmount::toCents((string) ($branch->cash_critical_threshold ?? '100.00'));
         $warningCents = MoneyAmount::toCents((string) ($branch->cash_warning_threshold ?? '500.00'));
         $cashStatus = $availableCents <= $criticalCents ? 'critical' : ($availableCents <= $warningCents ? 'low' : 'sufficient');
-        $pendingSnapshot = $this->pendingReceipts->snapshotForBranch($session, $cutoff);
+        $includePreviousDays = auth()->user()?->hasPermission('cajas.ver_todas') ?? false;
+        $pendingSnapshot = $this->pendingReceipts->snapshotForBranch($session, $cutoff, $includePreviousDays);
         $controlReceipts = match ($paymentFilter) {
             'paid' => $pendingSnapshot['receipts']->reject(fn (CashReceipt $receipt) => MoneyAmount::toCents($receipt->remaining_amount) > 0)->values(),
             'all' => $pendingSnapshot['receipts'],
