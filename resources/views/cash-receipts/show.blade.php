@@ -19,7 +19,7 @@
     <dl class="mt-6 grid gap-4 sm:grid-cols-2">
         <div><dt class="stat-label">Código</dt><dd class="font-semibold">{{ $receipt->identifier->code }}</dd></div>
         <div><dt class="stat-label">Fecha y hora</dt><dd>{{ $receipt->created_at->format('d/m/Y H:i') }}</dd></div>
-        <div><dt class="stat-label">Cliente</dt><dd>{{ $receipt->customer_name }} @if($receipt->client_id)<a class="ml-2 text-sm text-orange-700 underline" href="{{ route('clients.show', $receipt->client_id) }}">Ver perfil</a>@endif</dd></div>
+        <div><dt class="stat-label">Cliente</dt><dd>{{ $receipt->customer_name }} @if($receipt->client_id && auth()->user()->can('clientes.ver'))<a class="ml-2 text-sm text-orange-700 underline" href="{{ route('clients.show', $receipt->client_id) }}">Ver perfil</a>@endif</dd></div>
         <div><dt class="stat-label">Procedencia</dt><dd>{{ $receipt->origin }}</dd></div>
         <div><dt class="stat-label">Sucursal / caja</dt><dd>{{ $session->branch_name_snapshot }} · {{ $session->cash_drawer_name_snapshot }}</dd></div>
         <div><dt class="stat-label">Responsable</dt><dd>{{ $receipt->recordedBy->name }}</dd></div>
