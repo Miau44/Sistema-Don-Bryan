@@ -11,7 +11,7 @@
     </div>
     <div class="flex flex-wrap gap-2">@can('operate', $session)@if($session->status === 'open')<a class="button-secondary" href="{{ route('cash-receipts.edit', [$session, $receipt]) }}">Editar recibo</a>@endif @endcan @if($receipt->operation_type === 'purchase' && $receipt->currency_code === 'BOB')<a class="button-primary" href="{{ route('cash-receipts.print', [$session, $receipt]) }}">Imprimir 2 copias · térmica 80 mm</a>@endif<a class="button-secondary" href="{{ route('cash-receipts.pdf', [$session, $receipt]) }}">Descargar PDF</a></div>
 </div>
-<article class="report-screen max-w-3xl">
+<article class="report-screen receipt-detail-screen">
     @php($latestEditData = $receipt->edits->first()?->after_data ?? [])
     @php($manualAdjustmentTotal = $latestEditData['manual_adjustment_total'] ?? '0.00')
     <p class="eyebrow">Compra de oro · comprobante interno, no es factura fiscal</p>
@@ -39,7 +39,7 @@
     <section class="mt-8">
         <h3 class="text-lg font-semibold">Detalle de barras de oro</h3>
         <div class="mt-3 overflow-x-auto">
-            <table class="report-table">
+            <table class="report-table receipt-detail-table">
                 <thead><tr><th>Barra</th><th>Material</th><th>Peso (g)</th><th>Ley (%)</th><th>Precio/g (Bs)</th><th>Subtotal (Bs)</th></tr></thead>
                 <tbody>
                     @foreach($receipt->items as $item)
@@ -63,7 +63,7 @@
         <h3 class="text-lg font-semibold">Historial de ediciones</h3>
         <p class="mt-1 text-sm text-stone-600">Cada cambio conserva el motivo, la fecha y hora, los montos y los datos anteriores del recibo.</p>
         <div class="mt-3 overflow-x-auto">
-            <table class="report-table">
+            <table class="report-table receipt-detail-table">
                 <thead><tr><th>Fecha</th><th>Hora</th><th>Responsable</th><th>Motivo</th><th>Total anterior (Bs)</th><th>Nuevo total (Bs)</th><th>Cambio total (Bs)</th><th>Monto agregado en esta edición (Bs)</th><th>Pago adicional / movimiento</th></tr></thead>
                 <tbody>
                     @forelse($receipt->edits as $edit)
@@ -97,7 +97,7 @@
     <section class="mt-8">
         <h3 class="text-lg font-semibold">Pagos registrados</h3>
         <div class="mt-3 overflow-x-auto">
-            <table class="report-table">
+            <table class="report-table receipt-detail-table">
                 <thead><tr><th>Tipo</th><th>Fecha y hora</th><th>Importe (Bs)</th><th>Responsable</th><th>Jornada</th><th>Movimiento</th><th>Comprobante</th></tr></thead>
                 <tbody>
                     @forelse($receipt->payments as $payment)

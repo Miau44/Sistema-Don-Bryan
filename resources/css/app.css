@@ -151,6 +151,12 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-orange);
 .report-table td { @apply border-t px-2 py-2 align-top tabular-nums; border-color: #E2E8F0; }
 .report-table .empty-cell { @apply py-8 text-center text-slate-500; }
 .report-table .difference { @apply font-bold text-rose-800; }
+.receipt-detail-screen { width: 100%; max-width: none; min-width: 0; }
+.receipt-detail-screen .overflow-x-auto { min-width: 0; }
+.receipt-detail-table { width: 100%; min-width: 0; table-layout: fixed; }
+.receipt-detail-table th, .receipt-detail-table td { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.receipt-detail-table th { padding-inline: 5px; font-size: 11px; line-height: 1.3; }
+.receipt-detail-table td { padding-inline: 5px; font-size: 12px; line-height: 1.35; }
 .cash-receipt-card, .cash-receipt-card * { box-sizing: border-box; }
 .cash-receipt-card { width: 100%; min-width: 0; }
 .cash-receipt-card .cash-receipt-form,
