@@ -6,7 +6,13 @@
 </div>
 @if($hasOpenSession)
     <div class="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
-        Tienes una jornada abierta. Revísala y ciérrala antes de iniciar otra en tu sucursal asignada.
+        @if($openSessionStartedAt?->isYesterday())
+            La jornada iniciada ayer a las {{ $openSessionStartedAt->format('H:i') }} sigue abierta y no se registró su cierre. Ciérrala antes de iniciar otra jornada.
+        @elseif($openSessionStartedAt && $openSessionStartedAt->toDateString() < today('America/La_Paz')->toDateString())
+            La jornada iniciada el {{ $openSessionStartedAt->format('d/m/Y H:i') }} sigue abierta y no se registró su cierre. Ciérrala antes de iniciar otra jornada.
+        @else
+            Tienes una jornada abierta, iniciada hoy a las {{ $openSessionStartedAt?->format('H:i') }}. Ciérrala antes de iniciar otra jornada.
+        @endif
     </div>
 @endif
 @if($availableDrawers->isNotEmpty())
@@ -66,7 +72,7 @@
         <thead class="bg-stone-50 text-xs uppercase tracking-wide text-stone-500"><tr><th class="px-5 py-3">Fecha</th><th class="px-5 py-3">Sucursal y caja</th><th class="px-5 py-3">Trabajador</th><th class="px-5 py-3">Estado</th><th class="px-5 py-3"></th></tr></thead>
         <tbody class="divide-y divide-stone-100">
             @forelse($sessions as $session)
-                <tr><td class="whitespace-nowrap px-5 py-4">{{ $session->work_date->format('d/m/Y') }}</td><td class="px-5 py-4">{{ $session->branch_code_snapshot }} · {{ $session->cash_drawer_name_snapshot }}</td><td class="px-5 py-4">{{ $session->user->name }}</td><td class="px-5 py-4"><span class="status-pill {{ $session->status === 'open' ? 'status-active' : 'status-inactive' }}">{{ $session->status === 'open' ? 'Abierta' : 'Cerrada' }}</span></td><td class="px-5 py-4 text-right"><a class="text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">Ver reporte</a></td></tr>
+                <tr><td class="whitespace-nowrap px-5 py-4">{{ $session->opened_at->copy()->timezone('America/La_Paz')->format('d/m/Y') }}</td><td class="px-5 py-4">{{ $session->branch_code_snapshot }} · {{ $session->cash_drawer_name_snapshot }}</td><td class="px-5 py-4">{{ $session->user->name }}</td><td class="px-5 py-4"><span class="status-pill {{ $session->status === 'open' ? 'status-active' : 'status-inactive' }}">{{ $session->status === 'open' ? 'Abierta' : 'Cerrada' }}</span></td><td class="px-5 py-4 text-right"><a class="text-orange-700 hover:underline" href="{{ route('cash-sessions.show', $session) }}">Ver reporte</a></td></tr>
             @empty
                 <tr><td class="px-5 py-8 text-center text-stone-500" colspan="5">Todavía no hay jornadas registradas para tu acceso.</td></tr>
             @endforelse

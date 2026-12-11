@@ -74,7 +74,8 @@ class CashSessionService
                 throw ValidationException::withMessages(['cash_drawer_id' => 'La caja ya tiene una jornada abierta.']);
             }
 
-            $workDate = now()->toDateString();
+            $openedAt = now('America/La_Paz');
+            $workDate = $openedAt->toDateString();
             $todaySession = CashSession::query()
                 ->where('cash_drawer_id', $drawer->id)
                 ->where('work_date', $workDate)
@@ -103,7 +104,7 @@ class CashSessionService
                 'work_date' => $workDate,
                 'status' => 'open',
                 'opening_idempotency_key' => $idempotencyKey,
-                'opened_at' => now(),
+                'opened_at' => $openedAt,
             ]);
 
             $bob = $drawer->currencies()->where('currencies.code', 'BOB')->where('currencies.is_active', true)->exists();

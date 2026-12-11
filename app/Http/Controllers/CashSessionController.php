@@ -33,10 +33,13 @@ class CashSessionController extends Controller
         Gate::authorize('viewAny', CashSession::class);
         $user = auth()->user();
         $canViewAllSessions = $user->hasPermission('cajas.ver_todas');
-        $hasOpenSession = CashSession::query()
+        $openSession = CashSession::query()
             ->where('user_id', $user->id)
             ->where('status', 'open')
-            ->exists();
+            ->orderByDesc('opened_at')
+            ->first();
+        $hasOpenSession = $openSession !== null;
+        $openSessionStartedAt = $openSession?->opened_at?->copy()->timezone('America/La_Paz');
         $sessions = CashSession::query()
             ->with(['cashDrawer.branch', 'user', 'closedBy'])
             ->when(! $canViewAllSessions, fn ($query) => $query->where('status', 'open'))
@@ -88,6 +91,7 @@ class CashSessionController extends Controller
             'canViewAllSessions' => $canViewAllSessions,
             'availableDrawers' => $availableDrawers,
             'hasOpenSession' => $hasOpenSession,
+            'openSessionStartedAt' => $openSessionStartedAt,
             'openingKeys' => $availableDrawers->mapWithKeys(fn (CashDrawer $drawer) => [$drawer->id => (string) Str::uuid()]),
             'openingContexts' => $openingContexts,
         ]);
