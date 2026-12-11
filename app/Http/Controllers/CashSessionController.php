@@ -39,11 +39,7 @@ class CashSessionController extends Controller
             ->exists();
         $sessions = CashSession::query()
             ->with(['cashDrawer.branch', 'user', 'closedBy'])
-            ->when(! $canViewAllSessions, fn ($query) => $query->where(function ($query): void {
-                $query->whereDate('work_date', today())
-                    ->orWhere('status', 'open')
-                    ->orWhereDate('closed_at', today());
-            }))
+            ->when(! $canViewAllSessions, fn ($query) => $query->where('status', 'open'))
             ->when(! $canViewAllSessions, fn ($query) => $query->where(function ($query) use ($user): void {
                 $query->whereIn('cash_drawer_id', $user->assignedCashDrawers()->select('cash_drawers.id'))
                     ->orWhere('user_id', $user->id);
@@ -317,7 +313,7 @@ class CashSessionController extends Controller
             $request->boolean('confirm_difference'),
         );
 
-        return redirect()->route('cash-sessions.show', $cashSession)->with('status', 'Jornada cerrada. El conteo y cualquier diferencia quedaron registrados.');
+        return redirect()->route('cash-sessions.index')->with('status', 'Jornada cerrada. El conteo y cualquier diferencia quedaron registrados; el reporte queda disponible para Gerencia.');
     }
 
     public function rectifyCount(Request $request, CashSession $cashSession, CashSessionCountRectificationService $service): RedirectResponse

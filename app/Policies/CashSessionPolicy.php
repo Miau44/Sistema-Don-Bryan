@@ -28,11 +28,9 @@ class CashSessionPolicy
 
         $canAccessSession = (int) $session->user_id === (int) $user->id
             || $user->assignedCashDrawers()->whereKey($session->cash_drawer_id)->exists();
-        $isAvailableToday = $session->work_date?->isToday()
-            || $session->status === 'open'
-            || $session->closed_at?->isToday();
+        $isAvailableToWorker = $session->status === 'open';
 
-        return $canAccessSession && $isAvailableToday;
+        return $canAccessSession && $isAvailableToWorker;
     }
 
     public function operate(User $user, CashSession $session): bool
