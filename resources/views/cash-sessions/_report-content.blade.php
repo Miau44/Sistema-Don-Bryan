@@ -279,6 +279,9 @@
         @can('close', $session)
             <form id="cash-close-form" class="form-card" method="post" action="{{ route('cash-sessions.close', $session) }}">
                 @csrf<input type="hidden" name="closing_idempotency_key" value="{{ $closingIdempotencyKey }}">
+                @if(auth()->user()->isAdmin() && auth()->user()->hasPermission('cajas.ver_todas') && (int) $session->user_id !== (int) auth()->id())
+                    <p class="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950">Cierre administrativo de la jornada de <strong>{{ $session->user->name }}</strong>. Registra el conteo físico y los datos reales de entrega y recepción. El cierre quedará confirmado por tu cuenta de Gerencia.</p>
+                @endif
                 <p class="mb-3 text-sm text-stone-600">Saldo esperado: Bs <strong>{{ \App\Services\MoneyAmount::localized($bob['theoretical']) }}</strong>. Ingresa billetes sueltos, fajos y paquetes; el dinero contado y la diferencia se actualizan automáticamente.</p>
                 <p class="mb-3 text-sm text-stone-600">1 fajo = {{ \App\Services\MoneyAmount::localizedInteger(config('cash_count.bundle_sizes.fajo')) }} billetes · 1 paquete = {{ \App\Services\MoneyAmount::localizedInteger(config('cash_count.bundle_sizes.paquete')) }} billetes.</p>
                 <div class="overflow-x-auto">

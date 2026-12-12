@@ -42,6 +42,14 @@ class CashSessionPolicy
 
     public function close(User $user, CashSession $session): bool
     {
+        if ($session->status !== 'open') {
+            return false;
+        }
+
+        if ($user->isAdmin() && $user->hasPermission('cajas.ver_todas')) {
+            return true;
+        }
+
         return $user->hasPermission('cajas.ver_asignada')
             && (int) $session->user_id === (int) $user->id;
     }

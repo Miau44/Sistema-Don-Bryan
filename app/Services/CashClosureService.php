@@ -87,7 +87,10 @@ class CashClosureService
                     throw ValidationException::withMessages(['cash_session' => 'La jornada ya está cerrada y no puede modificarse.']);
                 }
 
-                if ($lockedSession->status !== 'open' || (int) $lockedSession->user_id !== (int) $user->id) {
+                $canCloseForAnotherWorker = $user->isAdmin() && $user->hasPermission('cajas.ver_todas');
+                $isSessionOwner = (int) $lockedSession->user_id === (int) $user->id;
+
+                if ($lockedSession->status !== 'open' || (! $isSessionOwner && ! $canCloseForAnotherWorker)) {
                     throw ValidationException::withMessages(['cash_session' => 'La jornada no está abierta o no te pertenece.']);
                 }
 
