@@ -1,0 +1,170 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+
+.app-body:has(.receipt-detail-page) {
+    --sidebar-width: 220px;
+    --brand-navy: #14283D;
+    --brand-dark: #14283D;
+    --brand-canvas: #F0F4F8;
+    --brand-panel: #FFFFFF;
+    --brand-text: #0F172A;
+    --brand-muted: #475569;
+    --brand-border: #CBD5E1;
+    background: #F0F4F8;
+    color: #0F172A;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.app-body:has(.receipt-detail-page) .app-sidebar { background: #152538; }
+.app-body:has(.receipt-detail-page) .sidebar-brand { min-height: 72px; padding: 13px 16px; }
+.app-body:has(.receipt-detail-page) .brand-mark { width: 38px; height: 38px; border-radius: 10px; }
+.app-body:has(.receipt-detail-page) .sidebar-context { margin: 14px 12px 8px; padding: 9px 10px; border-radius: 8px; }
+.app-body:has(.receipt-detail-page) .sidebar-nav { padding-right: 10px; padding-left: 10px; }
+.app-body:has(.receipt-detail-page) .nav-group-items .nav-link[href*="/jornadas"] {
+    background: #294765;
+    color: #FFFFFF;
+    box-shadow: inset 3px 0 #FF5A1F;
+}
+.app-body:has(.receipt-detail-page) .app-topbar {
+    min-height: 52px;
+    padding: 0 24px;
+    border-bottom-color: #233A51;
+    background: #14283D;
+    box-shadow: 0 2px 7px rgb(15 23 42 / 7%);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.app-body:has(.receipt-detail-page) .app-content {
+    max-width: none;
+    padding: 22px 24px 36px;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.app-body:has(.receipt-detail-page) .app-content > [role="status"] {
+    margin-bottom: 16px;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+}
+
+.receipt-detail-page,
+.receipt-detail-page * { box-sizing: border-box; }
+.receipt-detail-page { width: 100%; color: #0F172A; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; }
+.receipt-page-back { display: inline-flex; min-height: 34px; align-items: center; gap: 8px; margin-bottom: 10px; padding: 6px 11px; border: 1px solid #CBD5E1; border-radius: 6px; background: #FFFFFF; color: #1B344E; font-size: 12px; font-weight: 600; text-decoration: none; }
+.receipt-page-back:hover { border-color: #94A3B8; background: #F8FAFC; }
+.receipt-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.receipt-page-title { display: flex; min-width: 0; align-items: center; gap: 10px; margin: 0; color: #14283D; font-size: 28px; font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
+.receipt-page-title .receipt-icon { width: 25px; height: 25px; color: #294765; }
+.receipt-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.receipt-page-actions .button-secondary,
+.receipt-page-actions .button-primary { min-height: 37px; gap: 8px; border-radius: 6px; padding: 8px 12px; font-family: inherit; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.receipt-page-actions .button-secondary { border-color: #CBD5E1; color: #1B344E; }
+.receipt-page-actions .button-primary { border: 1px solid #FF5A1F; background: #FF5A1F; box-shadow: 0 2px 5px rgb(255 90 31 / 18%); }
+.receipt-page-actions .button-primary:hover { background: #EA4B16; }
+
+.receipt-detail-screen { width: 100%; max-width: none; min-width: 0; overflow: hidden; border: 1px solid #D6DFE8; border-radius: 10px; background: #FFFFFF; padding: 14px; box-shadow: 0 3px 12px rgb(20 40 61 / 5%); }
+.receipt-operation-hero { display: flex; min-height: 82px; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; border-radius: 7px; background: linear-gradient(105deg, #14283D, #1B344E); padding: 12px 19px; color: #FFFFFF; }
+.receipt-hero-main { display: flex; min-width: 0; align-items: center; gap: 14px; }
+.receipt-hero-main > .receipt-icon { width: 42px; height: 42px; color: #F8FAFC; }
+.receipt-operation-label { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; color: #D5DFE9; font-size: 10px; font-weight: 700; letter-spacing: .11em; line-height: 1.4; text-transform: uppercase; }
+.receipt-operation-label::before { width: 4px; height: 15px; flex: 0 0 auto; border-radius: 3px; background: #FF5A1F; content: ''; }
+.receipt-operation-title { margin: 0; color: #FFFFFF; font-size: 25px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+.receipt-hero-verified { width: 48px; height: 48px; flex: 0 0 auto; color: #D7E1EB; opacity: .9; }
+
+.receipt-info-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; margin: 0 4px 16px; }
+.receipt-info-column { display: grid; min-width: 0; align-content: start; gap: 5px; }
+.receipt-info-column + .receipt-info-column { border-left: 1px solid #E2E8F0; padding-left: 21px; }
+.receipt-info-row { display: grid; min-height: 31px; grid-template-columns: minmax(165px, 42%) minmax(0, 1fr); overflow: hidden; border: 1px solid #D8E1EA; border-radius: 5px; background: #FFFFFF; }
+.receipt-info-label { display: flex; min-width: 0; align-items: center; gap: 8px; border-right: 1px solid #D8E1EA; background: #F1F5F9; padding: 5px 9px; color: #1B344E; font-size: 12px; font-weight: 700; line-height: 1.25; }
+.receipt-info-label > span { text-transform: uppercase; }
+.receipt-info-label .receipt-icon { width: 16px; height: 16px; color: #294765; }
+.receipt-info-value { display: flex; min-width: 0; align-items: center; gap: 6px; overflow-wrap: anywhere; padding: 5px 10px; color: #0F172A; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.receipt-info-value .money-value { font-variant-numeric: tabular-nums; }
+.receipt-info-row.is-paid { min-height: 42px; border-color: #A8C9F2; background: #DBEAFE; }
+.receipt-info-row.is-paid .receipt-info-label { border-color: #B7D1EE; background: #CFE3FB; color: #14283D; font-size: 11px; }
+.receipt-info-row.is-paid .receipt-info-label .receipt-icon { width: 19px; height: 19px; color: #1B344E; }
+.receipt-info-row.is-paid .receipt-info-value { color: #14283D; font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
+.receipt-state { display: inline-flex; min-height: 22px; align-items: center; gap: 5px; border: 1px solid #86D6A0; border-radius: 5px; background: #DCFCE7; padding: 2px 7px; color: #166534; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.receipt-state .receipt-icon { width: 14px; height: 14px; }
+.receipt-state.is-pending { border-color: #F2D18A; background: #FEF3C7; color: #92400E; }
+.receipt-state.is-neutral { border-color: #CBD5E1; background: #F1F5F9; color: #475569; }
+.receipt-value-link { color: #C2410C; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+.receipt-table-card { margin-top: 18px; overflow: hidden; border: 1px solid #CBD5E1; border-radius: 7px; background: #FFFFFF; }
+.receipt-table-heading { display: flex; min-height: 34px; align-items: center; gap: 9px; margin: 0; background: #14283D; padding: 6px 12px; color: #FFFFFF; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.receipt-table-heading .receipt-icon { width: 19px; height: 19px; color: #F8FAFC; }
+.receipt-table-description { margin: 0; border-bottom: 1px solid #D8E1EA; background: #F8FAFC; padding: 6px 10px; color: #475569; font-size: 12px; line-height: 1.4; }
+.receipt-table-scroll { width: 100%; min-width: 0; overflow-x: auto; }
+.receipt-detail-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0; color: #0F172A; font-variant-numeric: tabular-nums; }
+.receipt-detail-table th,
+.receipt-detail-table td { min-width: 0; border-right: 1px solid #CBD5E1; border-bottom: 1px solid #CBD5E1; overflow-wrap: anywhere; padding: 7px 8px; text-align: left; vertical-align: middle; font-size: 13px; line-height: 1.35; }
+.receipt-detail-table th:last-child,
+.receipt-detail-table td:last-child { border-right: 0; }
+.receipt-detail-table thead th { background: #1B344E; color: #FFFFFF; font-size: 12px; font-weight: 600; }
+.receipt-detail-table tbody tr:nth-child(even) td { background: #F5F7FA; }
+.receipt-detail-table tbody tr:last-child > * { border-bottom: 0; }
+.receipt-detail-table .receipt-numeric { text-align: right; white-space: nowrap; }
+.receipt-detail-table thead .receipt-numeric { white-space: normal; overflow-wrap: anywhere; }
+.receipt-bars-table { min-width: 680px; }
+.receipt-bars-table td:nth-child(1), .receipt-bars-table th:nth-child(1) { width: 9%; text-align: center; }
+.receipt-bars-table td:nth-child(2), .receipt-bars-table th:nth-child(2) { width: 19%; }
+.receipt-bars-table td:nth-child(3), .receipt-bars-table th:nth-child(3) { width: 15%; }
+.receipt-bars-table td:nth-child(4), .receipt-bars-table th:nth-child(4) { width: 13%; }
+.receipt-bars-table td:nth-child(5), .receipt-bars-table th:nth-child(5) { width: 20%; }
+.receipt-bars-table td:nth-child(6), .receipt-bars-table th:nth-child(6) { width: 24%; }
+.receipt-bars-table tbody tr:not(.receipt-adjustment-row):not(.receipt-grand-total-row) td:nth-child(3),
+.receipt-bars-table tbody tr:not(.receipt-adjustment-row):not(.receipt-grand-total-row) td:nth-child(4),
+.receipt-bars-table tbody tr:not(.receipt-adjustment-row):not(.receipt-grand-total-row) td:nth-child(5) { text-align: right; }
+.receipt-detail-table .receipt-adjustment-row > * { background: #E7EEF6 !important; color: #1B344E; font-weight: 600; }
+.receipt-detail-table .receipt-grand-total-row > * { background: #14283D !important; color: #FFFFFF; font-weight: 700; }
+.receipt-detail-table .receipt-grand-total-row > *:last-child { font-size: 13px; }
+.receipt-history-table { min-width: 1090px; }
+.receipt-payments-table { min-width: 1000px; }
+.receipt-payments-table th:nth-child(1), .receipt-payments-table td:nth-child(1) { width: 18%; }
+.receipt-payments-table th:nth-child(2), .receipt-payments-table td:nth-child(2) { width: 14%; }
+.receipt-payments-table th:nth-child(3), .receipt-payments-table td:nth-child(3) { width: 11%; }
+.receipt-payments-table th:nth-child(4), .receipt-payments-table td:nth-child(4) { width: 11%; }
+.receipt-payments-table th:nth-child(5), .receipt-payments-table td:nth-child(5) { width: 15%; }
+.receipt-payments-table th:nth-child(6), .receipt-payments-table td:nth-child(6) { width: 13%; }
+.receipt-payments-table th:nth-child(7), .receipt-payments-table td:nth-child(7) { width: 18%; }
+.receipt-detail-table .empty-cell { background: #F1F5F9 !important; padding: 12px 8px; color: #475569; text-align: center; font-size: 12px; }
+.receipt-empty-message { display: inline-flex; align-items: center; gap: 7px; }
+.receipt-empty-message .receipt-icon { width: 15px; height: 15px; color: #64748B; }
+.receipt-detail-table a { color: #C2410C; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.receipt-detail-table a .receipt-icon { width: 14px; height: 14px; vertical-align: -3px; }
+.receipt-payments-table td:last-child a { white-space: nowrap; }
+.receipt-form-card { border-radius: 7px !important; padding: 16px !important; }
+
+@media (max-width: 800px) {
+    .app-body:has(.receipt-detail-page) .app-content { padding: 16px 14px 26px; }
+    .receipt-page-heading { align-items: flex-start; }
+    .receipt-page-title { font-size: 22px; }
+    .receipt-info-grid { grid-template-columns: minmax(0, 1fr); gap: 5px; margin-right: 0; margin-left: 0; }
+    .receipt-info-column + .receipt-info-column { border-left: 0; padding-left: 0; }
+    .receipt-info-row { grid-template-columns: minmax(145px, 40%) minmax(0, 1fr); }
+    .receipt-operation-title { font-size: 20px; }
+}
+
+@media (max-width: 540px) {
+    .app-body:has(.receipt-detail-page) .app-topbar { padding-right: 10px; padding-left: 10px; }
+    .app-body:has(.receipt-detail-page) .app-content { padding-right: 10px; padding-left: 10px; }
+    .receipt-page-heading { display: grid; }
+    .receipt-page-actions { display: grid; width: 100%; grid-template-columns: 1fr 1fr; }
+    .receipt-page-actions > a { white-space: normal; text-align: center; }
+    .receipt-page-actions > a:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+    .receipt-detail-screen { padding: 9px; }
+    .receipt-operation-hero { min-height: 74px; padding: 10px; }
+    .receipt-hero-main { gap: 9px; }
+    .receipt-hero-main > .receipt-icon { width: 31px; height: 31px; }
+    .receipt-hero-verified { width: 35px; height: 35px; }
+    .receipt-operation-label { font-size: 8px; letter-spacing: .07em; }
+    .receipt-operation-title { font-size: 17px; }
+    .receipt-info-row { grid-template-columns: minmax(132px, 42%) minmax(0, 1fr); }
+    .receipt-info-label { gap: 5px; padding-right: 6px; padding-left: 7px; font-size: 9px; }
+    .receipt-info-label .receipt-icon { width: 14px; height: 14px; }
+    .receipt-info-value { padding-right: 7px; padding-left: 7px; font-size: 12px; }
+    .receipt-info-label { font-size: 10px; }
+    .receipt-info-row.is-paid .receipt-info-value { font-size: clamp(16px, 5vw, 21px); }
+}

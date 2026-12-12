@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/thermal-print.js'],
+            input: ['resources/css/app.css', 'resources/css/receipt-detail.css', 'resources/js/app.js', 'resources/js/thermal-print.js'],
             refresh: true,
         }),
         tailwindcss(),
