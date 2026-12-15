@@ -15,7 +15,7 @@
     <button class="button-secondary" type="submit">Buscar</button>
 </form>
 
-<div class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+<div class="client-index-table-shell">
     <table class="report-table client-data-table client-index-table">
         <thead><tr><th>Nombre completo</th><th>CI</th><th>Celular</th><th>Procedencia</th><th>Actividad</th><th>Registrado por</th><th>Oficina / sucursal</th><th>Estado</th><th>Acciones</th></tr></thead>
         <tbody>
