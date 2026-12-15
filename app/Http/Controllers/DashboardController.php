@@ -25,12 +25,26 @@ class DashboardController extends Controller
         $historyDays = in_array($request->query('purchase_days'), ['7', '15', '30'], true)
             ? (int) $request->query('purchase_days')
             : 7;
+        $managementDashboardFilters = [];
+
+        if ($isAdminDashboard) {
+            $period = $request->query('period');
+            $managementDashboardFilters = [
+                'period' => is_string($period) && in_array($period, ['today', 'yesterday', 'week', 'month', 'last30', 'all', 'custom'], true)
+                    ? $period
+                    : 'month',
+                'branch_id' => $request->filled('branch_id') && ctype_digit((string) $request->query('branch_id'))
+                    && Branch::query()->whereKey((int) $request->query('branch_id'))->exists()
+                    ? (int) $request->query('branch_id')
+                    : null,
+                'from' => $request->query('from'),
+                'to' => $request->query('to'),
+            ];
+        }
 
         if ($isAdminDashboard && $request->boolean('dashboard_fragment')) {
-            $managementBalances = $overview->forManagement();
-
             return response()->view('dashboard._admin-content', [
-                'managementDashboardData' => $managementDashboard->summary($historyDays, $managementBalances),
+                'managementDashboardData' => $managementDashboard->summary($historyDays, $managementDashboardFilters),
             ])->header('Cache-Control', 'no-store, private');
         }
 
@@ -48,7 +62,7 @@ class DashboardController extends Controller
         $closedSessionCount = 0;
         $managementBalances = null;
 
-        if ($canViewAllCash || $user->hasPermission('cajas.ver_asignada')) {
+        if (! $isAdminDashboard && ($canViewAllCash || $user->hasPermission('cajas.ver_asignada'))) {
             $sessionsQuery = CashSession::query()
                 ->whereDate('work_date', today())
                 ->with(['cashDrawer.branch', 'user'])
@@ -100,7 +114,7 @@ class DashboardController extends Controller
         }
 
         $managementDashboardData = $isAdminDashboard
-            ? $managementDashboard->summary($historyDays, $managementBalances)
+            ? $managementDashboard->summary($historyDays, $managementDashboardFilters)
             : null;
 
         $viewData = [

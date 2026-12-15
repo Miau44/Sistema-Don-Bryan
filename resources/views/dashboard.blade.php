@@ -7,6 +7,14 @@
         (() => {
             let refreshing = false;
             const status = document.getElementById('dashboard-refresh-status');
+            const syncCustomDateRequirements = () => {
+                const filterForm = document.querySelector('[data-dashboard-filter]');
+                if (!filterForm) return;
+                const customRange = filterForm.elements.period.value === 'custom';
+                filterForm.elements.from.required = customRange;
+                filterForm.elements.to.required = customRange;
+            };
+            syncCustomDateRequirements();
 
             const refreshDashboard = async () => {
                 if (refreshing) return;
@@ -38,13 +46,20 @@
             document.addEventListener('click', event => {
                 if (event.target.closest('[data-dashboard-refresh]')) refreshDashboard();
             });
+            document.addEventListener('change', event => {
+                if (event.target.matches('[data-dashboard-filter] select[name="period"]')) syncCustomDateRequirements();
+            });
             document.addEventListener('submit', event => {
-                const form = event.target.closest('[data-dashboard-history-filter]');
+                const form = event.target.closest('[data-dashboard-filter]');
                 if (!form) return;
                 event.preventDefault();
                 const url = new URL(window.location.href);
-                url.searchParams.set('purchase_days', form.elements.purchase_days.value);
                 url.searchParams.delete('dashboard_fragment');
+                for (const [key, value] of new FormData(form).entries()) {
+                    const normalized = String(value).trim();
+                    if (normalized === '') url.searchParams.delete(key);
+                    else url.searchParams.set(key, normalized);
+                }
                 window.history.replaceState({}, '', url);
                 refreshDashboard();
             });
