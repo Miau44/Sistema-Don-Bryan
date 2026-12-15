@@ -420,3 +420,246 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-orange);
     .management-branch-bar-group { min-width: 92px; }
     .management-operations-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* Gerencia: identidad visual del detalle de recibos, aislada del panel de trabajadores. */
+.app-body:has(.management-dashboard) {
+    --sidebar-width: 220px;
+    --brand-navy: #14283D;
+    --brand-dark: #14283D;
+    --brand-canvas: #F0F4F8;
+    --brand-panel: #FFFFFF;
+    --brand-text: #0F172A;
+    --brand-muted: #475569;
+    --brand-border: #CBD5E1;
+    background: #F0F4F8;
+    color: #0F172A;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+.app-body:has(.management-dashboard) .app-sidebar { background: #152538; }
+.app-body:has(.management-dashboard) .sidebar-brand { min-height: 72px; padding: 13px 16px; }
+.app-body:has(.management-dashboard) .brand-mark { width: 38px; height: 38px; border-radius: 10px; }
+.app-body:has(.management-dashboard) .sidebar-context { margin: 14px 12px 8px; padding: 9px 10px; border-radius: 8px; }
+.app-body:has(.management-dashboard) .sidebar-nav { padding-right: 10px; padding-left: 10px; }
+.app-body:has(.management-dashboard) .nav-link.is-active { background: #294765; color: #FFFFFF; box-shadow: inset 3px 0 #FF5A1F; }
+.app-body:has(.management-dashboard) .app-topbar { min-height: 52px; padding: 0 24px; border-bottom-color: #233A51; background: #14283D; box-shadow: 0 2px 7px rgb(15 23 42 / 7%); font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.app-body:has(.management-dashboard) .app-content { max-width: none; padding: 22px 24px 36px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.app-body:has(.management-dashboard) .management-dashboard,
+.app-body:has(.management-dashboard) .management-dashboard-extras { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+.management-dashboard { gap: 20px; color: #0F172A; font-size: 14px; }
+.management-dashboard .receipt-icon, .management-dashboard-extras .receipt-icon { width: 20px; height: 20px; flex: 0 0 auto; stroke-width: 1.75; }
+.management-dashboard .eyebrow, .management-dashboard-extras .eyebrow { color: #A64B2E; font-size: 11px; font-weight: 700; letter-spacing: .11em; }
+.management-dashboard .page-title { margin: 0; color: #14283D; font-size: 28px; font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
+.management-dashboard-title-wrap { display: flex; min-width: 0; align-items: center; gap: 13px; }
+.management-dashboard-mark { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border: 1px solid #CBD5E1; border-radius: 8px; background: #E7EEF6; color: #1B344E; }
+.management-dashboard-mark .receipt-icon { width: 27px; height: 27px; }
+.management-dashboard-subtitle { margin-top: 6px; color: #475569; font-size: 14px; }
+.management-dashboard-heading { align-items: center; }
+.management-dashboard-actions { gap: 9px; }
+.management-dashboard-meta { gap: 14px; color: #475569; font-size: 12px; }
+.management-dashboard-meta strong { color: #14283D; }
+.management-dashboard-actions .button-secondary,
+.management-history-filter .button-secondary { min-height: 37px; border-color: #CBD5E1; border-radius: 6px; color: #1B344E; font-size: 13px; font-weight: 600; }
+.management-dashboard-actions .button-secondary:hover,
+.management-history-filter .button-secondary:hover { border-color: #94A3B8; background: #F8FAFC; }
+.management-capital-card, .management-indicator-card, .management-purchase-card, .management-branch-section, .management-chart-card, .management-operations-section { border-color: #CBD5E1; border-radius: 8px; box-shadow: 0 3px 12px rgb(20 40 61 / 4%); }
+.management-capital-card { overflow: hidden; padding: 0; border-top: 0; }
+.management-capital-banner { display: flex; min-height: 184px; align-items: center; justify-content: space-between; gap: 20px; background: linear-gradient(105deg, #14283D, #1B344E); padding: 22px 25px; color: #FFFFFF; }
+.management-capital-banner-main { display: flex; min-width: 0; align-items: flex-start; gap: 17px; }
+.management-capital-banner-main > .receipt-icon { width: 42px; height: 42px; margin-top: 4px; color: #F8FAFC; }
+.management-capital-kicker { margin-bottom: 5px; color: #D5DFE9; font-size: 11px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+.management-capital-banner h2 { margin: 0; color: #FFFFFF; font-size: 19px; font-weight: 600; }
+.management-capital-total { margin-top: 11px; color: #FFFFFF; font-size: clamp(27px, 3.2vw, 36px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.management-capital-explanation { max-width: 670px; margin-top: 8px; color: #D5DFE9; font-size: 12px; line-height: 1.5; }
+.management-capital-verified { width: 38px; height: 38px; flex: 0 0 auto; color: #D5DFE9; opacity: .88; }
+.management-capital-breakdown { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px; }
+.management-capital-component { grid-template-columns: 28px minmax(0, 1fr); gap: 5px 9px; align-content: center; min-height: 99px; border-color: #CBD5E1; border-radius: 7px; background: #FFFFFF; padding: 13px; }
+.management-component-icon { display: grid; width: 26px; height: 26px; grid-row: span 2; place-items: center; border-radius: 6px; }
+.management-component-icon .receipt-icon { width: 17px !important; height: 17px !important; }
+.management-dot-cash { background: #E7EEF6; color: #294765; }
+.management-dot-gold { background: #F4EBD9; color: #8B6B2F; }
+.management-dot-transit { background: #E8EDF2; color: #64748B; }
+.management-capital-component > span:nth-child(2) { color: #475569; font-size: 12px; font-weight: 600; }
+.management-capital-component strong { color: #14283D; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.management-capital-component small { color: #64748B; font-size: 11px; }
+.management-capital-bar-unavailable { display: flex; align-items: flex-start; gap: 8px; margin: 0 14px 14px; border: 1px solid #D6DFE8; border-radius: 6px; background: #F5F7FA; color: #475569; padding: 10px 12px; font-size: 12px; }
+.management-capital-bar-unavailable .receipt-icon { width: 17px !important; height: 17px !important; color: #64748B; }
+.app-body:has(.management-dashboard) #dashboard-refresh-status { margin-top: 8px; color: #475569; font-size: 12px; }
+.management-primary-indicators { gap: 12px; }
+.management-indicator-card { min-height: 190px; justify-content: flex-start; padding: 17px; border-top-width: 3px; border-radius: 8px; }
+.management-indicator-cash { border-top-color: #294765; }
+.management-indicator-gold { border-top-color: #B18B45; }
+.management-indicator-stock { border-top-color: #A8793F; }
+.management-indicator-transit { border-top-color: #8291A3; }
+.management-indicator-heading { display: flex; width: 100%; min-height: 33px; align-items: center; gap: 9px; }
+.management-indicator-icon { display: grid; width: 29px; height: 29px; flex: 0 0 auto; place-items: center; border-radius: 6px; background: #E7EEF6; color: #294765; }
+.management-indicator-gold .management-indicator-icon, .management-indicator-stock .management-indicator-icon { background: #F4EBD9; color: #8B6B2F; }
+.management-indicator-transit .management-indicator-icon { background: #E8EDF2; color: #64748B; }
+.management-indicator-icon .receipt-icon { width: 18px !important; height: 18px !important; }
+.management-indicator-label { color: #475569; font-size: 13px; font-weight: 600; line-height: 1.35; }
+.management-indicator-value { width: 100%; margin-top: 13px; color: #14283D; font-size: clamp(22px, 2.2vw, 29px); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.management-indicator-card > p:not(.management-indicator-label) { margin-top: 9px; color: #475569; font-size: 12px; line-height: 1.45; }
+.management-indicator-card small { margin-top: 7px; color: #475569; font-size: 11px; line-height: 1.4; }
+.management-purchases-section, .management-branch-section, .management-operations-section { border: 1px solid #CBD5E1; border-radius: 8px; background: #FFFFFF; box-shadow: 0 3px 12px rgb(20 40 61 / 4%); padding: 18px; }
+.management-section-heading { align-items: center; margin-bottom: 15px; }
+.management-section-title { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.management-section-icon { display: grid; width: 31px; height: 31px; flex: 0 0 auto; place-items: center; border: 1px solid #CBD5E1; border-radius: 6px; background: #E7EEF6; color: #1B344E; }
+.management-section-icon .receipt-icon { width: 19px !important; height: 19px !important; }
+.management-section-kicker { margin-bottom: 3px; color: #A64B2E; font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+.management-section-heading h2 { color: #14283D; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.management-section-note, .management-history-caption { color: #475569; font-size: 12px; line-height: 1.5; }
+.management-purchase-grid { gap: 10px; }
+.management-purchase-card { min-height: 132px; justify-content: flex-start; gap: 0; border-color: #CBD5E1; border-radius: 7px; background: #FFFFFF; padding: 15px; }
+.management-purchase-label { display: flex; min-height: 24px; align-items: center; gap: 8px; color: #475569; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.management-purchase-label .receipt-icon { width: 18px !important; height: 18px !important; color: #294765; }
+.management-purchase-card > strong { margin-top: 12px; color: #14283D; font-size: clamp(21px, 2vw, 26px); font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.management-purchase-card small { margin-top: 7px; color: #475569; font-size: 11px; line-height: 1.45; }
+.management-table-wrap { border-color: #CBD5E1; border-radius: 7px; }
+.management-table { border-collapse: separate; font-size: 13px; }
+.management-table th, .management-table td { border-color: #CBD5E1; padding: 12px 13px; }
+.management-table thead th { background: #1B344E; color: #FFFFFF; font-size: 12px; font-weight: 600; }
+.management-table tbody tr:nth-child(even) { background: #F5F7FA; }
+.management-table tbody td { color: #0F172A; }
+.management-table tbody td:nth-child(n+3) { text-align: right; }
+.management-table tbody td:first-child strong { color: #14283D; font-size: 13px; }
+.management-table tbody td:first-child small, .management-table td small { color: #475569; font-size: 11px; }
+.management-table tfoot th { border-color: #1B344E; background: #14283D; color: #FFFFFF; font-size: 13px; font-weight: 700; }
+.management-table tfoot th:not(:first-child) { text-align: right; }
+.management-transit-summary { border-color: #CBD5E1; border-radius: 7px; background: #F5F7FA; color: #14283D; font-size: 13px; }
+.management-transit-summary span { color: #475569; font-size: 12px; }
+.management-data-note { margin: 10px 2px 0; color: #475569; font-size: 12px; line-height: 1.45; }
+.management-chart-grid { gap: 16px; }
+.management-chart-card { border-color: #CBD5E1; border-radius: 8px; background: #FFFFFF; padding: 17px; }
+.management-chart-card .management-section-heading { align-items: center; }
+.management-chart-unavailable { min-height: 220px; border-color: #CBD5E1; border-radius: 7px; background: #F8FAFC; padding: 18px; }
+.management-chart-unavailable > strong { display: flex; align-items: center; gap: 8px; color: #14283D; font-size: 15px; }
+.management-chart-unavailable > strong .receipt-icon { width: 18px; height: 18px; color: #64748B; }
+.management-chart-unavailable > p { color: #475569; font-size: 12px; }
+.management-chart-unavailable ul { border-color: #CBD5E1; border-radius: 7px; }
+.management-chart-unavailable li { align-items: center; color: #0F172A; font-size: 12px; }
+.management-capital-dot { width: 12px; height: 12px; flex: 0 0 auto; }
+.management-chart-legend { gap: 9px 14px; color: #475569; font-size: 11px; }
+.management-legend-cash, .management-legend-invested { width: 12px; height: 12px; border-radius: 3px; }
+.management-legend-cash { background: #294765; }
+.management-legend-invested { background: #B18B45; }
+.management-branch-bar-pair { border-color: #CBD5E1; background: repeating-linear-gradient(to bottom, transparent 0, transparent 39px, #E7EDF3 40px, transparent 41px); }
+.management-vertical-value { color: #14283D; font-size: 10px; font-weight: 600; }
+.management-vertical-fill { background: #294765; }
+.management-vertical-fill.is-negative { background: #7F1D1D; }
+.management-vertical-unknown { border-color: #B18B45; background: repeating-linear-gradient(135deg, #FBF8F1, #FBF8F1 3px, #EEE3CB 3px, #EEE3CB 5px); color: #72581F; }
+.management-branch-bar-name { color: #14283D; font-size: 11px; }
+.management-history-card { padding: 18px; }
+.management-history-filter { color: #475569; font-size: 12px; }
+.management-history-filter select { border-color: #CBD5E1; border-radius: 6px; color: #1B344E; }
+.management-history-caption { margin-bottom: 13px; }
+.management-history-chart { border-color: #CBD5E1; background: repeating-linear-gradient(to bottom, transparent 0, transparent 48px, #E7EDF3 49px, transparent 50px); }
+.management-history-value { color: #475569; font-size: 10px; }
+.management-history-bar { background: #294765; }
+.management-history-bar.is-empty { background: #AAB6C3; }
+.management-history-day:hover .management-history-bar, .management-history-day:focus-within .management-history-bar { background: #FF5A1F; }
+.management-history-axis { color: #475569; font-size: 11px; }
+.management-operations-grid article { border-color: #CBD5E1; border-radius: 7px; background: #F8FAFC; padding: 14px; }
+.management-operation-label { display: flex; min-height: 24px; align-items: center; gap: 7px; color: #475569; font-size: 12px; line-height: 1.35; }
+.management-operation-label .receipt-icon { width: 17px !important; height: 17px !important; color: #294765; }
+.management-operations-grid article > strong { color: #14283D; font-size: 24px; font-weight: 700; }
+.management-operations-grid article.is-success { border-color: #A7D5B3; background: #F0FAF2; }
+.management-operations-grid article.is-success .receipt-icon, .management-operations-grid article.is-success > strong { color: #15803D; }
+.management-operations-grid article.is-info .receipt-icon { color: #294765; }
+.management-operations-grid article.has-warning { border-color: #F2D18A; background: #FFFBEB; }
+.management-operations-grid article.has-warning .receipt-icon, .management-operations-grid article.has-warning > strong { color: #92400E; }
+.management-operations-grid article.has-alert { border-color: #E3B6B6; background: #FEF2F2; }
+.management-operations-grid article.has-alert .receipt-icon, .management-operations-grid article.has-alert > strong { color: #7F1D1D; }
+.management-dashboard-extras { display: grid; gap: 20px; margin-top: 20px; color: #0F172A; font-size: 14px; }
+.management-dashboard-extras > section { min-width: 0; margin: 0 !important; border: 1px solid #CBD5E1; border-radius: 8px; background: #FFFFFF; box-shadow: 0 3px 12px rgb(20 40 61 / 4%); padding: 18px; }
+.management-dashboard-extras > section > .mb-3 { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; border-bottom: 1px solid #E2E8F0; padding-bottom: 11px; }
+.management-dashboard-extras > section h2 { margin: 0; color: #14283D; font-size: 17px; font-weight: 600; }
+.management-dashboard-extras > section > .mb-3 h2 .receipt-icon { width: 19px; height: 19px; margin-right: 7px; vertical-align: -4px; color: #294765; }
+.management-dashboard-extras .stat-card { min-width: 0; border-color: #CBD5E1; border-radius: 7px; box-shadow: none; padding: 15px; }
+.management-dashboard-extras .stat-label { color: #475569; font-size: 12px; font-weight: 600; }
+.management-dashboard-extras .stat-value { color: #14283D; font-size: 26px; font-weight: 700; }
+.management-dashboard-extras .stat-note { color: #475569; font-size: 11px; }
+.management-dashboard-extras .button-secondary { min-height: 36px; border-color: #CBD5E1; border-radius: 6px; color: #1B344E; font-size: 13px; font-weight: 600; }
+.management-dashboard-extras .quick-link-card { min-height: 76px; border-color: #CBD5E1; border-radius: 7px; box-shadow: none; }
+.management-dashboard-extras .quick-link-card:hover { border-color: #FF5A1F; background: #FBFCFE; box-shadow: 0 3px 9px rgb(20 40 61 / 6%); transform: none; }
+.management-dashboard-extras .quick-link-icon { width: 38px; height: 38px; border: 1px solid #CBD5E1; border-radius: 7px; background: #E7EEF6; color: #1B344E; }
+.management-dashboard-extras .quick-link-icon .receipt-icon { width: 20px; height: 20px; }
+.management-dashboard-extras .quick-link-card:hover .quick-link-icon { border-color: #FF5A1F; background: #FFF1EB; color: #C2410C; }
+.management-dashboard-extras .quick-link-card strong { color: #14283D; font-size: 13px; }
+.management-dashboard-extras .quick-link-card small { color: #475569; font-size: 12px; }
+.management-dashboard-extras .mt-5 > section { margin-top: 15px; overflow: hidden; border: 1px solid #CBD5E1; border-radius: 7px; background: #FFFFFF; }
+.management-dashboard-extras .mt-5 > section > div:first-child { border-color: #CBD5E1; background: #F8FAFC; padding: 13px 15px; }
+.management-dashboard-extras .mt-5 > section > div:first-child h2 { font-size: 15px; }
+.management-dashboard-extras .mt-5 > section > div:first-child p { color: #475569; font-size: 12px; }
+.management-dashboard-extras .mt-5 > section input[type='search'] { width: min(100%, 280px); border-color: #CBD5E1; border-radius: 6px; font-size: 13px; }
+.management-dashboard-extras .mt-5 > section .divide-y > a { border-color: #E2E8F0; color: #14283D; padding: 13px 15px; }
+.management-dashboard-extras .mt-5 > section .divide-y > a:nth-child(even) { background: #F8FAFC; }
+.management-dashboard-extras .mt-5 > section .divide-y > a:hover { background: #EFF4F8; }
+.management-dashboard-extras .mt-5 > section .divide-y > a p:first-child { color: #14283D; font-size: 13px; font-weight: 600; }
+.management-dashboard-extras .mt-5 > section .divide-y > a p + p { color: #475569; font-size: 12px; }
+.management-dashboard-extras .status-active { border: 1px solid #86D6A0; background: #DCFCE7; color: #166534; }
+.management-dashboard-extras .status-inactive { border: 1px solid #CBD5E1; background: #F1F5F9; color: #475569; }
+.management-audit-section { overflow: hidden; }
+.management-extras-heading { margin-bottom: 14px; border-bottom: 1px solid #E2E8F0; padding-bottom: 11px; }
+.management-extras-heading h2 { margin: 0; color: #14283D; font-size: 17px; font-weight: 600; }
+.management-audit-table-wrap { overflow-x: auto; border: 1px solid #CBD5E1; border-radius: 7px; }
+.management-audit-table { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.management-audit-table th, .management-audit-table td { border-right: 1px solid #CBD5E1; border-bottom: 1px solid #CBD5E1; padding: 10px 12px; text-align: left; vertical-align: middle; }
+.management-audit-table th:last-child, .management-audit-table td:last-child { border-right: 0; }
+.management-audit-table thead th { background: #1B344E; color: #FFFFFF; font-size: 12px; font-weight: 600; }
+.management-audit-table tbody tr:nth-child(even) { background: #F5F7FA; }
+.management-audit-table tbody td { color: #0F172A; }
+.management-audit-table td:first-child strong { color: #14283D; font-weight: 600; }
+.management-audit-table time { color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.management-audit-table tbody tr:last-child td { border-bottom: 0; }
+.management-audit-table .management-audit-empty { padding: 18px; color: #475569; text-align: center; }
+.management-dashboard .management-data-status { display: flex; align-items: center; gap: 6px; color: #64748B; font-size: 11px; font-weight: 600; line-height: 1.4; }
+.management-dashboard .management-data-status .receipt-icon { width: 15px; height: 15px; flex: 0 0 auto; color: #64748B; }
+.management-dashboard .management-missing-cash { margin-top: 8px; border-top: 1px solid #E2E8F0; padding-top: 7px; color: #475569; font-size: 11px; }
+.management-dashboard .management-missing-cash summary { cursor: pointer; font-weight: 600; }
+.management-dashboard .management-missing-cash ul { display: grid; gap: 6px; max-height: 180px; overflow-y: auto; margin-top: 7px; padding-left: 14px; }
+.management-dashboard .management-missing-cash li { display: grid; gap: 2px; line-height: 1.4; }
+.management-dashboard .management-missing-cash li strong { color: #14283D; }
+.management-dashboard .management-missing-cash li span { color: #64748B; }
+.management-lifetime-heading { display: flex; align-items: center; gap: 8px; margin-top: 18px; margin-bottom: 10px; border-top: 1px solid #E2E8F0; padding-top: 14px; color: #14283D; }
+.management-lifetime-heading .receipt-icon { width: 18px; height: 18px; color: #294765; }
+.management-lifetime-heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.management-data-note { display: flex; align-items: flex-start; gap: 7px; }
+.management-data-note .receipt-icon { width: 16px; height: 16px; flex: 0 0 auto; color: #64748B; }
+.management-table tfoot small { display: block; margin-top: 3px; color: #D5DFE9; font-size: 10px; font-weight: 500; }
+.management-table tbody .management-data-status { justify-content: flex-end; margin-top: 4px; }
+.management-table tbody .management-data-status .receipt-icon { width: 13px; height: 13px; }
+.management-dashboard .management-capital-component small { line-height: 1.35; }
+.management-rounding-note { display: flex; align-items: flex-start; gap: 7px; margin: -8px 0 0; color: #475569; font-size: 11px; line-height: 1.45; }
+.management-rounding-note .receipt-icon { width: 15px; height: 15px; flex: 0 0 auto; color: #64748B; }
+
+@media (max-width: 1100px) {
+    .management-capital-breakdown { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+    .app-body:has(.management-dashboard) .app-content { padding: 18px 14px 28px; }
+    .management-dashboard-heading, .management-section-heading { align-items: flex-start; flex-direction: column; }
+    .management-dashboard-actions { width: 100%; justify-items: start; }
+    .management-dashboard-meta { justify-content: flex-start; }
+    .management-dashboard-actions > div:last-child { width: 100%; }
+    .management-dashboard-actions .button-secondary { flex: 1 1 auto; }
+    .management-capital-banner { min-height: 0; padding: 18px; }
+    .management-capital-breakdown { grid-template-columns: 1fr; }
+    .management-purchase-grid, .management-chart-grid { grid-template-columns: 1fr; }
+    .management-section-note { text-align: left; }
+    .management-operations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .management-dashboard-extras > section { padding: 15px; }
+}
+@media (max-width: 480px) {
+    .management-dashboard-title-wrap { align-items: flex-start; gap: 9px; }
+    .management-dashboard-mark { width: 40px; height: 40px; }
+    .management-dashboard .page-title { font-size: 23px; }
+    .management-capital-banner { padding: 15px; }
+    .management-capital-banner-main { gap: 11px; }
+    .management-capital-banner-main > .receipt-icon { width: 30px; height: 30px; }
+    .management-capital-verified { width: 27px; height: 27px; }
+    .management-capital-total { font-size: 26px; }
+    .management-dashboard-actions > div:last-child { display: grid; grid-template-columns: 1fr 1fr; }
+    .management-dashboard-actions > div:last-child button { grid-column: 1 / -1; }
+    .management-indicator-card { min-height: 0; }
+    .management-operations-grid { grid-template-columns: 1fr 1fr; }
+}

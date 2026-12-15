@@ -80,6 +80,10 @@
 @endcanany
 @endif
 
+@if($isAdminDashboard)
+    <div class="management-dashboard-extras">
+@endif
+
 @if(! $isAdminDashboard && $managementBalances)
     <section class="mb-8">
         <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -102,7 +106,7 @@
 
 @canany(['sucursales.ver_todas', 'sucursales.ver_asignada', 'sucursales.administrar'])
     <section class="mb-8">
-        <div class="mb-3 flex flex-wrap items-end justify-between gap-3"><div><p class="eyebrow">Estructura</p><h2 class="text-lg font-bold text-brand-navy">Sucursales y cajas</h2></div><div class="flex items-center gap-3">@can('sucursales.administrar')<a class="button-secondary !py-2" href="{{ route('branches.create') }}">Nueva sucursal</a>@endcan</div></div>
+        <div class="mb-3 flex flex-wrap items-end justify-between gap-3"><div><p class="eyebrow">Estructura</p><h2 class="text-lg font-bold text-brand-navy">@if($isAdminDashboard)<x-cash-receipt-icon name="branch"/>@endif Sucursales y cajas</h2></div><div class="flex items-center gap-3">@can('sucursales.administrar')<a class="button-secondary !py-2" href="{{ route('branches.create') }}">Nueva sucursal</a>@endcan</div></div>
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <article class="stat-card"><p class="stat-label">Sucursales visibles</p><p class="stat-value">{{ $branches->count() }}</p><p class="stat-note">{{ auth()->user()->hasPermission('sucursales.ver_todas') ? 'Configuradas en el sistema' : 'Asignadas a tu usuario' }}</p></article>
             <article class="stat-card"><p class="stat-label">Cajas visibles</p><p class="stat-value">{{ $drawerCount }}</p><p class="stat-note">Cajas y monedas configuradas</p></article>
@@ -114,20 +118,42 @@
 
 @canany(['cajas.ver_asignada', 'cajas.ver_todas', 'cajas.administrar', 'usuarios.administrar', 'roles.administrar'])
     <section class="mb-8">
-        <div class="mb-3"><p class="eyebrow">Acceso directo</p><h2 class="text-lg font-bold text-brand-navy">Operaciones frecuentes</h2></div>
+        <div class="mb-3"><p class="eyebrow">Acceso directo</p><h2 class="text-lg font-bold text-brand-navy">@if($isAdminDashboard)<x-cash-receipt-icon name="movement"/>@endif Operaciones frecuentes</h2></div>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            @canany(['cajas.ver_asignada', 'cajas.ver_todas'])<a class="quick-link-card" href="{{ route('cash-sessions.index') }}"><span class="quick-link-icon">01</span><span><strong>Reporte Diario</strong><small>Compras, recibos y movimientos</small></span></a>@endcanany
-            @can('cajas.ver_todas')<a class="quick-link-card" href="{{ route('cash-receipts.pending') }}"><span class="quick-link-icon">02</span><span><strong>Control de pendientes</strong><small>Consulta y registra abonos</small></span></a><a class="quick-link-card" href="{{ route('cash-overview.index') }}"><span class="quick-link-icon">03</span><span><strong>Saldos gerenciales</strong><small>Revisión de todas las sucursales</small></span></a>@endcan
-            @can('traslados.administrar')<a class="quick-link-card" href="{{ route('cash-transfers.index') }}"><span class="quick-link-icon">04</span><span><strong>Traslados</strong><small>Seguimiento de fondos entre cajas</small></span></a>@endcan
-            @can('usuarios.administrar')<a class="quick-link-card" href="{{ route('staff.index') }}"><span class="quick-link-icon">05</span><span><strong>Usuarios</strong><small>Administración de accesos</small></span></a>@endcan
+            @canany(['cajas.ver_asignada', 'cajas.ver_todas'])<a class="quick-link-card" href="{{ route('cash-sessions.index') }}"><span class="quick-link-icon">@if($isAdminDashboard)<x-cash-receipt-icon name="document"/>@else 01 @endif</span><span><strong>Reporte Diario</strong><small>Compras, recibos y movimientos</small></span></a>@endcanany
+            @can('cajas.ver_todas')<a class="quick-link-card" href="{{ route('cash-receipts.pending') }}"><span class="quick-link-icon">@if($isAdminDashboard)<x-cash-receipt-icon name="pending"/>@else 02 @endif</span><span><strong>Control de pendientes</strong><small>Consulta y registra abonos</small></span></a><a class="quick-link-card" href="{{ route('cash-overview.index') }}"><span class="quick-link-icon">@if($isAdminDashboard)<x-cash-receipt-icon name="wallet"/>@else 03 @endif</span><span><strong>Saldos gerenciales</strong><small>Revisión de todas las sucursales</small></span></a>@endcan
+            @can('traslados.administrar')<a class="quick-link-card" href="{{ route('cash-transfers.index') }}"><span class="quick-link-icon">@if($isAdminDashboard)<x-cash-receipt-icon name="movement"/>@else 04 @endif</span><span><strong>Traslados</strong><small>Seguimiento de fondos entre cajas</small></span></a>@endcan
+            @can('usuarios.administrar')<a class="quick-link-card" href="{{ route('staff.index') }}"><span class="quick-link-icon">@if($isAdminDashboard)<x-cash-receipt-icon name="user"/>@else 05 @endif</span><span><strong>Usuarios</strong><small>Administración de accesos</small></span></a>@endcan
         </div>
     </section>
 @endcanany
 
 @can('auditoria.ver')
-    <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div class="border-b border-slate-100 px-5 py-4"><p class="eyebrow">Trazabilidad</p><h2 class="mt-1 font-bold text-brand-navy">Actividad reciente</h2></div>
-        @forelse($recentAudits as $entry)<div class="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-slate-100 px-5 py-3 text-sm last:border-b-0"><span>{{ str_replace('_', ' ', $entry->action) }} <span class="text-slate-500">· {{ class_basename($entry->entity_type) }} #{{ $entry->entity_id }}</span></span><time class="text-slate-500">{{ $entry->created_at?->format('d/m/Y H:i') }}</time></div>@empty<p class="px-5 py-4 text-sm text-slate-500">Todavía no hay acciones registradas.</p>@endforelse
-    </section>
+    @if($isAdminDashboard)
+        <section class="management-audit-section" aria-labelledby="management-audit-title">
+            <div class="management-extras-heading"><div><p class="eyebrow">Trazabilidad y control</p><h2 id="management-audit-title">Actividad reciente</h2></div></div>
+            <div class="management-audit-table-wrap">
+                <table class="management-audit-table">
+                    <thead><tr><th>Acción registrada</th><th>Registro</th><th>Fecha y hora</th></tr></thead>
+                    <tbody>
+                        @forelse($recentAudits as $entry)
+                            <tr><td><strong>{{ str_replace('_', ' ', $entry->action) }}</strong></td><td>{{ class_basename($entry->entity_type) }} #{{ $entry->entity_id }}</td><td><time>{{ $entry->created_at?->format('d/m/Y H:i') }}</time></td></tr>
+                        @empty
+                            <tr><td class="management-audit-empty" colspan="3">Todavía no hay acciones registradas.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @else
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-100 px-5 py-4"><p class="eyebrow">Trazabilidad</p><h2 class="mt-1 font-bold text-brand-navy">Actividad reciente</h2></div>
+            @forelse($recentAudits as $entry)<div class="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-slate-100 px-5 py-3 text-sm last:border-b-0"><span>{{ str_replace('_', ' ', $entry->action) }} <span class="text-slate-500">· {{ class_basename($entry->entity_type) }} #{{ $entry->entity_id }}</span></span><time class="text-slate-500">{{ $entry->created_at?->format('d/m/Y H:i') }}</time></div>@empty<p class="px-5 py-4 text-sm text-slate-500">Todavía no hay acciones registradas.</p>@endforelse
+        </section>
+    @endif
 @endcan
+
+@if($isAdminDashboard)
+    </div>
+@endif
 @endsection

@@ -17,7 +17,10 @@ class ManagementDashboardService
 {
     private const TIMEZONE = 'America/La_Paz';
 
-    public function __construct(private readonly CashOverviewService $cashOverview) {}
+    public function __construct(
+        private readonly CashOverviewService $cashOverview,
+        private readonly CashTransferService $cashTransfers,
+    ) {}
 
     /** @return array<string, mixed> */
     public function summary(int $historyDays = 7, ?array $cashOverview = null): array
@@ -38,8 +41,10 @@ class ManagementDashboardService
         $cashConsolidationComplete = $cash['branches'] !== [];
         $cashCents = 0;
         $pendingCents = 0;
+        $unrecordedTransitCents = 0;
         $pendingCount = 0;
         $activeBranchCount = 0;
+        $verifiedBranchCount = 0;
 
         $latestCountIds = collect($cash['branches'])
             ->flatMap(fn (array $branchBalance) => $branchBalance['branch']->cashDrawers
@@ -63,23 +68,29 @@ class ManagementDashboardService
             $branchCashCents = MoneyAmount::toCents($branchBalance['current']['BOB'] ?? '0.00');
             $branchCashComplete = true;
             $trackedDrawers = 0;
+            $cashIssues = [];
 
             foreach ($branch->cashDrawers as $drawer) {
                 $latest = $drawer->sessions->first();
-                if (! $drawer->is_active && ! $latest) {
-                    continue;
-                }
                 $trackedDrawers++;
 
                 if (! $latest) {
                     $branchCashComplete = false;
+                    $cashIssues[] = [
+                        'drawer' => $drawer->name,
+                        'reason' => 'No tiene jornadas registradas; falta un saldo inicial verificable.',
+                    ];
 
                     continue;
                 }
 
                 if ($latest->status === 'open') {
-                    if (! $latest->balances()->where('currency_code', 'BOB')->exists()) {
+                    if (! $latest->balances->contains(fn ($balance): bool => $balance->currency_code === 'BOB')) {
                         $branchCashComplete = false;
+                        $cashIssues[] = [
+                            'drawer' => $drawer->name,
+                            'reason' => 'La jornada abierta no tiene saldo inicial en bolivianos.',
+                        ];
                     }
 
                     continue;
@@ -87,6 +98,10 @@ class ManagementDashboardService
 
                 if ($latest->status !== 'closed') {
                     $branchCashComplete = false;
+                    $cashIssues[] = [
+                        'drawer' => $drawer->name,
+                        'reason' => 'El estado de la última jornada no permite verificar el saldo.',
+                    ];
 
                     continue;
                 }
@@ -94,6 +109,10 @@ class ManagementDashboardService
                 $count = $latest->counts->firstWhere('currency_code', 'BOB');
                 if (! $count) {
                     $branchCashComplete = false;
+                    $cashIssues[] = [
+                        'drawer' => $drawer->name,
+                        'reason' => 'La última jornada cerrada no tiene conteo final de bolivianos.',
+                    ];
 
                     continue;
                 }
@@ -105,8 +124,12 @@ class ManagementDashboardService
                 }
             }
 
-            if ($branch->is_active && $trackedDrawers === 0) {
+            if ($trackedDrawers === 0) {
                 $branchCashComplete = false;
+                $cashIssues[] = [
+                    'drawer' => null,
+                    'reason' => 'La sucursal no tiene cajas registradas para verificar el saldo de efectivo.',
+                ];
             }
 
             $branchPendingCents = MoneyAmount::toCents($branchBalance['pending']);
@@ -117,6 +140,8 @@ class ManagementDashboardService
             if ($branchCashComplete) {
                 $cashCents += $branchCashCents;
                 $pendingCents += $branchPendingCents;
+                $unrecordedTransitCents += $branchTransitCents;
+                $verifiedBranchCount++;
             } else {
                 $cashConsolidationComplete = false;
             }
@@ -128,6 +153,7 @@ class ManagementDashboardService
                 'transit_out' => MoneyAmount::fromCents($branchTransitCents),
                 'available' => $branchCashComplete ? MoneyAmount::fromCents($availableCents) : null,
                 'cash_complete' => $branchCashComplete,
+                'cash_issues' => $cashIssues,
                 'available_bar_percentage' => null,
             ];
         }
@@ -149,10 +175,14 @@ class ManagementDashboardService
         }
         unset($branchRow);
 
-        $cashAvailable = $cashConsolidationComplete
-            ? MoneyAmount::fromCents($cashCents - $pendingCents - $transit['total_cents'])
+        $knownCashAvailable = $verifiedBranchCount > 0
+            ? MoneyAmount::fromCents($cashCents - $pendingCents - $unrecordedTransitCents)
             : null;
-        $cashRecorded = $cashConsolidationComplete ? MoneyAmount::fromCents($cashCents) : null;
+        $cashAvailable = $cashConsolidationComplete
+            ? $knownCashAvailable
+            : null;
+        $cashRecordedKnown = $verifiedBranchCount > 0 ? MoneyAmount::fromCents($cashCents) : null;
+        $cashRecorded = $cashConsolidationComplete ? $cashRecordedKnown : null;
         $pendingAmount = $cash['totals']['BOB']['pending'] ?? '0.00';
         $purchaseSummaries = $this->purchasesByWorkDate($queryStart, $today);
 
@@ -164,6 +194,8 @@ class ManagementDashboardService
                 $monthSummary = $this->addPurchaseSummaries($monthSummary, $summary);
             }
         }
+
+        $lifetimeSummary = $this->lifetimePurchaseSummary();
 
         $history = [];
         for ($daysAgo = $historyDays - 1; $daysAgo >= 0; $daysAgo--) {
@@ -207,15 +239,27 @@ class ManagementDashboardService
             'active_branch_count' => $activeBranchCount,
             'branches' => $branchRows,
             'cash_recorded' => $cashRecorded,
+            'cash_recorded_known_subtotal' => $cashRecordedKnown,
             'cash_available' => $cashAvailable,
+            'cash_available_known_subtotal' => $knownCashAvailable,
             'cash_complete' => $cashConsolidationComplete,
+            'cash_verified_branch_count' => $verifiedBranchCount,
+            'cash_total_branch_count' => count($branchRows),
             'pending_amount' => $pendingAmount,
             'pending_count' => $pendingCount,
             'missing_cash_branches' => collect($branchRows)->where('cash_complete', false)->pluck('branch.name')->all(),
+            'missing_cash_details' => collect($branchRows)
+                ->where('cash_complete', false)
+                ->flatMap(fn (array $row): array => collect($row['cash_issues'])
+                    ->map(fn (array $issue): array => ['branch' => $row['branch']->name, ...$issue])
+                    ->all())
+                ->values()
+                ->all(),
             'transit_amount' => MoneyAmount::fromCents($transit['total_cents']),
             'transit_count' => $transit['count'],
             'inventory_cost_available' => false,
             'fine_inventory_available' => false,
+            'lifetime' => $lifetimeSummary,
             'today' => [
                 ...$todaySummary,
                 'amount' => MoneyAmount::fromCents($todaySummary['amount_cents']),
@@ -266,6 +310,10 @@ class ManagementDashboardService
                 ->whereIn('direction', ['expense', 'income'])
                 ->get(['cash_session_id', 'currency_code', 'direction', 'amount', 'sent_branch_name', 'received_branch_name', 'movement_reason'])
                 ->groupBy('cash_session_id');
+        $unmatchedManualSends = collect($this->cashTransfers->unmatchedManualMovements())
+            ->filter(fn (array $transfer): bool => $transfer['movement']->movement_reason === 'branch_send'
+                && $transfer['movement']->direction === 'expense')
+            ->keyBy(fn (array $transfer): int => (int) $transfer['movement']->id);
 
         $totalCents = 0;
         $unrecordedByBranch = [];
@@ -274,25 +322,45 @@ class ManagementDashboardService
             if ($request->status === 'matched'
                 && ($request->pairedRequest?->status !== 'matched'
                     || $request->pairedRequest?->direction !== 'receive'
+                    || (int) $request->pairedRequest?->paired_request_id !== (int) $request->id
                     || MoneyAmount::toCents($request->pairedRequest->amount) !== MoneyAmount::toCents($request->amount))) {
                 continue;
             }
 
             $amountCents = MoneyAmount::toCents($request->amount);
             $branchId = (int) $request->cashSession->cashDrawer->branch_id;
+            $manualSendMovement = $this->manualTransferMovement($request, $manualMovements);
+            if ($manualSendMovement && ! $unmatchedManualSends->has((int) $manualSendMovement->id)) {
+                continue;
+            }
+
             $totalCents += $amountCents;
-            $manualMovementAlreadyDeducted = $this->hasManualTransferMovement($request, $manualMovements)
-                || ($request->pairedRequest && $this->hasManualTransferMovement($request->pairedRequest, $manualMovements));
-            if (! $manualMovementAlreadyDeducted) {
+            if (! $manualSendMovement) {
                 $unrecordedByBranch[$branchId] = ($unrecordedByBranch[$branchId] ?? 0) + $amountCents;
             }
+            $count++;
+        }
+
+        foreach ($unmatchedManualSends as $manualSend) {
+            /** @var CashMovement $movement */
+            $movement = $manualSend['movement'];
+            $requestAlreadyCounted = $requests->contains(function (CashTransferRequest $request) use ($movement, $manualMovements): bool {
+                return (int) $request->cash_session_id === (int) $movement->cash_session_id
+                    && MoneyAmount::toCents($request->amount) === MoneyAmount::toCents($movement->amount)
+                    && $this->manualTransferMovement($request, $manualMovements)?->id === $movement->id;
+            });
+            if ($requestAlreadyCounted) {
+                continue;
+            }
+
+            $totalCents += MoneyAmount::toCents($movement->amount);
             $count++;
         }
 
         return ['total_cents' => $totalCents, 'count' => $count, 'by_branch' => $unrecordedByBranch];
     }
 
-    private function hasManualTransferMovement(CashTransferRequest $request, Collection $manualMovements): bool
+    private function manualTransferMovement(CashTransferRequest $request, Collection $manualMovements): ?CashMovement
     {
         $direction = $request->direction === 'send' ? 'expense' : 'income';
         $reason = $request->direction === 'send' ? 'branch_send' : 'branch_receive';
@@ -303,7 +371,7 @@ class ManagementDashboardService
             trim((string) $request->counterpartyBranch?->code),
         ])));
 
-        return $manualMovements->get($request->cash_session_id, collect())->contains(
+        return $manualMovements->get($request->cash_session_id, collect())->first(
             fn (CashMovement $movement): bool => $movement->direction === $direction
                 && $movement->movement_reason === $reason
                 && MoneyAmount::toCents($movement->amount) === MoneyAmount::toCents($request->amount)
@@ -354,6 +422,52 @@ class ManagementDashboardService
         }
 
         return $summaries;
+    }
+
+    /** @return array{amount: string, count: int, gross_weight: string, fine_weight: string, fine_weight_kg: string} */
+    private function lifetimePurchaseSummary(): array
+    {
+        $summary = $this->emptyPurchaseSummary();
+
+        CashReceipt::query()
+            ->where('operation_type', 'purchase')
+            ->where('currency_code', 'BOB')
+            ->where('status', 'confirmed')
+            ->select(['id', 'subtotal', 'cancelled_total', 'weight_total', 'gold_purity'])
+            ->with(['items:id,cash_receipt_id,weight_grams,gold_purity'])
+            ->orderBy('id')
+            ->chunkById(500, function ($receipts) use (&$summary): void {
+                foreach ($receipts as $receipt) {
+                    $summary['count']++;
+                    $summary['amount_cents'] += MoneyAmount::toCents((string) ($receipt->subtotal ?? $receipt->cancelled_total ?? '0.00'));
+
+                    if ($receipt->items->isNotEmpty()) {
+                        foreach ($receipt->items as $item) {
+                            $summary['gross_weight'] = MoneyAmount::addDecimals($summary['gross_weight'], (string) $item->weight_grams);
+                            $summary['fine_weight'] = MoneyAmount::addDecimals(
+                                $summary['fine_weight'],
+                                $this->fineWeight((string) $item->weight_grams, (string) $item->gold_purity),
+                            );
+                        }
+
+                        continue;
+                    }
+
+                    $summary['gross_weight'] = MoneyAmount::addDecimals($summary['gross_weight'], (string) $receipt->weight_total);
+                    $summary['fine_weight'] = MoneyAmount::addDecimals(
+                        $summary['fine_weight'],
+                        $this->fineWeight((string) $receipt->weight_total, (string) $receipt->gold_purity),
+                    );
+                }
+            });
+
+        return [
+            'amount' => MoneyAmount::fromCents($summary['amount_cents']),
+            'count' => $summary['count'],
+            'gross_weight' => $summary['gross_weight'],
+            'fine_weight' => $summary['fine_weight'],
+            'fine_weight_kg' => $this->kilograms($summary['fine_weight']),
+        ];
     }
 
     private function fineWeight(string $grossWeight, string $purityPercent): string

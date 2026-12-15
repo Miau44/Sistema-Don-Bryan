@@ -14,6 +14,7 @@
         @case('coins')<ellipse cx="9" cy="6" rx="6" ry="3"/><path d="M3 6v4c0 1.7 2.7 3 6 3 .8 0 1.5-.1 2.2-.2M3 10v4c0 1.7 2.7 3 6 3M15 12c3.3 0 6 1.3 6 3s-2.7 3-6 3-6-1.3-6-3 2.7-3 6-3Z"/><path d="M9 15v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-3"/>@break
         @case('plus')<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>@break
         @case('check')<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>@break
+        @case('info')<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>@break
         @case('wallet')<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H20v16H6.5A2.5 2.5 0 0 1 4 17.5v-11Z"/><path d="M4 7h16M15 13h5M16 13v.01"/>@break
         @case('pending')<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>@break
         @case('movement')<path d="M4 7h15l-3-3M20 17H5l3 3"/>@break

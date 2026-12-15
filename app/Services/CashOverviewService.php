@@ -20,7 +20,10 @@ class CashOverviewService
         $currencyCodes = ['BOB'];
         $branches = Branch::query()
             ->with(['cashDrawers' => fn ($query) => $query->with([
-                'sessions' => fn ($sessions) => $sessions->with('counts')->orderByDesc('work_date'),
+                'sessions' => fn ($sessions) => $sessions->with(['balances', 'counts'])
+                    ->orderByDesc('work_date')
+                    ->orderByDesc('opened_at')
+                    ->orderByDesc('id'),
             ])])
             ->orderBy('code')
             ->get();
