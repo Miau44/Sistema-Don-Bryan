@@ -78,6 +78,7 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/jornadas/{cashSession}/recibos/{cashReceipt}/pagos/{cashReceiptPayment}/imprimir', [CashReceiptController::class, 'printPayment'])->whereNumber('cashReceipt')->whereNumber('cashReceiptPayment')->name('cash-receipts.payments.print');
     Route::get('/gerencia/saldos', CashOverviewController::class)->name('cash-overview.index');
     Route::get('/gerencia/reporte-diario', CashDailyReportController::class)->name('cash-sessions.global-report')->middleware('can:cajas.ver_todas');
+    Route::get('/gerencia/reporte-diario/pdf', [CashDailyReportController::class, 'pdf'])->name('cash-sessions.global-report.pdf')->middleware('can:cajas.ver_todas');
     Route::get('/gerencia/pendientes', CashReceiptPendingController::class)->name('cash-receipts.pending')->middleware('can:cajas.ver_todas');
     Route::get('/gerencia/traslados', [CashTransferController::class, 'index'])->name('cash-transfers.index')->middleware('can:traslados.administrar');
     Route::post('/gerencia/traslados/{cashTransferRequest}/identificar', [CashTransferController::class, 'identify'])->name('cash-transfers.identify')->middleware('can:traslados.administrar');

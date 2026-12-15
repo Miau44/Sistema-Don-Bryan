@@ -348,7 +348,8 @@ class CashSessionController extends Controller
         $data = $reports->forSession($cashSession);
 
         $pdf = Pdf::loadView('cash-sessions.pdf', $data)
-            ->setPaper('a3', 'landscape');
+            // Oficio: 216 × 330 mm. Dompdf recibe las dimensiones en puntos.
+            ->setPaper([0, 0, 612.283464567, 935.433070866], 'landscape');
         $pdf->render();
 
         return $pdf->download('reporte-diario-'.$cashSession->uuid.'.pdf');

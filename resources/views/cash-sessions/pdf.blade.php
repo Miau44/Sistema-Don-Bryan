@@ -3,38 +3,38 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A3 landscape; margin: 9mm 13mm; }
+        @page { size: 330mm 216mm; margin: 7mm 8mm; }
         * { box-sizing: border-box; }
-        body { position: relative; margin: 0; padding: 0; color: #243447; background: transparent; font-family: DejaVu Sans, sans-serif; font-size: 8pt; line-height: 1.25; }
+        body { position: relative; margin: 0; padding: 0; color: #243447; background: transparent; font-family: DejaVu Sans, sans-serif; font-size: 8.4pt; line-height: 1.3; }
         h1, h2, h3, p { margin: 0; }
         .masthead { width: 100%; border-collapse: collapse; border-top: 1.4mm solid #FF5A1F; color: #fff; background: #1E293B; }
         .masthead td { padding: 3.3mm 4mm; vertical-align: middle; }
         .mast-left { width: 70%; border-left: 1.2mm solid #FF5A1F; padding-left: 5mm !important; }
         .mast-right { width: 30%; text-align: right; }
         .kicker { font-size: 7pt; letter-spacing: .7pt; text-transform: uppercase; opacity: .92; }
-        .title { margin-top: 1mm; font-size: 19pt; font-weight: bold; }
+        .title { margin-top: 1mm; font-size: 20pt; font-weight: bold; }
         .branch { margin-top: 1mm; font-size: 9pt; color: #DCE3EB; }
         .head-meta { font-size: 8pt; line-height: 1.55; }
         .head-date { font-size: 11pt; font-weight: bold; }
         .meta-bar { width: 100%; margin-top: 2mm; border-collapse: collapse; background: rgba(255,255,255,.76); }
         .meta-bar td { padding: 1.5mm 3mm; border: .2mm solid #DCE3EB; color: #243447; font-size: 7pt; }
         .meta-bar td + td { border-left-color: #e4e9ee; }
-        .kpis { width: 100%; margin-top: 3mm; border-spacing: 2mm 0; table-layout: fixed; }
-        .kpis td { width: 20%; border: .3mm solid #DCE3EB; border-radius: 2.6mm; padding: 2.5mm 2.5mm; vertical-align: top; background: rgba(255,255,255,.76); }
+        .kpis { width: 100%; margin-top: 3.5mm; border-spacing: 2mm 0; table-layout: fixed; }
+        .kpis td { width: 20%; border: .3mm solid #DCE3EB; border-radius: 2.6mm; padding: 3mm 2.7mm; vertical-align: top; background: rgba(255,255,255,.76); }
         .kpis td:nth-child(1) { border-left: 1.2mm solid #1E293B; }
         .kpis td:nth-child(2) { border-left: 1.2mm solid #FF5A1F; }
         .kpis td:nth-child(3), .kpis td:nth-child(4) { border-left: 1.2mm solid #15803D; }
         .label { color: #5f6964; font-size: 6.8pt; text-transform: uppercase; letter-spacing: .25pt; }
-        .value { display: block; margin: 1.2mm 0 .7mm; font-size: 13pt; font-weight: bold; }
+        .value { display: block; margin: 1.4mm 0 .8mm; font-size: 14pt; font-weight: bold; }
         .subvalue { color: #68716c; font-size: 6.5pt; }
-        .section { margin-top: 2.3mm; }
-        .section-title { padding: 0 0 1.2mm 2.3mm; border-bottom: .25mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; background: rgba(255,255,255,.76); color: #1E293B; font-size: 9pt; font-weight: bold; text-transform: uppercase; letter-spacing: .25pt; }
+        .section { margin-top: 3mm; }
+        .section-title { padding: 0 0 1.5mm 2.3mm; border-bottom: .25mm solid #DCE3EB; border-left: 1.3mm solid #FF5A1F; background: rgba(255,255,255,.76); color: #1E293B; font-size: 9.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: .25pt; }
         .section-title .number { display: inline-block; min-width: 6mm; color: #FF5A1F; }
         .section-note { margin-top: 1mm; color: #68716c; font-size: 6.5pt; }
         table.data { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
-        .data th, .data td { border: .2mm solid #DCE3EB; padding: .8mm 1.15mm; vertical-align: top; overflow-wrap: break-word; }
-        .data th { background: #1E293B; color: #fff; font-size: 7pt; font-weight: bold; text-transform: uppercase; }
-        .data td { background: rgba(255,255,255,.72); font-size: 7.3pt; }
+        .data th, .data td { border: .2mm solid #DCE3EB; padding: 1mm 1.25mm; vertical-align: top; overflow-wrap: break-word; }
+        .data th { background: #1E293B; color: #fff; font-size: 7.4pt; font-weight: bold; text-transform: uppercase; }
+        .data td { background: rgba(255,255,255,.72); font-size: 7.8pt; }
         .data tfoot th { background: #EAF0F5; color: #243447; }
         .num { text-align: right; white-space: nowrap; }
         .center { text-align: center; }
@@ -71,9 +71,12 @@
         .report-table td { background: rgba(255,255,255,.72); font-size: 7.3pt; }
         .warning { color: #B91C1C; }
         .watermark { position: fixed; z-index: 0; display: block; }
-        .watermark-symbol { top: 82mm; left: 120mm; width: 180mm; height: auto; }
-        .watermark-pot { top: 154mm; right: 20mm; width: 96mm; height: auto; }
+        .watermark-symbol { top: 58mm; left: 90mm; width: 145mm; height: auto; }
+        .watermark-pot { top: 116mm; right: 16mm; width: 78mm; height: auto; }
         .report-content { position: relative; z-index: 1; }
+        .data thead, .report-table thead { display: table-header-group; }
+        .data tr, .report-table tr { page-break-inside: avoid; }
+        .section-title, .closure-title { page-break-after: avoid; }
     </style>
 </head>
 <body>

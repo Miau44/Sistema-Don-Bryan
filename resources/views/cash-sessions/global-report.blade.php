@@ -8,6 +8,7 @@
     </div>
     <div class="flex items-center gap-3">
         <span class="text-sm text-stone-500">Actualizado <time data-report-updated>{{ now()->format('H:i:s') }}</time></span>
+        <a class="button-secondary" href="{{ route('cash-sessions.global-report.pdf') }}" target="_blank" rel="noopener">Imprimir / PDF</a>
         <button class="button-secondary" type="button" data-refresh-global-report>Actualizar</button>
     </div>
 </div>
