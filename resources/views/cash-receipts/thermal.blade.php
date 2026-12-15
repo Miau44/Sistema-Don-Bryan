@@ -9,7 +9,7 @@
     <style data-receipt-style>
         @page { size: 80mm auto; margin: 0; }
         * { box-sizing: border-box; }
-        body { margin: 0; color: #111; background: #fff; font: 9px/1.25 "Courier New", monospace; }
+        body { margin: 0; color: #111; background: #fff; font: 9.67px/1.25 "Courier New", monospace; }
         .toolbar { padding: 12px; font: 14px Arial, sans-serif; max-width: 900px; margin: 0 auto; }
         .toolbar-actions, .toolbar-settings { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin-bottom: 8px; }
         .toolbar button, .toolbar select, .toolbar input[type="number"] { padding: 9px 12px; font: inherit; border: 1px solid #94a3b8; border-radius: 5px; background: #fff; }
@@ -22,23 +22,24 @@
         .toolbar-hint, .toolbar-status { margin: 5px 0; color: #334155; }
         .toolbar-status[data-error="true"] { color: #b91c1c; font-weight: bold; }
         .slip { width: 72mm; margin: 0 auto; padding: 4mm 1.5mm 5mm; }
-        h1 { margin: 0 0 2.5mm; text-align: center; font-size: 17px; letter-spacing: 1.5px; }
-        .copy-label { margin: -1mm 0 2.5mm; text-align: center; font-size: 8px; font-weight: bold; letter-spacing: .5px; }
+        .slip, .slip * { color: #000000 !important; font-weight: 700 !important; opacity: 1 !important; text-shadow: none !important; }
+        h1 { margin: 0 0 2.5mm; text-align: center; font-size: 17.67px; letter-spacing: 1.5px; }
+        .copy-label { margin: -1mm 0 2.5mm; text-align: center; font-size: 8.67px; font-weight: bold; letter-spacing: .5px; }
         .metadata { display: grid; grid-template-columns: 24mm 1fr; gap: .8mm 1mm; margin-bottom: 2.5mm; }
         .metadata dt { margin: 0; white-space: nowrap; }
         .metadata dd { margin: 0; overflow-wrap: anywhere; }
         .code { margin: 0 0 1.5mm; text-align: center; font-weight: bold; }
-        .rule { border-top: 1px solid #111; margin: 2mm 0; }
+        .rule { border-top: 1px solid #000000; margin: 2mm 0; }
         .items { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .items th, .items td { border: .35px solid #111; padding: .8mm .3mm; }
+        .items th, .items td { border: .35px solid #000000; padding: .8mm .3mm; }
         .items tr, .summary { break-inside: avoid; page-break-inside: avoid; }
-        .items th { text-align: center; font-size: 7px; line-height: 1.1; font-weight: bold; }
-        .items td { text-align: right; white-space: nowrap; font-size: 7.2px; }
+        .items th { text-align: center; font-size: 7.67px; line-height: 1.1; font-weight: bold; }
+        .items td { text-align: right; white-space: nowrap; font-size: 7.87px; }
         .items td:first-child { text-align: center; }
         .summary { width: 68%; margin: 2.5mm auto 0; border-collapse: collapse; }
         .summary td { padding: .65mm 0; white-space: nowrap; }
         .summary td:last-child { text-align: right; padding-left: 2mm; }
-        .summary .total td { border-top: 1px solid #111; padding-top: 1.2mm; font-size: 11px; font-weight: bold; }
+        .summary .total td { border-top: 1px solid #000000; padding-top: 1.2mm; font-size: 11.67px; font-weight: bold; }
         .second { page-break-before: always; break-before: page; }
         @media print {
             .toolbar { display: none; }
@@ -64,8 +65,8 @@
         @if($index === 1)<p class="code">N.º {{ $receipt->identifier->code }}</p>@endif
         <div class="rule"></div>
         <table class="items">
-            <colgroup><col style="width:5%"><col style="width:18%"><col style="width:15%"><col style="width:10%"><col style="width:20%"><col style="width:22%"><col style="width:10%"></colgroup>
-            <thead><tr><th>BARRA</th><th>MAT.</th><th>PESO</th><th>LEY %</th><th>PRECIO/G</th><th>SUBTOTAL</th><th>ONZA</th></tr></thead>
+            <colgroup><col style="width:8%"><col style="width:15%"><col style="width:15%"><col style="width:10%"><col style="width:20%"><col style="width:22%"><col style="width:10%"></colgroup>
+            <thead><tr><th>Nro.</th><th>MAT.</th><th>PESO</th><th>LEY %</th><th>PRECIO/G</th><th>SUBTOTAL</th><th>ONZA</th></tr></thead>
             <tbody>
                 @forelse($receipt->items as $item)
                     <tr>

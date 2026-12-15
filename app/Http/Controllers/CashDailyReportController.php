@@ -24,9 +24,26 @@ class CashDailyReportController extends Controller
         $data = $reports->forToday();
         $filename = 'reporte-diario-gerencial-'.$data['work_date']->format('Y-m-d').'.pdf';
 
-        return Pdf::loadView('cash-sessions.global-report-pdf', $data)
+        $pdf = Pdf::loadView('cash-sessions.global-report-pdf', $data)
             // Oficio: 216 × 330 mm en orientación apaisada, expresado en puntos.
-            ->setPaper([0, 0, 612.283464567, 935.433070866], 'landscape')
-            ->stream($filename);
+            ->setPaper([0, 0, 612.283464567, 935.433070866], 'landscape');
+        $pdf->render();
+
+        $dompdf = $pdf->getDomPDF();
+        $canvas = $dompdf->getCanvas();
+        $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
+        $footerText = 'Página {PAGE_NUM} de {PAGE_COUNT}';
+        $footerWidth = $dompdf->getFontMetrics()->getTextWidth('Página 88 de 88', $font, 12);
+        $rightMargin = 8 * 72 / 25.4;
+        $canvas->page_text(
+            $canvas->get_width() - $rightMargin - $footerWidth,
+            $canvas->get_height() - 8 * 72 / 25.4,
+            $footerText,
+            $font,
+            12,
+            [0.20, 0.28, 0.38],
+        );
+
+        return $pdf->stream($filename);
     }
 }
