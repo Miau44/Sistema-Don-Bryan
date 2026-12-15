@@ -1,5 +1,59 @@
 @extends('layouts.app')
 @section('content')
+@if($isAdminDashboard)
+    @include('dashboard._admin-content')
+    <p id="dashboard-refresh-status" class="mt-2 min-h-5 text-sm text-slate-500" role="status" aria-live="polite"></p>
+    <script>
+        (() => {
+            let refreshing = false;
+            const status = document.getElementById('dashboard-refresh-status');
+
+            const refreshDashboard = async () => {
+                if (refreshing) return;
+                refreshing = true;
+                if (status) status.textContent = 'Actualizando indicadores…';
+
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('dashboard_fragment', '1');
+                    const response = await fetch(url, {
+                        headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html'},
+                        cache: 'no-store'
+                    });
+                    if (!response.ok) throw new Error('dashboard_refresh_failed');
+
+                    const documentFragment = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    const updated = documentFragment.querySelector('#management-dashboard-data');
+                    const current = document.querySelector('#management-dashboard-data');
+                    if (!updated || !current) throw new Error('dashboard_fragment_missing');
+                    current.replaceWith(updated);
+                    if (status) status.textContent = `Actualizado correctamente: ${updated.dataset.updatedAt}`;
+                } catch (_) {
+                    if (status) status.textContent = 'No se pudo actualizar. Se conservan los datos de la última carga correcta.';
+                } finally {
+                    refreshing = false;
+                }
+            };
+
+            document.addEventListener('click', event => {
+                if (event.target.closest('[data-dashboard-refresh]')) refreshDashboard();
+            });
+            document.addEventListener('submit', event => {
+                const form = event.target.closest('[data-dashboard-history-filter]');
+                if (!form) return;
+                event.preventDefault();
+                const url = new URL(window.location.href);
+                url.searchParams.set('purchase_days', form.elements.purchase_days.value);
+                url.searchParams.delete('dashboard_fragment');
+                window.history.replaceState({}, '', url);
+                refreshDashboard();
+            });
+            window.setInterval(() => {
+                if (document.visibilityState === 'visible') refreshDashboard();
+            }, 60000);
+        })();
+    </script>
+@else
 <div class="mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
     <div>
         <p class="eyebrow">{{ now()->format('d/m/Y') }} · America/La_Paz</p>
@@ -24,8 +78,9 @@
         <article class="stat-card dashboard-stat dashboard-stat-sessions"><p class="stat-label">Jornadas de hoy</p><p class="stat-value">{{ $todaySessions->count() }}</p><p class="stat-note"><span class="text-emerald-700">{{ $openSessionCount }} abiertas</span> · <span class="text-slate-600">{{ $closedSessionCount }} cerradas</span></p></article>
     </section>
 @endcanany
+@endif
 
-@if($managementBalances)
+@if(! $isAdminDashboard && $managementBalances)
     <section class="mb-8">
         <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div><p class="eyebrow">Gerencia</p><h2 class="text-lg font-bold text-brand-navy">Saldos por sucursal</h2></div>

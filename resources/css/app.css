@@ -296,3 +296,127 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-orange);
 .quick-link-card strong, .quick-link-card small { display: block; }
 .quick-link-card strong { color: var(--brand-navy); font-size: 13px; }
 .quick-link-card small { margin-top: 4px; color: var(--brand-muted); font-size: 11px; line-height: 1.35; }
+
+.management-dashboard { display: grid; min-width: 0; gap: 22px; color: var(--brand-text); }
+.management-dashboard-heading, .management-section-heading { display: flex; min-width: 0; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.management-dashboard-heading { padding-bottom: 2px; }
+.management-dashboard-actions { display: grid; justify-items: end; gap: 10px; }
+.management-dashboard-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; color: var(--brand-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.management-dashboard-meta strong { color: var(--brand-navy); }
+.management-capital-card, .management-indicator-card, .management-purchase-card, .management-branch-section, .management-chart-card, .management-operations-section { min-width: 0; border: 1px solid var(--brand-border); border-radius: 13px; background: #fff; box-shadow: 0 3px 12px rgb(30 41 59 / 4%); }
+.management-capital-card { padding: clamp(18px, 2.4vw, 28px); border-top: 5px solid var(--brand-navy); }
+.management-capital-heading { display: grid; grid-template-columns: minmax(250px, .9fr) minmax(0, 1.5fr); gap: 25px; align-items: center; }
+.management-section-kicker { margin-bottom: 5px; color: #A64B2E; font-size: 11px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+.management-capital-heading h2, .management-section-heading h2 { margin: 0; color: var(--brand-navy); font-size: 20px; font-weight: 750; line-height: 1.25; }
+.management-capital-total { margin-top: 13px; color: var(--brand-navy); font-size: clamp(25px, 4vw, 38px); font-weight: 800; letter-spacing: -.025em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.management-muted, .management-section-note, .management-history-caption { color: var(--brand-muted); font-size: 12px; line-height: 1.55; }
+.management-muted { max-width: 540px; margin-top: 10px; }
+.management-capital-breakdown { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.management-capital-component { display: grid; min-width: 0; grid-template-columns: 12px 1fr; align-content: start; gap: 5px 8px; padding: 12px; border: 1px solid #DCE4ED; border-radius: 9px; background: #F8FAFC; }
+.management-capital-component > span:nth-child(2) { color: #475569; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.management-capital-component strong, .management-capital-component small { grid-column: 2; }
+.management-capital-component strong { color: var(--brand-navy); font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.management-capital-component small { color: var(--brand-muted); font-size: 10px; line-height: 1.4; }
+.management-capital-dot { display: inline-block; width: 10px; height: 10px; margin-top: 2px; border-radius: 50%; }
+.management-dot-cash { background: #294765; }
+.management-dot-gold { background: #B18B45; }
+.management-dot-transit { background: #8291A3; }
+.management-capital-bar-unavailable { margin-top: 18px; padding: 11px 13px; border: 1px dashed #B9C5D3; border-radius: 8px; background: #F5F7FA; color: #475569; font-size: 12px; line-height: 1.5; }
+.management-primary-indicators { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+.management-indicator-card { display: flex; min-height: 172px; flex-direction: column; align-items: flex-start; padding: 17px; border-top: 3px solid var(--brand-navy); }
+.management-indicator-cash { border-top-color: #294765; }
+.management-indicator-gold { border-top-color: #B18B45; }
+.management-indicator-stock { border-top-color: #A8793F; }
+.management-indicator-transit { border-top-color: #8291A3; }
+.management-indicator-label { color: #475569; font-size: 13px; font-weight: 700; }
+.management-indicator-card > strong { display: block; margin-top: 11px; color: var(--brand-navy); font-size: clamp(18px, 2vw, 24px); font-weight: 800; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.management-indicator-card > p:not(.management-indicator-label) { margin-top: 8px; color: var(--brand-muted); font-size: 11px; line-height: 1.45; }
+.management-indicator-card small { display: block; margin-top: 7px; color: #475569; font-size: 10px; line-height: 1.45; }
+.management-purchases-section, .management-branch-section, .management-operations-section { padding: 20px; }
+.management-section-heading { margin-bottom: 14px; }
+.management-section-note { max-width: 480px; text-align: right; }
+.management-purchase-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+.management-purchase-card { display: flex; min-height: 116px; flex-direction: column; justify-content: center; padding: 15px 17px; background: #FBFCFE; box-shadow: none; }
+.management-purchase-card > span { color: #475569; font-size: 12px; font-weight: 650; }
+.management-purchase-card > strong { margin-top: 8px; color: var(--brand-navy); font-size: clamp(20px, 2.2vw, 27px); font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.management-purchase-card small { margin-top: 6px; color: var(--brand-muted); font-size: 11px; line-height: 1.45; }
+.management-table-wrap { overflow-x: auto; border: 1px solid #CBD5E1; border-radius: 8px; }
+.management-table { width: 100%; min-width: 740px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.management-table th, .management-table td { padding: 13px 14px; border-right: 1px solid #D8E0E9; border-bottom: 1px solid #D8E0E9; text-align: left; vertical-align: middle; }
+.management-table th:last-child, .management-table td:last-child { border-right: 0; }
+.management-table thead th { background: var(--brand-navy); color: #fff; font-size: 11px; font-weight: 700; }
+.management-table tbody tr:nth-child(even) { background: #F5F7FA; }
+.management-table tbody td:first-child strong, .management-table tbody td:first-child small, .management-table td small { display: block; }
+.management-table tbody td:first-child strong { color: var(--brand-navy); font-size: 13px; }
+.management-table tbody td:first-child small, .management-table td small { margin-top: 4px; color: var(--brand-muted); font-size: 10px; line-height: 1.45; }
+.management-table .management-number { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.management-table tfoot th { border-bottom: 0; background: #EAF0F6; color: var(--brand-navy); font-weight: 800; }
+.management-table tfoot th:not(:first-child) { text-align: right; }
+.management-transit-summary { display: grid; gap: 4px; margin-top: 12px; padding: 12px 14px; border: 1px solid #D6DEE8; border-radius: 8px; background: #F5F7FA; color: #334155; font-size: 12px; line-height: 1.45; }
+.management-transit-summary span { color: var(--brand-muted); font-size: 11px; }
+.management-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.management-chart-card { padding: 18px; }
+.management-chart-card .management-section-heading { align-items: flex-start; }
+.management-chart-unavailable { display: grid; min-height: 215px; align-content: center; justify-items: center; padding: 22px; border: 1px dashed #B9C5D3; border-radius: 9px; background: #F8FAFC; text-align: center; }
+.management-chart-unavailable > strong { color: var(--brand-navy); font-size: 16px; }
+.management-chart-unavailable > p { max-width: 440px; margin-top: 8px; color: var(--brand-muted); font-size: 12px; line-height: 1.55; }
+.management-chart-unavailable ul { display: grid; width: 100%; max-width: 440px; gap: 9px; margin-top: 15px; padding: 13px; border: 1px solid #E0E7EF; border-radius: 8px; background: #fff; list-style: none; text-align: left; }
+.management-chart-unavailable li { display: flex; align-items: flex-start; gap: 8px; color: #334155; font-size: 11px; line-height: 1.4; }
+.management-chart-legend { display: flex; flex-wrap: wrap; gap: 9px 15px; margin: -3px 0 14px; color: #475569; font-size: 10px; }
+.management-chart-legend > span { display: flex; align-items: center; gap: 6px; }
+.management-legend-cash, .management-legend-unknown { width: 11px; height: 11px; border-radius: 3px; background: #294765; }
+.management-legend-unknown { border: 1px dashed #8291A3; background: repeating-linear-gradient(135deg, #F8FAFC, #F8FAFC 3px, #DCE4ED 3px, #DCE4ED 5px); }
+.management-branch-bars { display: grid; grid-auto-columns: minmax(96px, 1fr); grid-auto-flow: column; align-items: stretch; gap: 8px; min-height: 245px; overflow-x: auto; padding: 8px 3px 2px; }
+.management-branch-bar-group { display: grid; min-width: 96px; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.management-branch-bar-pair { display: flex; min-height: 190px; align-items: flex-end; justify-content: center; gap: 9px; padding: 0 5px; border-bottom: 1px solid #CBD5E1; background: repeating-linear-gradient(to bottom, transparent 0, transparent 39px, #E9EEF4 40px, transparent 41px); }
+.management-vertical-series { display: grid; width: min(50%, 48px); min-width: 36px; grid-template-rows: 28px minmax(0, 1fr) 28px; justify-items: center; align-self: stretch; color: #475569; text-align: center; }
+.management-vertical-value { display: block; width: 100%; overflow: hidden; align-self: center; color: var(--brand-navy); font-size: 9px; font-weight: 650; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.management-vertical-plot { display: flex; width: 100%; min-height: 0; align-items: flex-end; justify-content: center; border-bottom: 1px solid #AEBBC9; }
+.management-vertical-fill { width: min(28px, 72%); min-height: 2px; border-radius: 4px 4px 0 0; background: #294765; }
+.management-vertical-fill.is-negative { background: #B4534B; }
+.management-vertical-series > small { width: 100%; align-self: center; color: #64748B; font-size: 9px; line-height: 1.15; }
+.management-vertical-unknown { display: grid; width: min(34px, 85%); height: 36px; align-self: flex-end; place-items: center; border: 1px dashed #8291A3; border-radius: 4px 4px 0 0; background: repeating-linear-gradient(135deg, #F8FAFC, #F8FAFC 3px, #DCE4ED 3px, #DCE4ED 5px); color: #475569; font-size: 9px; font-weight: 700; }
+.management-branch-bar-name { min-height: 32px; color: var(--brand-navy); font-size: 10px; font-weight: 700; line-height: 1.3; text-align: center; }
+.management-history-card { padding: 20px; }
+.management-history-heading { flex-wrap: wrap; }
+.management-history-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #475569; font-size: 12px; }
+.management-history-filter select { min-height: 38px; padding: 7px 30px 7px 10px; border: 1px solid #CBD5E1; border-radius: 7px; background: #fff; color: var(--brand-navy); font: inherit; }
+.management-history-filter .button-secondary { min-height: 38px; padding: 7px 12px; font-size: 12px; }
+.management-history-caption { margin: -5px 0 12px; }
+.management-history-chart { display: grid; grid-auto-columns: minmax(42px, 1fr); grid-auto-flow: column; gap: 7px; min-width: 0; min-height: 220px; overflow-x: auto; padding: 12px 4px 0; border-bottom: 1px solid #CBD5E1; background: repeating-linear-gradient(to bottom, transparent 0, transparent 48px, #E9EEF4 49px, transparent 50px); }
+.management-history-day { display: grid; grid-template-rows: 22px 1fr 27px; min-width: 38px; justify-items: center; color: #475569; }
+.management-history-value { overflow: hidden; max-width: 100%; color: #475569; font-size: 9px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.management-history-bar-space { display: flex; width: 100%; height: 160px; align-items: flex-end; justify-content: center; }
+.management-history-bar { width: min(23px, 65%); min-height: 3px; border-radius: 5px 5px 0 0; background: #294765; }
+.management-history-bar.is-empty { height: 2px !important; background: #AAB6C3; }
+.management-history-day:hover .management-history-bar, .management-history-day:focus-within .management-history-bar { background: var(--brand-orange); }
+.management-history-day time { padding-top: 6px; font-size: 10px; font-variant-numeric: tabular-nums; }
+.management-history-axis { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; color: var(--brand-muted); font-size: 10px; }
+.management-operations-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.management-operations-grid article { display: grid; gap: 5px; min-width: 0; padding: 13px; border: 1px solid #DCE4ED; border-radius: 8px; background: #F8FAFC; }
+.management-operations-grid article > span { color: #475569; font-size: 11px; line-height: 1.4; }
+.management-operations-grid article > strong { color: var(--brand-navy); font-size: 22px; font-variant-numeric: tabular-nums; }
+.management-operations-grid article > small { color: var(--brand-muted); font-size: 10px; }
+.management-operations-grid article.has-warning { border-color: #F1C779; background: #FFFBEB; }
+.management-operations-grid article.has-warning > strong { color: #9A5B00; }
+
+@media (max-width: 1100px) {
+    .management-primary-indicators { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .management-capital-heading { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+    .management-dashboard-heading, .management-section-heading { align-items: flex-start; flex-direction: column; }
+    .management-dashboard-actions { width: 100%; justify-items: start; }
+    .management-dashboard-meta { justify-content: flex-start; }
+    .management-capital-breakdown { grid-template-columns: 1fr; }
+    .management-purchase-grid, .management-chart-grid { grid-template-columns: 1fr; }
+    .management-section-note { text-align: left; }
+    .management-operations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+    .management-primary-indicators { grid-template-columns: 1fr; }
+    .management-purchases-section, .management-branch-section, .management-operations-section, .management-chart-card { padding: 15px; }
+    .management-branch-bars { grid-auto-columns: minmax(92px, 1fr); }
+    .management-branch-bar-group { min-width: 92px; }
+    .management-operations-grid { grid-template-columns: 1fr 1fr; }
+}

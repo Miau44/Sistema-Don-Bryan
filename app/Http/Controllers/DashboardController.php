@@ -9,15 +9,31 @@ use App\Models\CashSession;
 use App\Models\User;
 use App\Services\CashOverviewService;
 use App\Services\CashReportService;
+use App\Services\ManagementDashboardService;
 use App\Services\MoneyAmount;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __invoke(CashReportService $reports, CashOverviewService $overview): View
+    public function __invoke(Request $request, CashReportService $reports, CashOverviewService $overview, ManagementDashboardService $managementDashboard): View|Response
     {
         $user = auth()->user();
         $canViewAllCash = $user->hasPermission('cajas.ver_todas');
+        $isAdminDashboard = $user->isAdmin() && $canViewAllCash;
+        $historyDays = in_array($request->query('purchase_days'), ['7', '15', '30'], true)
+            ? (int) $request->query('purchase_days')
+            : 7;
+
+        if ($isAdminDashboard && $request->boolean('dashboard_fragment')) {
+            $managementBalances = $overview->forManagement();
+
+            return response()->view('dashboard._admin-content', [
+                'managementDashboardData' => $managementDashboard->summary($historyDays, $managementBalances),
+            ])->header('Cache-Control', 'no-store, private');
+        }
+
         $branches = $user->hasPermission('sucursales.ver_todas')
             ? Branch::query()->orderBy('code')->get()
             : ($user->hasPermission('sucursales.ver_asignada') ? $user->assignedBranches()->orderBy('code')->get() : collect());
@@ -83,7 +99,11 @@ class DashboardController extends Controller
             }
         }
 
-        return view('dashboard', [
+        $managementDashboardData = $isAdminDashboard
+            ? $managementDashboard->summary($historyDays, $managementBalances)
+            : null;
+
+        $viewData = [
             'branches' => $branches,
             'drawerCount' => $user->hasPermission('cajas.ver_todas')
                 ? CashDrawer::query()->count()
@@ -99,6 +119,14 @@ class DashboardController extends Controller
             'openSessionCount' => $openSessionCount,
             'closedSessionCount' => $closedSessionCount,
             'managementBalances' => $managementBalances,
-        ]);
+            'isAdminDashboard' => $isAdminDashboard,
+            'managementDashboardData' => $managementDashboardData,
+        ];
+
+        $response = $isAdminDashboard
+            ? response()->view('dashboard', $viewData)->header('Cache-Control', 'no-store, private')
+            : view('dashboard', $viewData);
+
+        return $response;
     }
 }
