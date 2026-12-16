@@ -117,9 +117,11 @@ class CashSessionController extends Controller
         Gate::authorize('view', $cashSession);
         $filter = $request->validate(['payment_filter' => ['nullable', Rule::in(['pending', 'paid', 'all'])]])['payment_filter'] ?? 'pending';
         $currentBranchId = $cashSession->cashDrawer->branch_id;
+        $report = $reports->forSession($cashSession, $filter);
+        $report['receipt_edits'] = $reports->receiptEditsForSession($cashSession);
 
         return view('cash-sessions.show', [
-            ...$reports->forSession($cashSession, $filter),
+            ...$report,
             'movementWorkers' => User::query()
                 ->where('role', 'trabajador')
                 ->where('is_active', true)
@@ -346,6 +348,7 @@ class CashSessionController extends Controller
     {
         Gate::authorize('view', $cashSession);
         $data = $reports->forSession($cashSession);
+        $data['receipt_edits'] = $reports->receiptEditsForSession($cashSession);
 
         $pdf = Pdf::loadView('cash-sessions.pdf', $data)
             // Oficio: 216 × 330 mm. Dompdf recibe las dimensiones en puntos.

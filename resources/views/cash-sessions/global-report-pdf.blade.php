@@ -8,21 +8,23 @@
         html, body { margin: 0; color: #0F172A; background: #FFFFFF; font-family: DejaVu Sans, sans-serif; font-size: 12pt; line-height: 1.3; }
         h1, h2, h3, p { margin: 0; }
         table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .pdf-header { margin-bottom: 3mm; border-top: 1.5mm solid #FF5A1F; background: #14283D; color: #FFFFFF; }
-        .pdf-header td { padding: 3mm 4mm; vertical-align: middle; }
-        .pdf-brand { width: 72%; border-left: 1.3mm solid #FF5A1F; }
-        .pdf-kicker { color: #E2E8F0; font-size: 12pt; font-weight: bold; letter-spacing: .3pt; text-transform: uppercase; }
-        .pdf-title { margin-top: 1mm; font-size: 20pt; font-weight: bold; }
-        .pdf-subtitle { margin-top: 1mm; color: #E2E8F0; font-size: 12pt; }
-        .pdf-date { text-align: right; font-size: 12pt; }
-        .pdf-date strong { display: block; font-size: 16pt; }
-        .summary-cards { margin-bottom: 3mm; }
-        .summary-cards > tbody > tr > td { width: 33.33%; padding: 1.2mm; vertical-align: top; }
-        .summary-card { border: .3mm solid #CBD5E1; border-left: 1mm solid #294765; background: #FFFFFF; }
-        .summary-card td { padding: 2mm 2.5mm; }
-        .stat-label { display: block; color: #334155; font-size: 12pt; font-weight: bold; }
-        .stat-value { display: block; margin-top: 1mm; color: #14283D; font-size: 16pt; font-weight: bold; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-        .stat-note { display: block; margin-top: 1mm; color: #334155; font-size: 12pt; }
+        .masthead { border-top: 1.5mm solid #FF5A1F; background: #14283D; color: #FFFFFF; }
+        .masthead td { padding: 3mm 4mm; vertical-align: middle; }
+        .mast-left { width: 70%; border-left: 1.2mm solid #FF5A1F; padding-left: 5mm !important; }
+        .mast-right { width: 30%; text-align: right; }
+        .kicker { color: #E2E8F0; font-size: 12pt; font-weight: bold; letter-spacing: .35pt; text-transform: uppercase; }
+        .title { margin-top: 1mm; font-size: 20pt; font-weight: bold; }
+        .branch { margin-top: 1mm; color: #E2E8F0; font-size: 12pt; }
+        .head-meta { font-size: 12pt; line-height: 1.35; }
+        .head-date { font-size: 16pt; font-weight: bold; }
+        .meta-bar { margin-top: 2mm; }
+        .meta-bar td { padding: 2mm; border: .3mm solid #CBD5E1; background: #F5F7FA; font-size: 12pt; overflow-wrap: anywhere; }
+        .kpis { margin-top: 3mm; }
+        .kpis td { width: 20%; padding: 2.4mm; border: .3mm solid #CBD5E1; border-left: 1mm solid #294765; background: #FFFFFF; vertical-align: top; overflow-wrap: anywhere; }
+        .global-kpis td { width: 33.33%; }
+        .label, .field-label, .slabel { display: block; color: #334155; font-size: 12pt; font-weight: bold; }
+        .value { display: block; margin-top: 1mm; color: #14283D; font-size: 16pt; font-weight: bold; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+        .subvalue { display: block; margin-top: 1mm; color: #334155; font-size: 12pt; }
         .section { margin-top: 4mm; }
         .section-title { margin: 0 0 2mm; padding: 1.5mm 0 1.5mm 2.5mm; border-bottom: .3mm solid #CBD5E1; border-left: 1.3mm solid #FF5A1F; color: #14283D; font-size: 13pt; font-weight: bold; page-break-after: avoid; }
         .section-note { margin: 0 0 2mm; color: #334155; font-size: 12pt; }
@@ -48,30 +50,48 @@
         .empty { padding: 3mm !important; color: #334155; text-align: center; font-size: 12pt; }
         .link { color: #B94218; font-size: 12pt; font-weight: bold; text-decoration: underline; }
         .warning { color: #991B1B; }
+        .watermark { position: fixed; z-index: 0; display: block; opacity: .04; }
+        .watermark-symbol { top: 52mm; left: 88mm; width: 145mm; height: auto; }
+        .watermark-pot { top: 112mm; right: 16mm; width: 78mm; height: auto; }
+        .report-content { position: relative; z-index: 1; }
         .bars-table thead, .detail-table thead, .movement-table thead, .count-table thead { display: table-header-group; }
         .bars-table tr, .detail-table tr, .movement-table tr, .count-table tr { page-break-inside: avoid; }
     </style>
 </head>
 <body>
-    <table class="pdf-header"><tr>
-        <td class="pdf-brand">
-            <p class="pdf-kicker">Sistema Don Bryan · Control de caja</p>
-            <h1 class="pdf-title">Reporte diario consolidado</h1>
-            <p class="pdf-subtitle">Todas las sucursales, cajas y trabajadores</p>
+    <img class="watermark watermark-symbol" src="{{ public_path('images/pdf-watermarks/simbolo_verde_marca_de_agua.png') }}" alt="">
+    <img class="watermark watermark-pot" src="{{ public_path('images/pdf-watermarks/olla_de_monedas_marca_de_agua.png') }}" alt="">
+    <main class="report-content">
+        <table class="masthead"><tr>
+        <td class="mast-left">
+            <div class="kicker">Control operativo / Bolivianos (BOB)</div>
+            <h1 class="title">Reporte diario consolidado</h1>
+            <div class="branch">Todas las sucursales · Todas las cajas</div>
         </td>
-        <td class="pdf-date"><strong>{{ $work_date->format('d/m/Y') }}</strong>Emitido {{ now()->format('d/m/Y H:i') }} · America/La_Paz</td>
+        <td class="mast-right">
+            <div class="head-date">{{ $work_date->format('d/m/Y') }}</div>
+            <div class="head-meta">Emitido {{ now()->format('H:i') }} · America/La_Paz</div>
+            <div class="head-meta"><strong>REPORTE CONSOLIDADO</strong></div>
+        </td>
     </tr></table>
 
-    <table class="summary-cards"><tbody>
+    <table class="meta-bar"><tr>
+        <td><strong>Sucursal</strong><br>Todas las sucursales</td>
+        <td><strong>Caja</strong><br>Todas las cajas</td>
+        <td><strong>Responsable</strong><br>Gerencia</td>
+        <td><strong>Moneda</strong><br>Bolivianos (Bs)</td>
+    </tr></table>
+
+    <table class="kpis global-kpis"><tbody>
         <tr>
-            <td><table class="summary-card"><tr><td><span class="stat-label">Compras de hoy</span><strong class="stat-value">{{ \App\Services\MoneyAmount::localizedInteger($purchase_count) }}</strong><span class="stat-note">{{ count($daily_reports) }} jornada(s): {{ $open_session_count }} abiertas · {{ $closed_session_count }} cerradas</span></td></tr></table></td>
-            <td><table class="summary-card"><tr><td><span class="stat-label">Oro comprado hoy</span><strong class="stat-value">{{ \App\Services\MoneyAmount::localizedDecimal($weight) }} g</strong><span class="stat-note">Peso acumulado de barras en recibos de hoy</span></td></tr></table></td>
-            <td><table class="summary-card"><tr><td><span class="stat-label">Valor de compras de hoy</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($purchase_value) }}</strong><span class="stat-note">Barras Bs {{ \App\Services\MoneyAmount::localized($bar_subtotal) }} · ajustes Bs {{ \App\Services\MoneyAmount::localized($adjustments) }}</span></td></tr></table></td>
+            <td><span class="label">Compras de hoy</span><strong class="value">{{ \App\Services\MoneyAmount::localizedInteger($purchase_count) }}</strong><span class="subvalue">{{ count($daily_reports) }} jornada(s): {{ $open_session_count }} abiertas · {{ $closed_session_count }} cerradas</span></td>
+            <td><span class="label">Oro comprado hoy</span><strong class="value">{{ \App\Services\MoneyAmount::localizedDecimal($weight) }} g</strong><span class="subvalue">Peso acumulado de barras en recibos de hoy</span></td>
+            <td><span class="label">Valor de compras de hoy</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($purchase_value) }}</strong><span class="subvalue">Barras Bs {{ \App\Services\MoneyAmount::localized($bar_subtotal) }} · ajustes Bs {{ \App\Services\MoneyAmount::localized($adjustments) }}</span></td>
         </tr>
         <tr>
-            <td><table class="summary-card"><tr><td><span class="stat-label">Pendiente en toda la empresa</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($pending_amount) }}</strong><span class="stat-note">{{ $pending_count }} compra(s) pendiente(s), incluidas jornadas anteriores</span></td></tr></table></td>
-            <td><table class="summary-card"><tr><td><span class="stat-label">Saldo esperado en las cajas</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_expected) }}</strong><span class="stat-note">Suma de los saldos reportados por cada jornada de hoy</span></td></tr></table></td>
-            <td><table class="summary-card"><tr><td><span class="stat-label">Efectivo contado en cierres</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</strong><span class="stat-note">Diferencia acumulada: Bs {{ \App\Services\MoneyAmount::localized($cash_difference) }}</span></td></tr></table></td>
+            <td><span class="label">Pendiente en toda la empresa</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($pending_amount) }}</strong><span class="subvalue">{{ $pending_count }} compra(s) pendiente(s), incluidas jornadas anteriores</span></td>
+            <td><span class="label">Saldo esperado en las cajas</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_expected) }}</strong><span class="subvalue">Suma de los saldos reportados por cada jornada de hoy</span></td>
+            <td><span class="label">Efectivo contado en cierres</span><strong class="value">Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</strong><span class="subvalue">Diferencia acumulada: Bs {{ \App\Services\MoneyAmount::localized($cash_difference) }}</span></td>
         </tr>
     </tbody></table>
 
@@ -209,5 +229,6 @@
             </table>
         @endif
     </section>
+    </main>
 </body>
 </html>

@@ -135,6 +135,12 @@ class PrintDocumentLayoutTest extends TestCase
         $this->assertStringContainsString('font-size: 13pt', $globalHtml);
         $this->assertStringContainsString('font-size: 20pt', $globalHtml);
         $this->assertStringContainsString('Compras de hoy', $globalHtml);
+        $this->assertStringContainsString('class="masthead"', $globalHtml);
+        $this->assertStringContainsString('class="meta-bar"', $globalHtml);
+        $this->assertStringContainsString('class="kpis global-kpis"', $globalHtml);
+        $this->assertStringContainsString('class="watermark watermark-symbol"', $globalHtml);
+        $this->assertStringContainsString('class="watermark watermark-pot"', $globalHtml);
+        $this->assertStringContainsString('opacity: .04', $globalHtml);
         $this->assertStringContainsString($receipt->identifier->code, $globalHtml);
         $this->assertStringContainsString('12.000.000', $globalHtml);
         $this->assertStringContainsString($pendingReceipt->identifier->code, $globalHtml);

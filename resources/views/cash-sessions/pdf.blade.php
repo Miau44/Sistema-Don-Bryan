@@ -36,10 +36,10 @@
         .bars-table th, .bars-table td,
         .detail-table th, .detail-table td,
         .movement-table th, .movement-table td,
-        .count-table th, .count-table td { padding: 1.5mm 1.7mm; border: .25mm solid #CBD5E1; vertical-align: top; text-align: left; font-size: 12pt; overflow-wrap: anywhere; }
-        .bars-table th, .detail-table th, .movement-table th, .count-table th { background: #1B344E; color: #FFFFFF; font-weight: bold; }
+        .count-table th, .count-table td, .receipt-edits-table th, .receipt-edits-table td { padding: 1.5mm 1.7mm; border: .25mm solid #CBD5E1; vertical-align: top; text-align: left; font-size: 12pt; overflow-wrap: anywhere; }
+        .bars-table th, .detail-table th, .movement-table th, .count-table th, .receipt-edits-table th { background: #1B344E; color: #FFFFFF; font-weight: bold; }
         .bars-table tbody tr:nth-child(even) td, .detail-table tbody tr:nth-child(even) td,
-        .movement-table tbody tr:nth-child(even) td, .count-table tbody tr:nth-child(even) td { background: #F5F7FA; }
+        .movement-table tbody tr:nth-child(even) td, .count-table tbody tr:nth-child(even) td, .receipt-edits-table tbody tr:nth-child(even) td { background: #F5F7FA; }
         .number { text-align: right !important; font-variant-numeric: tabular-nums; overflow-wrap: normal !important; }
         .center { text-align: center !important; }
         .totals-table { margin-top: 2mm; }
@@ -70,8 +70,11 @@
         .watermark-symbol { top: 52mm; left: 88mm; width: 145mm; height: auto; }
         .watermark-pot { top: 112mm; right: 16mm; width: 78mm; height: auto; }
         .report-content { position: relative; z-index: 1; }
-        .data-table thead, .bars-table thead, .detail-table thead, .movement-table thead, .count-table thead { display: table-header-group; }
-        .data-table tr, .bars-table tr, .detail-table tr, .movement-table tr, .count-table tr { page-break-inside: avoid; }
+        .data-table thead, .bars-table thead, .detail-table thead, .movement-table thead, .count-table thead, .receipt-edits-table thead { display: table-header-group; }
+        .data-table tr, .bars-table tr, .detail-table tr, .movement-table tr, .count-table tr, .receipt-edits-table tr { page-break-inside: avoid; }
+        .receipt-edits-table { margin-top: 1.5mm; }
+        .receipt-edits-table .edit-money { text-align: right; white-space: nowrap; }
+        .receipt-edits-table .edit-empty { padding: 3mm !important; color: #334155; text-align: center; }
     </style>
 </head>
 <body>
@@ -178,6 +181,31 @@
                 <td><span class="slabel">Pendiente de esta jornada</span><strong>Bs {{ \App\Services\MoneyAmount::localized($receipt_totals['pending']) }}</strong></td>
                 <td><span class="slabel">Ley promedio</span><strong>{{ $receipt_totals['average_purity'] !== null ? \App\Services\MoneyAmount::localizedDecimal($receipt_totals['average_purity']).' %' : '—' }}</strong></td>
             </tr></table>
+        </section>
+
+        <section class="section">
+            <h2 class="section-title">Ediciones de recibos</h2>
+            <table class="receipt-edits-table">
+                <thead><tr><th style="width:9%">Fecha y hora</th><th style="width:16%">Recibo / cliente</th><th style="width:10%">Responsable</th><th style="width:18%">Motivo</th><th style="width:9%">Total anterior (Bs)</th><th style="width:9%">Nuevo total (Bs)</th><th style="width:8%">Cambio total (Bs)</th><th style="width:9%">Monto agregado (Bs)</th><th style="width:12%">Pago adicional / movimiento</th></tr></thead>
+                <tbody>
+                    @forelse($receipt_edits as $edit)
+                        @php($deltaCents = \App\Services\MoneyAmount::signedCents($edit->amount_delta))
+                        <tr>
+                            <td>{{ $edit->edited_at->format('d/m/Y H:i:s') }}</td>
+                            <td><a class="link" href="{{ route('cash-receipts.show', [$session, $edit->receipt]) }}">{{ $edit->receipt->identifier->code }}</a><br>{{ $edit->receipt->customer_name ?? 'Sin nombre registrado' }}</td>
+                            <td>{{ $edit->editedBy->name }}</td>
+                            <td>{{ $edit->reason }}</td>
+                            <td class="edit-money">Bs {{ \App\Services\MoneyAmount::localized($edit->previous_subtotal) }}</td>
+                            <td class="edit-money">Bs {{ \App\Services\MoneyAmount::localized($edit->new_subtotal) }}</td>
+                            <td class="edit-money">{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
+                            <td class="edit-money">Bs {{ \App\Services\MoneyAmount::localized($edit->after_data['amount_added'] ?? '0.00') }}</td>
+                            <td>@if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso@if($edit->cashMovement)<br><a class="link" href="{{ route('cash-sessions.movements.show', [$session, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>@endif @else Sin pago en caja @endif</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="9" class="edit-empty">No se editaron recibos durante esta jornada.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
         </section>
 
         <section class="section">

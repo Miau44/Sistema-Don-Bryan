@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Models\CashMovement;
 use App\Models\CashReceipt;
+use App\Models\CashReceiptEdit;
 use App\Models\CashReceiptPayment;
 use App\Models\CashSession;
 use App\Models\CashTransferRequest;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
 class CashReportService
@@ -224,6 +226,17 @@ class CashReportService
             'manual_totals' => ['income' => MoneyAmount::fromCents($manualCents['income']), 'expense' => MoneyAmount::fromCents($manualCents['expense'])],
             'transfer_totals' => ['received' => MoneyAmount::fromCents($transferCents['income']), 'sent' => MoneyAmount::fromCents($transferCents['expense'])],
         ];
+    }
+
+    /** @return Collection<int, CashReceiptEdit> */
+    public function receiptEditsForSession(CashSession $session): Collection
+    {
+        return CashReceiptEdit::query()
+            ->where('cash_session_id', $session->id)
+            ->with(['receipt.identifier', 'editedBy', 'cashMovement'])
+            ->orderBy('edited_at')
+            ->orderBy('id')
+            ->get();
     }
 
     /** @return array<int, array{code: string, occurred_at: Carbon, detail: string, income: ?string, expense: ?string, installment_payment: ?string, balance: string, received_branch: ?string, sent_branch: ?string, observations: ?string, counterparty_name: ?string, counterparty_user_id: ?int, movement_reason: ?string, movement: ?CashMovement, receipt_code?: ?string, status: string}> */

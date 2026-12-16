@@ -120,7 +120,6 @@
 .receipt-detail-table .receipt-adjustment-row > * { background: #E7EEF6 !important; color: #1B344E; font-weight: 600; }
 .receipt-detail-table .receipt-grand-total-row > * { background: #14283D !important; color: #FFFFFF; font-weight: 700; }
 .receipt-detail-table .receipt-grand-total-row > *:last-child { font-size: 13px; }
-.receipt-history-table { min-width: 1090px; }
 .receipt-payments-table { min-width: 1000px; }
 .receipt-payments-table th:nth-child(1), .receipt-payments-table td:nth-child(1) { width: 18%; }
 .receipt-payments-table th:nth-child(2), .receipt-payments-table td:nth-child(2) { width: 14%; }

@@ -75,6 +75,38 @@
 </section>
 
 <section class="report-section">
+    <h2>Ediciones de recibos</h2>
+    <div class="overflow-x-auto"><table class="report-table receipt-edits-report-table" style="min-width: 1450px;">
+        <thead><tr><th>Fecha y hora</th><th>Recibo / cliente</th><th>Responsable</th><th>Motivo</th><th>Total anterior (Bs)</th><th>Nuevo total (Bs)</th><th>Cambio total (Bs)</th><th>Monto agregado (Bs)</th><th>Pago adicional / movimiento</th></tr></thead>
+        <tbody>
+            @forelse($receipt_edits as $edit)
+                @php($deltaCents = \App\Services\MoneyAmount::signedCents($edit->amount_delta))
+                <tr>
+                    <td>{{ $edit->edited_at->format('d/m/Y H:i:s') }}</td>
+                    <td><a class="font-semibold text-orange-700 underline" href="{{ route('cash-receipts.show', [$session, $edit->receipt]) }}">{{ $edit->receipt->identifier->code }}</a><br>{{ $edit->receipt->customer_name ?? 'Sin nombre registrado' }}</td>
+                    <td>{{ $edit->editedBy->name }}</td>
+                    <td>{{ $edit->reason }}</td>
+                    <td>Bs {{ \App\Services\MoneyAmount::localized($edit->previous_subtotal) }}</td>
+                    <td>Bs {{ \App\Services\MoneyAmount::localized($edit->new_subtotal) }}</td>
+                    <td>{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
+                    <td>Bs {{ \App\Services\MoneyAmount::localized($edit->after_data['amount_added'] ?? '0.00') }}</td>
+                    <td>
+                        @if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
+                            Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso
+                            @if($edit->cashMovement)<br><a class="font-semibold text-orange-700 underline" href="{{ route('cash-sessions.movements.show', [$session, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>@endif
+                        @else
+                            Sin pago en caja
+                        @endif
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="9" class="empty-cell">No se editaron recibos durante esta jornada.</td></tr>
+            @endforelse
+        </tbody>
+    </table></div>
+</section>
+
+<section class="report-section">
     <h2>{{ $session->status === 'closed' ? 'Pendientes al cierre de esa jornada' : 'Control de pendientes' }}</h2>
     @if(!($isPdf ?? false))
         <nav class="mb-3 flex flex-wrap gap-2" aria-label="Filtrar compras por estado de pago">

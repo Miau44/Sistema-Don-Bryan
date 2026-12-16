@@ -172,7 +172,7 @@ class CashReceiptController extends Controller
     public function show(CashSession $cashSession, CashReceipt $cashReceipt): View
     {
         $this->authorizeReceipt($cashSession, $cashReceipt);
-        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'items', 'payments.cashSession', 'payments.recordedBy', 'payments.cashMovement', 'edits.editedBy', 'edits.cashSession', 'edits.cashMovement']);
+        $cashReceipt->load(['identifier', 'recordedBy', 'currency', 'cashMovement', 'items', 'payments.cashSession', 'payments.recordedBy', 'payments.cashMovement', 'edits']);
         $paymentSession = CashSession::query()
             ->whereHas('cashDrawer', fn ($query) => $query->where('branch_id', $cashSession->cashDrawer->branch_id))
             ->where('user_id', auth()->id())

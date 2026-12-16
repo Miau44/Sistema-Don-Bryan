@@ -107,41 +107,6 @@
         </section>
 
         <section class="receipt-table-card">
-            <h3 class="receipt-table-heading"><x-cash-receipt-icon name="history"/>Historial de ediciones</h3>
-            <p class="receipt-table-description">Cada cambio conserva el motivo, la fecha y hora, los montos y los datos anteriores del recibo.</p>
-            <div class="receipt-table-scroll">
-                <table class="report-table receipt-detail-table receipt-history-table">
-                    <thead><tr><th>Fecha</th><th>Hora</th><th>Responsable</th><th>Motivo</th><th class="receipt-numeric">Total anterior (Bs)</th><th class="receipt-numeric">Nuevo total (Bs)</th><th class="receipt-numeric">Cambio total (Bs)</th><th class="receipt-numeric">Monto agregado en esta edición (Bs)</th><th>Pago adicional / movimiento</th></tr></thead>
-                    <tbody>
-                        @forelse($receipt->edits as $edit)
-                            @php($deltaCents = \App\Services\MoneyAmount::signedCents($edit->amount_delta))
-                            <tr>
-                                <td>{{ $edit->edited_at->format('d/m/Y') }}</td>
-                                <td>{{ $edit->edited_at->format('H:i:s') }}</td>
-                                <td>{{ $edit->editedBy->name }}</td>
-                                <td>{{ $edit->reason }}</td>
-                                <td class="receipt-numeric">Bs {{ \App\Services\MoneyAmount::localized($edit->previous_subtotal) }}</td>
-                                <td class="receipt-numeric">Bs {{ \App\Services\MoneyAmount::localized($edit->new_subtotal) }}</td>
-                                <td class="receipt-numeric">{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
-                                <td class="receipt-numeric">Bs {{ \App\Services\MoneyAmount::localized($edit->after_data['amount_added'] ?? '0.00') }}</td>
-                                <td>
-                                    @if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
-                                        Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso
-                                        @if($edit->cashMovement)<a class="ml-1" href="{{ route('cash-sessions.movements.show', [$edit->cashSession, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>@endif
-                                    @else
-                                        Sin pago en caja
-                                    @endif
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="9" class="empty-cell"><span class="receipt-empty-message"><x-cash-receipt-icon name="history"/>Este recibo todavía no tiene ediciones.</span></td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <section class="receipt-table-card">
             <h3 class="receipt-table-heading"><x-cash-receipt-icon name="receipt"/>Pagos registrados</h3>
             <div class="receipt-table-scroll">
                 <table class="report-table receipt-detail-table receipt-payments-table">
