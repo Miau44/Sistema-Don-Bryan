@@ -3,7 +3,7 @@
 <div class="mb-6">
     <a class="button-secondary mb-3 gap-2" href="{{ route('cash-sessions.show', $session) }}"><span aria-hidden="true">←</span><span>Reporte diario</span></a>
     <h1 class="page-title mt-2">{{ $editing ?? false ? 'Editar recibo '.$receipt->identifier->code : 'Nueva compra de oro' }}</h1>
-    <p class="mt-2 text-sm text-stone-600">{{ ($editing ?? false) ? 'Actualiza el cliente o registra el pago del saldo pendiente. El detalle de barras y el monto total se conservan.' : 'Registra una o varias barras en un solo recibo. El subtotal de cada barra se calcula como peso × precio por gramo; la ley se conserva como dato informativo.' }}</p>
+    <p class="mt-2 text-sm text-stone-600">{{ ($editing ?? false) ? 'Modifica los datos de cada barra, el cliente o el pago. El motivo de la edición quedará registrado.' : 'Registra una o varias barras en un solo recibo. El subtotal de cada barra se calcula como peso × precio por gramo; la ley se conserva como dato informativo.' }}</p>
 </div>
 
 <section class="form-card cash-receipt-card cash-receipt-page w-full">
@@ -66,6 +66,45 @@
             <div class="selected-client-card mt-3 rounded-lg border p-4" data-selected-client-card hidden></div>
             <p class="mt-2 text-sm text-rose-700" data-client-selection-error role="alert" hidden>Selecciona un cliente activo antes de confirmar la compra.</p>
         </section>
+
+        @if($editing ?? false)
+            <section class="grid gap-3" aria-labelledby="edit-receipt-bars-title">
+                <div>
+                    <h2 id="edit-receipt-bars-title" class="text-lg font-semibold">Datos de las barras</h2>
+                    <p class="mt-1 text-sm text-stone-600">Actualiza los datos de cada barra. El total se recalcula con el peso y el precio por gramo.</p>
+                </div>
+                @foreach($items as $index => $item)
+                    <fieldset class="min-w-0 rounded-xl border border-stone-200 bg-white p-4" data-edit-item-card data-item-index="{{ $index }}">
+                        <legend class="px-1 text-sm font-semibold text-brand-navy">Barra {{ $index + 1 }}</legend>
+                        <div class="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                            <label class="field-label">Tipo de material
+                                <select class="field-input" name="items[{{ $index }}][material]" data-edit-item-field>
+                                    <option value="">Material no registrado</option>
+                                    @foreach(\App\Models\CashReceiptItem::MATERIALS as $value => $label)
+                                        <option value="{{ $value }}" @selected(old('items.'.$index.'.material', $item['material'] ?? '') === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                @error('items.'.$index.'.material')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
+                            </label>
+                            <label class="field-label">Peso registrado (gramos)
+                                <input class="field-input" type="text" inputmode="decimal" name="items[{{ $index }}][weight_grams]" value="{{ old('items.'.$index.'.weight_grams', $item['weight_grams'] ?? '') }}" data-format-number="6" data-edit-item-field required>
+                                @error('items.'.$index.'.weight_grams')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
+                            </label>
+                            <label class="field-label">Ley de máquina (%)
+                                <input class="field-input" type="text" inputmode="decimal" name="items[{{ $index }}][gold_purity]" value="{{ old('items.'.$index.'.gold_purity', $item['gold_purity'] ?? '') }}" data-format-number="6" data-edit-item-field required>
+                                @error('items.'.$index.'.gold_purity')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
+                            </label>
+                            <label class="field-label">Precio por gramo (Bs)
+                                <input class="field-input" type="text" inputmode="numeric" name="items[{{ $index }}][price_per_gram]" value="{{ old('items.'.$index.'.price_per_gram', $item['price_per_gram'] ?? '') }}" data-format-number="0" data-edit-item-field required>
+                                @error('items.'.$index.'.price_per_gram')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
+                            </label>
+                        </div>
+                    </fieldset>
+                @endforeach
+                @error('items')<p class="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">{{ $message }}</p>@enderror
+                <p class="text-sm text-rose-700" data-item-error role="alert" hidden></p>
+            </section>
+        @endif
 
         @if(!($editing ?? false))
         <section class="rounded-xl border border-stone-200 p-4" aria-labelledby="item-entry-title">

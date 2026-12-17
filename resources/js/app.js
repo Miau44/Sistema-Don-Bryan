@@ -477,6 +477,51 @@ if (receiptForm) {
     }
     renderItems();
 
+    const syncEditedItems = () => {
+        for (const card of receiptForm.querySelectorAll('[data-edit-item-card]')) {
+            const index = Number(card.dataset.itemIndex);
+            const materialInput = card.querySelector('[name$="[material]"]');
+            const weightInput = card.querySelector('[name$="[weight_grams]"]');
+            const purityInput = card.querySelector('[name$="[gold_purity]"]');
+            const priceInput = card.querySelector('[name$="[price_per_gram]"]');
+            const weight = normalizeLocalizedNumber(weightInput?.value ?? '', 6);
+            const purity = normalizeLocalizedNumber(purityInput?.value ?? '', 6);
+            const price = normalizeLocalizedNumber(priceInput?.value ?? '', 0);
+            const subtotalCents = cashReceiptLineCents(weightInput?.value ?? '', priceInput?.value ?? '');
+            const validWeight = weight !== null && weight !== '' && scaledInteger(weight, 6) > 0n;
+            const validPurity = purity !== null && purity !== '' && scaledInteger(purity, 6) <= 100n * 1_000_000n;
+            const validPrice = price !== null && price !== '' && BigInt(price || '0') > 0n;
+            const valid = Number.isInteger(index)
+                && validWeight
+                && validPurity
+                && validPrice
+                && subtotalCents !== null && subtotalCents > 0n;
+            if (!valid) {
+                showItemError('Revisa el peso, la ley y el precio de cada barra antes de guardar.');
+                const invalidInput = !validWeight ? weightInput : !validPurity ? purityInput : priceInput;
+                invalidInput?.focus();
+                return false;
+            }
+
+            state.items[index] = {
+                material: materialInput?.value || '',
+                weight_grams: weight,
+                gold_purity: purity,
+                price_per_gram: price,
+                subtotalCents,
+            };
+        }
+
+        showItemError();
+        updateCashReceiptPreview(receiptForm);
+        return true;
+    };
+    const editItemFields = receiptForm.querySelectorAll('[data-edit-item-field]');
+    editItemFields.forEach((field) => {
+        field.addEventListener('input', syncEditedItems);
+        field.addEventListener('change', syncEditedItems);
+    });
+
     const paymentRadios = receiptForm.querySelectorAll('[name="payment_option"]');
     const paymentField = receiptForm.querySelector('[data-partial-payment-field]');
     const initialPayment = receiptForm.querySelector('#initial-payment');
@@ -502,6 +547,7 @@ if (receiptForm) {
             return false;
         }
         if (clientError) clientError.hidden = true;
+        if (receiptForm.dataset.editing === 'true' && !syncEditedItems()) return false;
         if (draftHasValue() && !saveItem()) return false;
         if (state.items.length === 0) {
             showItemError('Agrega al menos una barra antes de confirmar la compra.');

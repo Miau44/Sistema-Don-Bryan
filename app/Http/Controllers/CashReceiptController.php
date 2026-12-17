@@ -67,7 +67,7 @@ class CashReceiptController extends Controller
             'material' => $item->material,
             'weight_grams' => $item->weight_grams,
             'gold_purity' => $item->gold_purity,
-            'price_per_gram' => $item->price_per_gram,
+            'price_per_gram' => rtrim(rtrim((string) $item->price_per_gram, '0'), '.'),
             'subtotal' => $item->subtotal,
         ])->all();
 
@@ -107,21 +107,16 @@ class CashReceiptController extends Controller
         $data = $request->validate([
             'customer_mode' => ['required', Rule::in(['registered', 'occasional'])],
             'client_id' => ['exclude_unless:customer_mode,registered', 'required', 'integer', Rule::exists('clients', 'id')],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.material' => ['nullable', Rule::in(array_keys(CashReceiptItem::MATERIALS))],
+            'items.*.weight_grams' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
+            'items.*.price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}$/'],
+            'items.*.gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
             'payment_option' => ['required', Rule::in(['full', 'partial', 'none'])],
             'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}$/'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
-        $data['items'] = $cashReceipt->items()
-            ->orderBy('position')
-            ->get(['material', 'weight_grams', 'gold_purity', 'price_per_gram'])
-            ->map(fn (CashReceiptItem $item): array => [
-                'material' => $item->material,
-                'weight_grams' => $item->weight_grams,
-                'gold_purity' => $item->gold_purity,
-                'price_per_gram' => $item->price_per_gram,
-            ])
-            ->all();
         $data['amount_added'] = '0';
         if ($data['customer_mode'] === 'occasional') {
             $data['client_id'] = null;
