@@ -67,46 +67,6 @@
             <p class="mt-2 text-sm text-rose-700" data-client-selection-error role="alert" hidden>Selecciona un cliente activo antes de confirmar la compra.</p>
         </section>
 
-        @if($editing ?? false)
-            <section class="grid gap-3" aria-labelledby="edit-receipt-bars-title">
-                <div>
-                    <h2 id="edit-receipt-bars-title" class="text-lg font-semibold">Datos de las barras</h2>
-                    <p class="mt-1 text-sm text-stone-600">Actualiza los datos de cada barra. El total se recalcula con el peso y el precio por gramo.</p>
-                </div>
-                @foreach($items as $index => $item)
-                    <fieldset class="min-w-0 rounded-xl border border-stone-200 bg-white p-4" data-edit-item-card data-item-index="{{ $index }}">
-                        <legend class="px-1 text-sm font-semibold text-brand-navy">Barra {{ $index + 1 }}</legend>
-                        <div class="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                            <label class="field-label">Tipo de material
-                                <select class="field-input" name="items[{{ $index }}][material]" data-edit-item-field>
-                                    <option value="">Material no registrado</option>
-                                    @foreach(\App\Models\CashReceiptItem::MATERIALS as $value => $label)
-                                        <option value="{{ $value }}" @selected(old('items.'.$index.'.material', $item['material'] ?? '') === $value)>{{ $label }}</option>
-                                    @endforeach
-                                </select>
-                                @error('items.'.$index.'.material')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
-                            </label>
-                            <label class="field-label">Peso registrado (gramos)
-                                <input class="field-input" type="text" inputmode="decimal" name="items[{{ $index }}][weight_grams]" value="{{ old('items.'.$index.'.weight_grams', $item['weight_grams'] ?? '') }}" data-format-number="6" data-edit-item-field required>
-                                @error('items.'.$index.'.weight_grams')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
-                            </label>
-                            <label class="field-label">Ley de máquina (%)
-                                <input class="field-input" type="text" inputmode="decimal" name="items[{{ $index }}][gold_purity]" value="{{ old('items.'.$index.'.gold_purity', $item['gold_purity'] ?? '') }}" data-format-number="6" data-edit-item-field required>
-                                @error('items.'.$index.'.gold_purity')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
-                            </label>
-                            <label class="field-label">Precio por gramo (Bs)
-                                <input class="field-input" type="text" inputmode="numeric" name="items[{{ $index }}][price_per_gram]" value="{{ old('items.'.$index.'.price_per_gram', $item['price_per_gram'] ?? '') }}" data-format-number="0" data-edit-item-field required>
-                                @error('items.'.$index.'.price_per_gram')<span class="mt-1 block text-sm text-rose-700">{{ $message }}</span>@enderror
-                            </label>
-                        </div>
-                    </fieldset>
-                @endforeach
-                @error('items')<p class="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">{{ $message }}</p>@enderror
-                <p class="text-sm text-rose-700" data-item-error role="alert" hidden></p>
-            </section>
-        @endif
-
-        @if(!($editing ?? false))
         <section class="rounded-xl border border-stone-200 p-4" aria-labelledby="item-entry-title">
             <h2 id="item-entry-title" class="text-lg font-semibold">Barra de oro</h2>
             <div class="mt-4 grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -134,13 +94,34 @@
                 <table class="report-table cash-receipt-table">
                     <thead><tr><th>Barra</th><th>Material</th><th>Peso (g)</th><th>Ley (%)</th><th>Precio por gramo (Bs)</th><th>Subtotal (Bs)</th><th>Acciones</th></tr></thead>
                     <tbody data-cash-receipt-items>
-                        <tr data-empty-items><td colspan="7" class="empty-cell" data-empty-cell>Aún no hay barras agregadas.</td></tr>
+                        @forelse($items as $index => $item)
+                            @php
+                                $material = $item['material'] ?? '';
+                                $weight = (string) ($item['weight_grams'] ?? '0');
+                                $purity = (string) ($item['gold_purity'] ?? '0');
+                                $price = (string) ($item['price_per_gram'] ?? '0');
+                                $subtotal = isset($item['subtotal']) ? (string) $item['subtotal'] : null;
+                            @endphp
+                            <tr>
+                                <td data-label="Barra">{{ $index + 1 }}</td>
+                                <td data-label="Material">{{ \App\Models\CashReceiptItem::MATERIALS[$material] ?? 'No registrado' }}</td>
+                                <td data-label="Peso (g)">{{ \App\Services\MoneyAmount::localizedDecimal($weight, 2, 6) }}</td>
+                                <td data-label="Ley (%)">{{ \App\Services\MoneyAmount::localizedDecimal($purity, 0, 6) }}</td>
+                                <td data-label="Precio por gramo (Bs)">{{ \App\Services\MoneyAmount::localizedDecimal($price, 0, 6) }}</td>
+                                <td data-label="Subtotal (Bs)">{{ $subtotal !== null ? \App\Services\MoneyAmount::localized($subtotal) : '—' }}</td>
+                                <td class="item-actions" data-label="Acciones">
+                                    <button class="mr-3 text-orange-700 underline" type="button" data-item-action="edit" data-item-index="{{ $index }}">Editar</button>
+                                    <button class="text-rose-700 underline" type="button" data-item-action="delete" data-item-index="{{ $index }}">Eliminar</button>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr data-empty-items><td colspan="7" class="empty-cell" data-empty-cell>Aún no hay barras agregadas.</td></tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
         </section>
             <div data-cash-receipt-item-inputs></div>
-        @endif
 
         <fieldset class="field-label cash-receipt-payment">
             <legend>{{ ($editing ?? false) ? '¿Pagarás el saldo pendiente al cliente ahora?' : '¿Cuánto dinero entregarás al cliente?' }}</legend>
