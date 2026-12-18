@@ -169,6 +169,45 @@
 @endcan
 
 @if($isAdminDashboard)
+    @can('operaciones.reiniciar_datos')
+        <section class="mt-6 rounded-xl border border-red-200 bg-white p-5 shadow-sm" aria-labelledby="operational-reset-title">
+            @if(session('status'))
+                <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900" role="status">{{ session('status') }}</div>
+            @endif
+            <div class="mb-4">
+                <p class="text-xs font-bold uppercase tracking-wider text-red-700">Acción irreversible · solo administrador</p>
+                <h2 id="operational-reset-title" class="mt-1 text-lg font-bold text-brand-navy">Reinicio mensual de datos operativos</h2>
+                <p class="mt-2 max-w-4xl text-sm text-slate-700">Elimina las compras y su historial, barras, recibos, pagos y abonos, jornadas, cierres, movimientos, traslados, solicitudes de fondos y auditoría anterior. También borra las fotos de conteo de caja. Los perfiles de clientes —incluidos sus datos de registro— se conservan, pero su historial de compras quedará vacío.</p>
+                <p class="mt-2 max-w-4xl text-sm text-slate-600">Se conservarán usuarios, sucursales, cajas, asignaciones, cargos y configuración. Antes, imprime o descarga y guarda fuera del sistema los reportes que necesites; el reinicio no crea un archivo de respaldo. Se conservará únicamente una nueva entrada de auditoría indicando quién hizo el reinicio.</p>
+            </div>
+
+            @if($errors->has('operational_reset'))
+                <p class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900" role="alert">{{ $errors->first('operational_reset') }}</p>
+            @endif
+
+            <form method="post" action="{{ route('dashboard.operational-data.reset') }}" class="grid max-w-3xl gap-4" onsubmit="return window.confirm('¿Confirmas que quieres borrar permanentemente los datos operativos? Esta acción no se puede deshacer.');">
+                @csrf
+                <label class="grid gap-1 text-sm font-semibold text-slate-800">
+                    Contraseña de administrador
+                    <input class="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" type="password" name="password" autocomplete="current-password" required>
+                    @error('password')<span class="font-normal text-red-700">{{ $message }}</span>@enderror
+                </label>
+                <label class="grid gap-1 text-sm font-semibold text-slate-800">
+                    Para confirmar, escribe: <span class="font-mono text-red-800">BORRAR DATOS OPERATIVOS</span>
+                    <input class="w-full rounded-lg border border-slate-300 px-3 py-2 font-normal uppercase" type="text" name="confirmation" autocomplete="off" required>
+                    @error('confirmation')<span class="font-normal text-red-700">{{ $message }}</span>@enderror
+                </label>
+                <label class="flex items-start gap-3 text-sm text-slate-700">
+                    <input class="mt-1" type="checkbox" name="archive_confirmed" value="1" required>
+                    <span>Confirmo que ya guardé fuera del sistema los reportes que necesito conservar.</span>
+                </label>
+                @error('archive_confirmed')<span class="text-sm text-red-700">{{ $message }}</span>@enderror
+                <div>
+                    <button class="rounded-lg border border-red-700 bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2" type="submit">Borrar datos operativos y reiniciar</button>
+                </div>
+            </form>
+        </section>
+    @endcan
     </div>
 @endif
 @endsection

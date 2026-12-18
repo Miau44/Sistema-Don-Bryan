@@ -13,6 +13,7 @@ use App\Http\Controllers\CashTransferController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationTypeController;
+use App\Http\Controllers\OperationalDataResetController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\StaffController;
 use App\Models\Branch;
@@ -26,6 +27,9 @@ Route::post('/salir', [AuthController::class, 'destroy'])->middleware('auth')->n
 
 Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/panel', DashboardController::class)->name('dashboard');
+    Route::post('/panel/reiniciar-datos-operativos', OperationalDataResetController::class)
+        ->middleware(['can:operaciones.reiniciar_datos', 'throttle:3,60'])
+        ->name('dashboard.operational-data.reset');
     Route::get('/perfil', function () {
         $user = auth()->user();
         $branches = $user->hasPermission('sucursales.ver_todas')

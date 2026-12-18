@@ -39,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
         }
         Gate::define('clientes.ver', fn (User $user): bool => $user->isAdmin() && $user->hasPermission('clientes.ver'));
         Gate::define('clientes.administrar', fn (User $user): bool => $user->isAdmin() && $user->hasPermission('clientes.administrar'));
+        Gate::define('operaciones.reiniciar_datos', fn (User $user): bool => $user->isAdmin() && $user->hasPermission('cajas.ver_todas'));
         Livewire::setUpdateRoute(fn ($handle, $path) => Route::post($path, $handle)->middleware(['web', 'auth', EnsureActiveUser::class]));
     }
 }
