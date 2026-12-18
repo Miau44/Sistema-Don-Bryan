@@ -153,10 +153,13 @@ class PrintDocumentLayoutTest extends TestCase
             ->assertOk()
             ->getContent();
         $this->assertSame(2, substr_count($thermalHtml, 'class="slip'));
-        $this->assertSame(2, substr_count($thermalHtml, '<th>Nro.</th>'));
+        $this->assertSame(2, substr_count($thermalHtml, '<th>NRO</th>'));
+        $this->assertSame(2, substr_count($thermalHtml, '<th>LEY %</th>'));
+        $this->assertStringNotContainsString('<th>MAT.</th>', $thermalHtml);
         $this->assertStringNotContainsString('<th>BARRA</th>', $thermalHtml);
-        $this->assertStringContainsString('color: #000000 !important', $thermalHtml);
-        $this->assertStringContainsString('font-weight: 700 !important', $thermalHtml);
+        $this->assertStringContainsString('color: #000 !important', $thermalHtml);
+        $this->assertStringContainsString('font-size: 10.5px !important', $thermalHtml);
+        $this->assertStringContainsString('Consolas, "Cascadia Mono"', $thermalHtml);
         $this->assertStringContainsString('size: 80mm auto', $thermalHtml);
 
         $this->savePreviewArtifacts($workerPdf, $withoutWatermarkPdf, $globalPdf, $thermalHtml);

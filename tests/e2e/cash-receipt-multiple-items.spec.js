@@ -129,7 +129,9 @@ test('agrega, edita y elimina barras antes de confirmar un unico recibo y pago e
     await expect(page.locator('.slip').nth(0).locator('.items tbody tr')).toHaveCount(3);
     await expect(page.locator('.slip').nth(1).locator('.items tbody tr')).toHaveCount(3);
     await expect(page.locator('.slip').nth(0)).toContainText('5.400,00');
-    await expect(page.locator('.slip').nth(0)).toContainText('SALDO PENDIENTE:');
+    await expect(page.locator('.slip').nth(0).locator('.summary')).toContainText('10.000,00');
+    await expect(page.locator('.slip').nth(0).locator('.summary')).toContainText('6.313,00');
+    await expect(page.locator('.slip').nth(0)).not.toContainText('SALDO PENDIENTE:');
     await page.setViewportSize({ width: 500, height: 1200 });
     await page.screenshot({ path: 'storage/app/testing/visual/recibo-termico-tres-items.png', fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });

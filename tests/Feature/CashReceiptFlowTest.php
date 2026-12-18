@@ -115,6 +115,11 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame($receipt->identifier->code.'-C', $paymentThree->voucher_code);
         $this->assertSame('Pagado', $receipt->fresh()->payment_status);
         $this->assertSame('0.00', $receipt->fresh()->remaining_amount);
+        $thermal = $this->actingAs($firstWorker)->get(route('cash-receipts.print', [$dayOne, $receipt]))->assertOk()->getContent();
+        $this->assertSame(2, substr_count($thermal, '<td>10.000,00</td>'));
+        $this->assertSame(2, substr_count($thermal, '<td>25.000,00</td>'));
+        $this->assertStringNotContainsString('SALDO PENDIENTE:', $thermal);
+        $this->assertSame('10000.00', $receipt->fresh()->advance_amount);
         $this->assertSame(1, CashReceipt::query()->count());
         $this->assertSame(3, CashReceiptPayment::query()->count());
         $this->assertSame('0.00', app(CashReportService::class)->forSession($dayThree)['receipt_totals']['purchase_value']);
@@ -235,14 +240,82 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(2, substr_count($thermal, '<td>6,10</td>'));
         $this->assertSame(2, substr_count($thermal, '<td>4,50</td>'));
         $this->assertSame(2, substr_count($thermal, '<td>2,00</td>'));
-        $this->assertStringContainsString('SALDO PENDIENTE:', $thermal);
-        $this->assertStringContainsString('6.088', $thermal);
+        $this->assertStringContainsString('SUBTOTAL:', $thermal);
+        $this->assertStringContainsString('TOTAL:</td><td>6.088,00</td>', $thermal);
+        $this->assertStringNotContainsString('SALDO PENDIENTE:', $thermal);
+        $this->assertStringContainsString('6.088,00', $thermal);
+        $this->assertStringContainsString('SUBTOTAL:</td><td>16.088,00</td>', $thermal);
+        $this->assertStringContainsString('ANTICIPO:</td><td>10.000,00</td>', $thermal);
         $this->assertSame(1, substr_count($thermal, $receipt->identifier->code));
 
         $pdfHtml = view('cash-receipts.pdf', ['receipt' => $receipt->load(['identifier', 'recordedBy', 'currency', 'items', 'payments', 'cashSession.cashDrawer.branch'])])->render();
         $this->assertStringContainsString('5.175', $pdfHtml);
         $this->assertStringContainsString('TOTAL:</td>', $pdfHtml);
         $this->assertSame(1, $session->movements()->count());
+    }
+
+    public function test_thermal_receipt_uses_uniform_large_monospace_text_and_zero_advance_for_full_payment(): void
+    {
+        [$worker, $session] = $this->openSession('2000000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'customer_name' => 'Cliente con nombre excepcionalmente largo para validar el ajuste de línea',
+            'origin' => 'Comunidad de procedencia con nombre bastante extenso',
+            'items' => [
+                ['material' => 'pepa', 'weight_grams' => '1000.123456', 'gold_purity' => '99.950000', 'price_per_gram' => '1500'],
+                ['material' => 'fundido', 'weight_grams' => '0.250000', 'gold_purity' => '98.500000', 'price_per_gram' => '1200'],
+            ],
+        ]);
+        $this->assertSame('0.00', $receipt->advance_amount);
+        $this->withoutVite();
+
+        $html = $this->actingAs($worker)->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
+        $previewDirectory = getenv('THERMAL_PREVIEW_OUTPUT_DIR');
+        if (is_string($previewDirectory) && trim($previewDirectory) !== '') {
+            if (! is_dir($previewDirectory)) mkdir($previewDirectory, 0777, true);
+            file_put_contents($previewDirectory.'/recibo-termico-preview.html', $html);
+        }
+        $this->assertSame(2, substr_count($html, '<th>NRO</th>'));
+        $this->assertSame(2, substr_count($html, '<th>LEY %</th>'));
+        $this->assertStringNotContainsString('<th>MAT.</th>', $html);
+        $this->assertStringNotContainsString('<td>Pepa</td>', $html);
+        $this->assertStringContainsString('Cliente con nombre excepcionalmente largo para validar el ajuste de línea', $html);
+        $this->assertSame('1500485.00', $receipt->subtotal);
+        $this->assertSame(4, substr_count($html, '<td>1.500.485,00</td>'));
+        $this->assertSame(2, substr_count($html, '<td>1.500,00</td>'));
+        $this->assertStringContainsString('ANTICIPO:</td><td>0,00</td>', $html);
+        $this->assertStringContainsString('TOTAL:</td><td>1.500.485,00</td>', $html);
+        $this->assertStringNotContainsString('SUBTOTAL DE BARRAS:', $html);
+        $this->assertStringNotContainsString('TOTAL PAGADO:', $html);
+        $this->assertStringNotContainsString('SALDO PENDIENTE:', $html);
+        $this->assertStringContainsString('font-size: 10.5px !important', $html);
+        $this->assertStringContainsString('Consolas, "Cascadia Mono"', $html);
+        $this->assertStringContainsString('size: 80mm auto', $html);
+    }
+
+    public function test_thermal_receipt_keeps_real_advance_after_the_purchase_is_later_paid_in_full(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'weight_total' => '12.000000',
+            'price_per_gram' => '1000',
+            'payment_option' => 'partial',
+            'initial_payment_amount' => '3000',
+        ]);
+        $this->withoutVite();
+
+        $initialPrint = $this->actingAs($worker)->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
+        $this->assertSame(2, substr_count($initialPrint, '<td>3.000,00</td>'));
+        $this->assertSame(2, substr_count($initialPrint, '<td>9.000,00</td>'));
+
+        app(CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $worker, '9000.00', (string) Str::uuid());
+        $receipt->refresh()->load('payments');
+        $this->assertSame('0.00', $receipt->remaining_amount);
+        $this->assertSame('3000.00', $receipt->advance_amount);
+
+        $settledPrint = $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
+        $this->assertSame(2, substr_count($settledPrint, '<td>3.000,00</td>'));
+        $this->assertSame(2, substr_count($settledPrint, '<td>9.000,00</td>'));
+        $this->assertStringNotContainsString('SALDO PENDIENTE:', $settledPrint);
     }
 
     public function test_each_item_subtotal_rounds_half_up_before_receipt_total_is_summed(): void
@@ -414,16 +487,20 @@ class CashReceiptFlowTest extends TestCase
 
         $thermalResponse = $this->actingAs($worker)->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()
             ->assertSee('COPIA REGISTRO / ARCHIVO')
-            ->assertSee('NR')->assertSee('PESO')->assertSee('LEY %')->assertSee('PRECIO/G')->assertSee('SUBTOTAL')->assertSee('ONZA')
+            ->assertSee('NRO')->assertSee('PESO')->assertSee('LEY %')->assertSee('PRECIO/G')->assertSee('SUB-TOTAL')->assertSee('ONZA')
             ->assertSee('SUBTOTAL:')->assertSee('ANTICIPO:')->assertSee('TOTAL:')
-            ->assertSee('35.733')->assertSee('20.000')
-            ->assertSee('SALDO PENDIENTE:')->assertSee('15.733');
+            ->assertSee('35.733,00')->assertSee('20.000,00')->assertSee('15.733,00')
+            ->assertDontSee('MAT.')->assertDontSee('SUBTOTAL DE BARRAS:')->assertDontSee('TOTAL PAGADO:')
+            ->assertDontSee('SALDO PENDIENTE:');
         $thermal = $thermalResponse->getContent();
         $this->assertSame(2, substr_count($thermal, 'class="slip'));
         $recordCode = $receipt->identifier->code;
         $archiveStart = strpos($thermal, 'COPIA REGISTRO / ARCHIVO');
         $this->assertNotFalse($archiveStart);
-        $this->assertStringNotContainsString($recordCode, substr($thermal, 0, $archiveStart));
+        $customerCopyEnd = strpos($thermal, '<article class="slip second">');
+        $this->assertNotFalse($customerCopyEnd);
+        $customerCopyStart = strpos($thermal, '<article class="slip');
+        $this->assertStringNotContainsString($recordCode, substr($thermal, $customerCopyStart, $customerCopyEnd - $customerCopyStart));
         $this->assertStringContainsString($recordCode, substr($thermal, $archiveStart));
         $this->actingAs($worker)->get(route('cash-sessions.show', $session))->assertOk()
             ->assertSee('Total comprado hoy')

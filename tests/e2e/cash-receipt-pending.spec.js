@@ -94,6 +94,9 @@ test('compra pendiente, movimientos manuales y abono único funcionan en navegad
     await expect(page.locator('.slip').nth(1)).toContainText(receiptCode);
     await expect(page.locator('.items thead').first()).toContainText('ONZA');
     await expect(page.locator('.summary').first()).toContainText('ANTICIPO:');
+    await expect(page.locator('.summary').first()).toContainText('20.000,00');
+    await expect(page.locator('.summary').first()).toContainText('15.733,00');
+    await expect(page.locator('.summary').first()).not.toContainText('SALDO PENDIENTE:');
     mkdirSync('storage/app/testing', { recursive: true });
     await page.setViewportSize({ width: 480, height: 900 });
     await page.screenshot({ path: 'storage/app/testing/recibo-termico-dos-copias.png', fullPage: true });
