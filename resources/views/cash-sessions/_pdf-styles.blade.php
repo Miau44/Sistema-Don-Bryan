@@ -1,74 +1,75 @@
-        @page { size: 330mm 216mm; margin: 8mm 8mm 13mm; }
+@page { size: 330mm 216mm; margin: 6mm 7mm; }
         * { box-sizing: border-box; }
-        html, body { margin: 0; color: #0F172A; background: #FFFFFF; font-family: DejaVu Sans, sans-serif; font-size: 12pt; line-height: 1.3; }
+        body { position: relative; margin: 0; padding: 0; color: #243447; background: transparent; font-family: DejaVu Sans, sans-serif; font-size: 7.6pt; line-height: 1.18; }
         h1, h2, h3, p { margin: 0; }
-        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .masthead { border-top: 1.5mm solid #FF5A1F; background: #14283D; color: #FFFFFF; }
-        .masthead td { padding: 3mm 4mm; vertical-align: middle; }
+        .masthead { width: 100%; border-collapse: collapse; border-top: 1.4mm solid #FF5A1F; color: #fff; background: #1E293B; }
+        .masthead td { padding: 2.5mm 3.5mm; vertical-align: middle; }
         .mast-left { width: 70%; border-left: 1.2mm solid #FF5A1F; padding-left: 5mm !important; }
         .mast-right { width: 30%; text-align: right; }
-        .kicker { color: #E2E8F0; font-size: 12pt; font-weight: bold; letter-spacing: .35pt; text-transform: uppercase; }
+        .kicker { font-size: 6.3pt; letter-spacing: .5pt; text-transform: uppercase; opacity: .92; }
         .title { margin-top: 1mm; font-size: 20pt; font-weight: bold; }
-        .branch { margin-top: 1mm; color: #E2E8F0; font-size: 12pt; }
-        .head-meta { font-size: 12pt; line-height: 1.35; }
-        .head-date { font-size: 16pt; font-weight: bold; }
-        .meta-bar { margin-top: 2mm; }
-        .meta-bar td { padding: 2mm; border: .3mm solid #CBD5E1; background: #F5F7FA; font-size: 12pt; overflow-wrap: anywhere; }
-        .kpis { margin-top: 3mm; }
-        .kpis td { width: 20%; padding: 2.4mm; border: .3mm solid #CBD5E1; border-left: 1mm solid #294765; background: #FFFFFF; vertical-align: top; overflow-wrap: anywhere; }
-        .label, .field-label, .slabel { display: block; color: #334155; font-size: 12pt; font-weight: bold; }
-        .value { display: block; margin-top: 1mm; color: #14283D; font-size: 16pt; font-weight: bold; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-        .subvalue { display: block; margin-top: 1mm; color: #334155; font-size: 12pt; }
-        .section { margin-top: 4mm; }
-        .section-title { margin: 0 0 2mm; padding: 1.5mm 0 1.5mm 2.5mm; border-bottom: .3mm solid #CBD5E1; border-left: 1.3mm solid #FF5A1F; color: #14283D; font-size: 13pt; font-weight: bold; page-break-after: avoid; }
-        .section-note { margin: 0 0 2mm; color: #334155; font-size: 12pt; }
-        .receipt-record, .movement-record, .pending-record { margin: 0 0 3mm; border: .3mm solid #CBD5E1; page-break-inside: auto; }
-        .record-heading { background: #1B344E; color: #FFFFFF; }
-        .record-heading th { padding: 1.8mm 2mm; border: .2mm solid #1B344E; text-align: left; font-size: 12pt; font-weight: bold; overflow-wrap: anywhere; }
-        .record-heading td { padding: 1.8mm 2mm; border: .2mm solid #CBD5E1; background: #FFFFFF; color: #0F172A; vertical-align: top; font-size: 12pt; overflow-wrap: anywhere; }
-        .record-heading .record-code { background: #1B344E; color: #FFFFFF; font-size: 13pt; font-weight: bold; }
-        .bars-table, .detail-table, .movement-table, .count-table { margin-top: 1.5mm; }
-        .bars-table th, .bars-table td,
-        .detail-table th, .detail-table td,
-        .movement-table th, .movement-table td,
-        .count-table th, .count-table td, .receipt-edits-table th, .receipt-edits-table td { padding: 1.5mm 1.7mm; border: .25mm solid #CBD5E1; vertical-align: top; text-align: left; font-size: 12pt; overflow-wrap: anywhere; }
-        .bars-table th, .detail-table th, .movement-table th, .count-table th, .receipt-edits-table th { background: #1B344E; color: #FFFFFF; font-weight: bold; }
-        .bars-table tbody tr:nth-child(even) td, .detail-table tbody tr:nth-child(even) td,
-        .movement-table tbody tr:nth-child(even) td, .count-table tbody tr:nth-child(even) td, .receipt-edits-table tbody tr:nth-child(even) td { background: #F5F7FA; }
-        .number { text-align: right !important; font-variant-numeric: tabular-nums; overflow-wrap: normal !important; }
-        .center { text-align: center !important; }
-        .totals-table { margin-top: 2mm; }
-        .totals-table td { width: 16.66%; padding: 2mm; border: .3mm solid #CBD5E1; background: #F5F7FA; vertical-align: top; font-size: 12pt; overflow-wrap: anywhere; }
-        .totals-table strong { display: block; margin-top: 1mm; color: #14283D; font-size: 16pt; font-weight: bold; font-variant-numeric: tabular-nums; }
-        .money-row { background: #E8EFF7 !important; color: #14283D; font-weight: bold; }
-        .empty { padding: 3mm !important; color: #334155; text-align: center; font-size: 12pt; }
-        .link { color: #B94218; font-size: 12pt; font-weight: bold; text-decoration: underline; }
-        .columns { display: table; width: 100%; margin-top: 4mm; table-layout: fixed; border-spacing: 3mm 0; }
+        .branch { margin-top: .7mm; font-size: 7.8pt; color: #DCE3EB; }
+        .head-meta { font-size: 7pt; line-height: 1.3; }
+        .head-date { font-size: 9.5pt; font-weight: bold; }
+        .meta-bar { width: 100%; margin-top: 2mm; border-collapse: collapse; background: rgba(255,255,255,.76); }
+        .meta-bar td { padding: .9mm 2mm; border: .2mm solid #DCE3EB; color: #243447; font-size: 6.4pt; }
+        .meta-bar td + td { border-left-color: #e4e9ee; }
+        .kpis { width: 100%; margin-top: 2.2mm; border-spacing: 1.3mm 0; table-layout: fixed; }
+        .kpis td { width: 20%; border: .3mm solid #DCE3EB; border-radius: 2mm; padding: 1.8mm 1.7mm; vertical-align: top; background: rgba(255,255,255,.76); }
+        .kpis td:nth-child(1) { border-left: 1.2mm solid #1E293B; }
+        .kpis td:nth-child(2) { border-left: 1.2mm solid #FF5A1F; }
+        .kpis td:nth-child(3), .kpis td:nth-child(4) { border-left: 1.2mm solid #15803D; }
+        .label { color: #5f6964; font-size: 6.2pt; text-transform: uppercase; letter-spacing: .2pt; }
+        .value { display: block; margin: .8mm 0 .4mm; font-size: 11.5pt; font-weight: bold; }
+        .subvalue { color: #68716c; font-size: 5.9pt; }
+        .section { margin-top: 1.8mm; }
+        .section-title { padding: 0 0 .8mm 1.6mm; border-bottom: .25mm solid #DCE3EB; border-left: 1mm solid #FF5A1F; background: rgba(255,255,255,.76); color: #1E293B; font-size: 8.2pt; font-weight: bold; text-transform: uppercase; letter-spacing: .2pt; }
+        .section-title .number { display: inline-block; min-width: 6mm; color: #FF5A1F; }
+        .section-note { margin-top: .5mm; color: #68716c; font-size: 5.9pt; }
+        table.data { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
+        .data th, .data td { border: .2mm solid #DCE3EB; padding: .55mm .75mm; vertical-align: top; overflow-wrap: break-word; }
+        .data th { background: #1E293B; color: #fff; font-size: 6.4pt; font-weight: bold; text-transform: uppercase; }
+        .data td { background: rgba(255,255,255,.72); font-size: 6.7pt; }
+        .data tfoot th { background: #EAF0F5; color: #243447; }
+        .num { text-align: right; white-space: nowrap; }
+        .center { text-align: center; }
+        .muted { color: #737d77; }
+        .empty { padding: 2mm !important; text-align: center; color: #737d77; }
+        .columns { display: table; width: 100%; table-layout: fixed; border-spacing: 2mm 0; margin: 1.2mm -2mm 0; }
         .column { display: table-cell; vertical-align: top; }
         .summary-col { width: 49%; padding-right: 1.5mm; }
         .count-col { width: 51%; padding-left: 1.5mm; }
-        .summary-grid { margin-top: 1mm; }
-        .summary-grid td { width: 33.33%; padding: 2mm; border: .25mm solid #CBD5E1; background: #FFFFFF; vertical-align: top; font-size: 12pt; overflow-wrap: anywhere; }
-        .summary-grid .summary-difference { background: #E8F6F3; color: #0F5132; font-weight: bold; }
-        .warning { color: #991B1B; }
-        .closure { display: table; width: 100%; margin-top: 3mm; border: .3mm solid #CBD5E1; border-left: 1.3mm solid #FF5A1F; background: #F8FAFC; padding: 2.5mm; table-layout: fixed; page-break-inside: avoid; }
-        .closure-left, .closure-right { display: table-cell; vertical-align: top; font-size: 12pt; }
+        .summary-grid { width: 100%; margin-top: 1mm; border-collapse: collapse; table-layout: fixed; }
+        .summary-grid td { width: 33.33%; padding: .75mm .7mm; border-bottom: .2mm solid #e0e6eb; vertical-align: top; background: rgba(255,255,255,.72); }
+        .summary-grid .slabel { display: block; color: #68716c; font-size: 5.7pt; }
+        .summary-grid strong { display: block; margin-top: .25mm; font-size: 6.5pt; }
+        .summary-difference { background: #e8f6f3 !important; color: #007b73; font-weight: bold; }
+        .compact th, .compact td { padding: .35mm .8mm; }
+        .closure { display: table; width: 100%; margin-top: 1.2mm; border-top: .35mm solid #DCE3EB; padding-top: .8mm; table-layout: fixed; page-break-inside: avoid; }
+        .closure-left, .closure-right { display: table-cell; vertical-align: top; }
         .closure-left { width: 63%; padding-right: 4mm; }
-        .closure-right { width: 37%; }
-        .closure-title { margin-bottom: 1mm; color: #14283D; font-size: 13pt; font-weight: bold; text-transform: uppercase; }
-        .closure p { margin-top: 1.5mm; font-size: 12pt; overflow-wrap: anywhere; }
-        .signatures { display: table; width: 100%; margin-top: 3mm; table-layout: fixed; page-break-inside: avoid; }
-        .signature { display: table-cell; width: 33.33%; padding: 0 8mm; text-align: center; vertical-align: bottom; font-size: 12pt; }
-        .signature-line { height: 10mm; margin-bottom: 1.5mm; border-bottom: .3mm solid #14283D; }
-        .signature strong, .signature span { display: block; font-size: 12pt; }
-        .watermark { position: fixed; z-index: 0; display: block; opacity: .04; }
-        .watermark-symbol { top: 52mm; left: 88mm; width: 145mm; height: auto; }
-        .watermark-pot { top: 112mm; right: 16mm; width: 78mm; height: auto; }
+        .closure-right { width: 37%; text-align: right; }
+        .closure-title { font-size: 7pt; font-weight: bold; text-transform: uppercase; }
+        .closure p { margin-top: .5mm; font-size: 6.5pt; }
+        .signatures { display: table; width: 100%; table-layout: fixed; margin-top: 1mm; page-break-inside: avoid; }
+        .signature { display: table-cell; width: 33.33%; padding: 0 10mm; text-align: center; vertical-align: bottom; }
+        .signature-line { height: 5mm; border-bottom: .25mm solid #64748B; margin-bottom: .5mm; }
+        .signature strong, .signature span { display: block; }
+        .signature span { color: #68716c; font-size: 5.8pt; margin-top: .3mm; }
+        .closure { background: rgba(255,255,255,.72); padding: .8mm 1.5mm .7mm; border: .2mm solid #DCE3EB; border-left: 1mm solid #FF5A1F; }
+        .closure-title { color: #1E293B; }
+        .summary-col, .count-col { background: transparent; }
+        .data tr:nth-child(even) td, .report-table tr:nth-child(even) td { background: rgba(247,249,251,.74); }
+        .report-table { width: 100%; margin-top: 1.1mm; border-collapse: collapse; table-layout: fixed; }
+        .report-table th, .report-table td { border: .2mm solid #DCE3EB; padding: .4mm .6mm; vertical-align: top; overflow-wrap: break-word; }
+        .report-table th { background: #1E293B; color: #fff; font-size: 6.1pt; font-weight: bold; text-transform: uppercase; }
+        .report-table td { background: rgba(255,255,255,.72); font-size: 6.4pt; }
+        .warning { color: #B91C1C; }
+        .watermark { position: fixed; z-index: 0; display: block; }
+        .watermark-symbol { top: 58mm; left: 90mm; width: 145mm; height: auto; }
+        .watermark-pot { top: 116mm; right: 16mm; width: 78mm; height: auto; }
         .report-content { position: relative; z-index: 1; }
         .page-break-before { page-break-before: always; }
-        .data-table thead, .bars-table thead, .detail-table thead, .movement-table thead, .count-table thead, .receipt-edits-table thead { display: table-header-group; }
-        .data-table tr, .bars-table tr, .detail-table tr, .movement-table tr, .count-table tr, .receipt-edits-table tr { page-break-inside: avoid; }
-        .receipt-edits-table { margin-top: 1.5mm; }
-        .receipt-edits-table .edit-money { text-align: right; white-space: nowrap; }
-        .receipt-edits-table .edit-empty { padding: 3mm !important; color: #334155; text-align: center; }
-    
+        .data thead, .report-table thead { display: table-header-group; }
+        .data tr, .report-table tr { page-break-inside: avoid; }
+        .section-title, .closure-title { page-break-after: avoid; }

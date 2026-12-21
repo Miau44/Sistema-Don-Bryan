@@ -103,11 +103,12 @@ class PrintDocumentLayoutTest extends TestCase
             ->assertOk();
         $workerPdf = $workerPdfResponse->getContent();
         $this->assertOfficeLandscapePdf($workerPdf);
+        $this->assertLessThanOrEqual(2, $this->pdfPageCount($workerPdf));
 
         $reportData = app(CashReportService::class)->forSession($session, 'all');
         $workerHtml = view('cash-sessions.pdf', $reportData)->render();
-        $this->assertStringContainsString('font-size: 12pt', $workerHtml);
-        $this->assertStringContainsString('font-size: 13pt', $workerHtml);
+        $this->assertStringContainsString('font-size: 7.6pt', $workerHtml);
+        $this->assertStringContainsString('font-size: 6.4pt', $workerHtml);
         $this->assertStringContainsString('font-size: 20pt', $workerHtml);
         $this->assertStringContainsString($receipt->identifier->code, $workerHtml);
         $this->assertStringContainsString('12.000.000', $workerHtml);
@@ -142,6 +143,7 @@ class PrintDocumentLayoutTest extends TestCase
             ->assertOk()
             ->getContent();
         $this->assertOfficeLandscapePdf($globalPdf);
+        $this->assertLessThanOrEqual(count(app(\App\Services\CashDailyReportService::class)->forToday()['daily_reports']) * 2, $this->pdfPageCount($globalPdf));
 
         $globalData = app(\App\Services\CashDailyReportService::class)->forToday();
         $globalHtml = view('cash-sessions.global-report-pdf', $globalData)->render();
@@ -151,8 +153,8 @@ class PrintDocumentLayoutTest extends TestCase
         $this->assertCount(2, $globalStyleMatch);
         $globalStyles = preg_replace('/\\.page-break-before\\s*\\{\\s*page-break-before:\\s*always;\\s*\\}/', '', $globalStyleMatch[1]);
         $this->assertSame(preg_replace('/\\s+/', '', $workerStyleMatch[1]), preg_replace('/\\s+/', '', $globalStyles));
-        $this->assertStringContainsString('font-size: 12pt', $globalHtml);
-        $this->assertStringContainsString('font-size: 13pt', $globalHtml);
+        $this->assertStringContainsString('font-size: 7.6pt', $globalHtml);
+        $this->assertStringContainsString('font-size: 6.4pt', $globalHtml);
         $this->assertStringContainsString('font-size: 20pt', $globalHtml);
         $this->assertStringContainsString('Valor de compras del día', $globalHtml);
         $this->assertStringContainsString('class="masthead"', $globalHtml);
@@ -162,7 +164,6 @@ class PrintDocumentLayoutTest extends TestCase
         $this->assertStringContainsString('class="signatures"', $globalHtml);
         $this->assertStringContainsString('class="watermark watermark-symbol"', $globalHtml);
         $this->assertStringContainsString('class="watermark watermark-pot"', $globalHtml);
-        $this->assertStringContainsString('opacity: .04', $globalHtml);
         $this->assertSame(count($globalData['daily_reports']), substr_count($globalHtml, 'class="report-content'));
         $this->assertSame(1, substr_count($globalHtml, 'class="watermark watermark-symbol"'));
         $this->assertSame(1, substr_count($globalHtml, 'class="watermark watermark-pot"'));
