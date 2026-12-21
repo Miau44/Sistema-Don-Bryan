@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\CashDailyReportService;
+use App\Services\CashReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -19,9 +20,13 @@ class CashDailyReportController extends Controller
         );
     }
 
-    public function pdf(CashDailyReportService $reports)
+    public function pdf(CashDailyReportService $reports, CashReportService $cashReports)
     {
         $data = $reports->forToday();
+        foreach ($data['daily_reports'] as &$daily) {
+            $daily['report']['receipt_edits'] = $cashReports->receiptEditsForSession($daily['session']);
+        }
+        unset($daily);
         $filename = 'reporte-diario-gerencial-'.$data['work_date']->format('Y-m-d').'.pdf';
 
         $pdf = Pdf::loadView('cash-sessions.global-report-pdf', $data)
