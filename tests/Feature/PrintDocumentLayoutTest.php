@@ -111,6 +111,8 @@ class PrintDocumentLayoutTest extends TestCase
         $this->assertStringContainsString('font-size: 20pt', $workerHtml);
         $this->assertStringContainsString($receipt->identifier->code, $workerHtml);
         $this->assertStringContainsString('12.000.000', $workerHtml);
+        $this->assertSame(1, substr_count($workerHtml, 'class="watermark watermark-symbol"'));
+        $this->assertSame(1, substr_count($workerHtml, 'class="watermark watermark-pot"'));
 
         $withoutWatermarkHtml = str_replace(
             '</style>',
@@ -143,6 +145,12 @@ class PrintDocumentLayoutTest extends TestCase
 
         $globalData = app(\App\Services\CashDailyReportService::class)->forToday();
         $globalHtml = view('cash-sessions.global-report-pdf', $globalData)->render();
+        preg_match('/<style>(.*?)<\\/style>/s', $workerHtml, $workerStyleMatch);
+        preg_match('/<style>(.*?)<\\/style>/s', $globalHtml, $globalStyleMatch);
+        $this->assertCount(2, $workerStyleMatch);
+        $this->assertCount(2, $globalStyleMatch);
+        $globalStyles = preg_replace('/\\.page-break-before\\s*\\{\\s*page-break-before:\\s*always;\\s*\\}/', '', $globalStyleMatch[1]);
+        $this->assertSame(preg_replace('/\\s+/', '', $workerStyleMatch[1]), preg_replace('/\\s+/', '', $globalStyles));
         $this->assertStringContainsString('font-size: 12pt', $globalHtml);
         $this->assertStringContainsString('font-size: 13pt', $globalHtml);
         $this->assertStringContainsString('font-size: 20pt', $globalHtml);
