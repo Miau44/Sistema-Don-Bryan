@@ -40,7 +40,7 @@ class OwnerDemonstrationSeeder extends Seeder
         $receipts = app(CashReceiptService::class);
         $receipts->create($sessions[1], $workerOne, [
             'customer_name' => 'Cliente demostración 01',
-            'origin' => 'El Alto',
+            'material_origin' => 'El Alto',
             'weight_total' => '6.100000',
             'gold_purity' => '96.000000',
             'price_per_gram' => '1330.000000',
@@ -49,7 +49,7 @@ class OwnerDemonstrationSeeder extends Seeder
         ]);
         $receipts->create($sessions[1], $workerOne, [
             'customer_name' => 'Cliente demostración 02',
-            'origin' => 'La Paz',
+            'material_origin' => 'La Paz',
             'weight_total' => '2.000000',
             'gold_purity' => '91.600000',
             'price_per_gram' => '1500.000000',

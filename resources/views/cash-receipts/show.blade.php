@@ -68,7 +68,7 @@
 
             <div class="receipt-info-column">
                 <x-receipt-detail-field label="Fecha y hora" icon="calendar">{{ $receipt->created_at->format('d/m/Y H:i') }}</x-receipt-detail-field>
-                <x-receipt-detail-field label="Procedencia" icon="pin">{{ $receipt->origin }}</x-receipt-detail-field>
+                <x-receipt-detail-field label="Procedencia del material" icon="pin">{{ $receipt->material_origin ?: 'No registrada' }}</x-receipt-detail-field>
                 <x-receipt-detail-field label="Responsable" icon="user">{{ $receipt->recordedBy->name }}</x-receipt-detail-field>
                 <x-receipt-detail-field label="Ley promedio ponderada" icon="scale">{{ \App\Services\MoneyAmount::localizedDecimal($receipt->gold_purity) }} %</x-receipt-detail-field>
                 <x-receipt-detail-field label="Monto total del recibo" icon="coins">Bs {{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</x-receipt-detail-field>

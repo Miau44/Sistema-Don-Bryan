@@ -107,6 +107,7 @@ class CashReceiptController extends Controller
         $data = $request->validate([
             'customer_mode' => ['required', Rule::in(['registered', 'occasional'])],
             'client_id' => ['exclude_unless:customer_mode,registered', 'required', 'integer', Rule::exists('clients', 'id')],
+            'material_origin' => ['required', 'string', 'max:160'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.material' => ['nullable', Rule::in(array_keys(CashReceiptItem::MATERIALS))],
             'items.*.weight_grams' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
@@ -136,6 +137,7 @@ class CashReceiptController extends Controller
             'customer_mode' => ['required', Rule::in(['registered', 'occasional'])],
             'client_id' => ['exclude_unless:customer_mode,registered', 'required', 'integer', Rule::exists('clients', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'customer_name' => ['exclude_unless:customer_mode,occasional', 'required', 'string', 'max:160'],
+            'material_origin' => ['required', 'string', 'max:160'],
             'items' => ['sometimes', 'array', 'min:1'],
             'items.*.material' => ['required_with:items', Rule::in(array_keys(CashReceiptItem::MATERIALS))],
             'items.*.weight_grams' => ['required_with:items', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
@@ -151,12 +153,11 @@ class CashReceiptController extends Controller
         if ($data['customer_mode'] === 'registered') {
             $client = Client::query()->where('is_active', true)->findOrFail($data['client_id']);
             $data['customer_name'] = $client->fullName();
-            $data['origin'] = $client->municipality.', '.$client->department;
         } else {
             $data['client_id'] = null;
             $data['customer_name'] = trim($data['customer_name']);
-            $data['origin'] = '';
         }
+        $data['material_origin'] = trim($data['material_origin']);
         $data['operation_type'] = 'purchase';
         $data['currency_code'] = 'BOB';
         $receipt = $receipts->create($cashSession, $request->user(), $data);

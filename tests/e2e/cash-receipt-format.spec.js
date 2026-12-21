@@ -155,7 +155,9 @@ test('mantiene Bs 5.000,00 al editar, valida en navegador y guarda un solo pago 
         const body = new URLSearchParams({
             _token: csrf,
             idempotency_key: paymentKey,
+            customer_mode: 'registered',
             client_id: String(client.id),
+            material_origin: 'Murillo, La Paz',
             'items[0][material]': 'pepa',
             'items[0][weight_grams]': '13',
             'items[0][price_per_gram]': '786.69',

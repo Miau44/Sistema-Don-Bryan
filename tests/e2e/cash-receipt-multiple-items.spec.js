@@ -70,7 +70,8 @@ test('agrega, edita y elimina barras antes de confirmar un unico recibo y pago e
     await expect(form.locator('[data-total-weight]')).toHaveText('12,60');
     await expect(form.locator('#subtotal-preview')).toHaveText('16.088,00');
     await expect(form.locator('[name="customer_name"]')).toHaveValue(selectedClient.fullName);
-    await expect(form.locator('[name="origin"]')).toHaveValue('La Paz, La Paz');
+    await form.locator('[name="material_origin"]').fill('Murillo, La Paz');
+    await expect(form.locator('[name="material_origin"]')).toHaveValue('Murillo, La Paz');
 
     const secondItem = form.locator('[data-cash-receipt-items] tr').nth(1);
     await secondItem.getByRole('button', { name: 'Editar' }).click();

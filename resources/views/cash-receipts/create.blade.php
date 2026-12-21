@@ -60,12 +60,17 @@
             <div class="flex flex-wrap items-end justify-between gap-3"><label class="field-label min-w-56 flex-1" id="client-picker-title">Buscar cliente por nombre, CI o celular<input class="field-input" type="search" data-client-search autocomplete="off" placeholder="Escribe para buscar"></label><button class="button-secondary" type="button" data-open-client-modal>+ Nuevo cliente</button></div>
             <input type="hidden" name="client_id" value="{{ old('client_id', $selectedClient?->id) }}" data-client-id>
             <input type="hidden" value="{{ $selectedClient?->fullName() ?? old('customer_name') }}" data-client-name>
-            <input type="hidden" name="origin" value="{{ auth()->user()->can('clientes.ver') && $selectedClient ? $selectedClient->municipality.', '.$selectedClient->department : (auth()->user()->can('clientes.ver') ? old('origin') : '') }}" data-client-origin>
             <script type="application/json" data-selected-client>@json($selectedClientPayload)</script>
             <ul class="mt-3 grid gap-2" data-client-results aria-live="polite"><li class="text-sm text-stone-500">Escribe al menos dos caracteres para buscar.</li></ul>
             <div class="selected-client-card mt-3 rounded-lg border p-4" data-selected-client-card hidden></div>
             <p class="mt-2 text-sm text-rose-700" data-client-selection-error role="alert" hidden>Selecciona un cliente activo antes de confirmar la compra.</p>
         </section>
+
+        <label class="field-label">Procedencia del material (esta compra)
+            <input class="field-input mt-1" type="text" name="material_origin" value="{{ old('material_origin', $receipt->material_origin ?? '') }}" maxlength="160" autocomplete="off" required>
+            <span class="field-help">Indica de dónde proviene el oro adquirido. Este dato se guarda en este recibo, no en el perfil del cliente.</span>
+            @error('material_origin')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
+        </label>
 
         <section class="rounded-xl border border-stone-200 p-4" aria-labelledby="item-entry-title">
             <h2 id="item-entry-title" class="text-lg font-semibold">Barra de oro</h2>

@@ -410,6 +410,7 @@ class ManagementDashboardTest extends TestCase
         $receipt = $session->receipts()->firstOrFail();
         app(CashReceiptService::class)->edit($receipt, $session, $worker, [
             'client_id' => null,
+            'material_origin' => $receipt->material_origin,
             'items' => [
                 ['material' => 'pepa', 'weight_grams' => '10', 'gold_purity' => '98', 'price_per_gram' => '1000'],
             ],
@@ -505,7 +506,7 @@ class ManagementDashboardTest extends TestCase
             'operation_type' => 'purchase',
             'currency_code' => 'BOB',
             'customer_name' => 'Cliente de prueba',
-            'origin' => '',
+            'material_origin' => 'Murillo, La Paz',
             'items' => $items,
             'payment_option' => 'none',
             'idempotency_key' => (string) Str::uuid(),

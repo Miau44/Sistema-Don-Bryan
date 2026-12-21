@@ -262,7 +262,7 @@ if (receiptForm) {
     const addItemButton = receiptForm.querySelector('[data-add-receipt-item]');
     const clientPickerSection = receiptForm.querySelector('[data-client-picker]');
     const clientSelectionError = receiptForm.querySelector('[data-client-selection-error]');
-    const registeredClientFields = clientPickerSection?.querySelectorAll('[data-client-id], [data-client-name], [data-client-origin]') ?? [];
+    const registeredClientFields = clientPickerSection?.querySelectorAll('[data-client-id], [data-client-name]') ?? [];
     const occasionalCustomerSection = receiptForm.querySelector('[data-occasional-customer]');
     const occasionalCustomerName = receiptForm.querySelector('[data-occasional-name]');
     const customerModeRadios = receiptForm.querySelectorAll('[name="customer_mode"]');
@@ -623,7 +623,6 @@ if (clientPicker) {
     const selectedCard = clientPicker.querySelector('[data-selected-client-card]');
     const clientIdInput = clientPicker.querySelector('[data-client-id]');
     const clientNameInput = clientPicker.querySelector('[data-client-name]');
-    const clientOriginInput = clientPicker.querySelector('[data-client-origin]');
     const selectionError = clientPicker.querySelector('[data-client-selection-error]');
     const showClientDetails = clientPicker.dataset.showClientDetails === 'true';
     let searchTimer = null;
@@ -640,7 +639,6 @@ if (clientPicker) {
     const selectClient = (client) => {
         clientIdInput.value = String(client.id);
         clientNameInput.value = client.full_name;
-        clientOriginInput.value = client.origin ?? '';
         selectedCard.replaceChildren();
         const kicker = document.createElement('p');
         kicker.className = 'selected-client-kicker';
@@ -660,7 +658,7 @@ if (clientPicker) {
         if (showClientDetails) {
             appendDetail('CI', client.ci || 'Sin CI');
             appendDetail('Celular', client.phone || 'No registrado');
-            appendDetail('Procedencia', client.origin || 'No registrada');
+            appendDetail('Ubicación del cliente', client.origin || 'No registrada');
         }
         const actions = document.createElement('div');
         actions.className = 'selected-client-actions';
@@ -690,7 +688,6 @@ if (clientPicker) {
     const clearSelection = () => {
         clientIdInput.value = '';
         clientNameInput.value = '';
-        clientOriginInput.value = '';
         selectedCard.hidden = true;
         selectedCard.replaceChildren();
         resultList.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {

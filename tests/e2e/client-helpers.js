@@ -18,9 +18,10 @@ export async function createAndSelectClient(page, form, name, ci = `TEST-${Date.
     const selectedCard = form.locator('[data-selected-client-card]');
     await expect(selectedCard).toBeVisible();
     await expect(selectedCard).toContainText(clientName);
+    await form.locator('[name="material_origin"]').fill('Murillo, La Paz');
     await expect(selectedCard).toContainText(`CI: ${ci}`);
     await expect(selectedCard).toContainText('Celular: 70000000');
-    await expect(selectedCard).toContainText('Procedencia: La Paz, La Paz');
+    await expect(selectedCard).toContainText('Ubicación del cliente: La Paz, La Paz');
 
     return {
         id: Number(await form.locator('[name="client_id"]').inputValue()),

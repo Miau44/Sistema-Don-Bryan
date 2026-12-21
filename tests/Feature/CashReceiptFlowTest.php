@@ -259,7 +259,7 @@ class CashReceiptFlowTest extends TestCase
         [$worker, $session] = $this->openSession('2000000.00');
         $receipt = $this->receipt($session, $worker, [
             'customer_name' => 'Cliente con nombre excepcionalmente largo para validar el ajuste de línea',
-            'origin' => 'Comunidad de procedencia con nombre bastante extenso',
+            'material_origin' => 'Comunidad de procedencia con nombre bastante extenso',
             'items' => [
                 ['material' => 'pepa', 'weight_grams' => '1000.123456', 'gold_purity' => '99.950000', 'price_per_gram' => '1500'],
                 ['material' => 'fundido', 'weight_grams' => '0.250000', 'gold_purity' => '98.500000', 'price_per_gram' => '1200'],
@@ -540,6 +540,8 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('8113.00', $receipt->fresh()->cancelled_total);
         $this->assertSame('purchase', $receipt->fresh()->operation_type);
         $this->assertSame('BOB', $receipt->fresh()->currency_code);
+        $this->assertSame('Minero', $receipt->fresh()->material_origin);
+        $receipt->update(['origin' => 'La Paz, La Paz']);
 
         $html = $this->get(route('cash-receipts.print', [$session, $receipt]))->assertOk()->getContent();
         $this->assertStringContainsString('RECIBO', $html);
@@ -564,9 +566,62 @@ class CashReceiptFlowTest extends TestCase
         $this->assertStringContainsString('6,10', $html);
         $this->assertStringContainsString('1.330', $html);
         $this->assertStringContainsString('8.113', $html);
+        $this->assertSame(2, substr_count($html, 'Procedencia:'));
+        $this->assertStringNotContainsString('La Paz, La Paz', $html);
         $this->assertSame(1, CashReceipt::query()->count());
         $this->assertSame(1, $session->movements()->count());
-        $this->get(route('cash-receipts.show', [$session, $receipt]))->assertOk()->assertSee('Imprimir 2 copias');
+        $this->get(route('cash-receipts.show', [$session, $receipt]))
+            ->assertOk()
+            ->assertSee('Imprimir 2 copias')
+            ->assertSee('Procedencia del material')
+            ->assertSee('Minero')
+            ->assertDontSee('La Paz, La Paz');
+    }
+
+    public function test_purchase_requires_material_origin_for_each_receipt(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+        $payload = $this->httpData(['material_origin' => '']);
+
+        $this->actingAs($worker)
+            ->post(route('cash-receipts.store', $session), $payload)
+            ->assertSessionHasErrors('material_origin');
+
+        $this->assertSame(0, CashReceipt::query()->count());
+        $this->assertSame(0, $session->movements()->count());
+    }
+
+    public function test_editing_receipt_updates_the_material_origin_and_preserves_it_in_edit_history(): void
+    {
+        [$worker, $session] = $this->openSession('20000.00');
+        $receipt = $this->receipt($session, $worker, ['material_origin' => 'Murillo']);
+
+        $this->actingAs($worker)
+            ->put(route('cash-receipts.update', [$session, $receipt]), [
+                'customer_mode' => 'occasional',
+                'material_origin' => 'Caranavi',
+                'items' => [[
+                    'material' => 'pepa',
+                    'weight_grams' => '1.000000',
+                    'gold_purity' => '91.600000',
+                    'price_per_gram' => '100',
+                ]],
+                'payment_option' => 'none',
+                'reason' => 'Corregir procedencia del material',
+                'idempotency_key' => (string) Str::uuid(),
+            ])
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Caranavi', $receipt->fresh()->material_origin);
+        $edit = $receipt->edits()->firstOrFail();
+        $this->assertSame('Murillo', $edit->before_data['material_origin']);
+        $this->assertSame('Caranavi', $edit->after_data['material_origin']);
+        $this->get(route('cash-receipts.show', [$session, $receipt]))
+            ->assertOk()
+            ->assertSee('Procedencia del material')
+            ->assertSee('Caranavi')
+            ->assertDontSee('La Paz, La Paz');
     }
 
     public function test_initial_partial_payment_is_recorded_as_a_cash_payment_and_updates_receipt_status(): void
@@ -1073,13 +1128,13 @@ class CashReceiptFlowTest extends TestCase
 
     private function receiptData(array $overrides = []): array
     {
-        return array_merge(['operation_type' => 'purchase', 'currency_code' => 'BOB', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'customer_name' => 'Valerto', 'origin' => 'Minero', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
+        return array_merge(['operation_type' => 'purchase', 'currency_code' => 'BOB', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'customer_name' => 'Valerto', 'material_origin' => 'Minero', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
     }
 
     private function httpData(array $overrides = []): array
     {
         $client = Client::query()->create(['given_names' => 'Cliente', 'paternal_surname' => 'Prueba', 'maternal_surname' => 'Sistema', 'phone' => '70000000', 'department' => 'La Paz', 'municipality' => 'La Paz', 'activity' => 'productor_minero', 'is_active' => true]);
 
-        return array_merge(['client_id' => $client->id, 'customer_name' => 'Valerto', 'origin' => 'Minero', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
+        return array_merge(['customer_mode' => 'registered', 'client_id' => $client->id, 'customer_name' => 'Valerto', 'material_origin' => 'Minero', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
     }
 }

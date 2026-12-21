@@ -68,6 +68,7 @@ test('serializa compras y abonos con la misma clave bajo concurrencia MySQL', as
     const receiptBarrier = randomUUID();
     const payload = JSON.stringify({
         client_id: client.id,
+        material_origin: 'Murillo, La Paz',
         items: [
             {material: 'pepa', weight_grams: '1.000000', gold_purity: '96.000000', price_per_gram: '1000.000000'},
             {material: 'asogue', weight_grams: '1.000000', gold_purity: '91.600000', price_per_gram: '2000.000000'},

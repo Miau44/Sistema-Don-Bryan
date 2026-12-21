@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
-#[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'client_id', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id', 'customer_name', 'origin', 'subtotal', 'advance_amount'])]
+#[Fillable(['uuid', 'internal_identifier_id', 'cash_session_id', 'recorded_by', 'client_id', 'operation_type', 'currency_code', 'weight_total', 'price_per_gram', 'cancelled_total', 'gold_purity', 'idempotency_key', 'status', 'cash_movement_id', 'customer_name', 'origin', 'material_origin', 'subtotal', 'advance_amount'])]
 class CashReceipt extends Model
 {
     protected function casts(): array

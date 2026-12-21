@@ -47,7 +47,7 @@
         <div class="meta-row"><span class="meta-label">Fecha - Hora:</span><span class="meta-value">{{ $receipt->created_at->format('d/m/Y H:i') }}</span></div>
         <div class="meta-row"><span class="meta-label">Responsable:</span><span class="meta-value">{{ $receipt->recordedBy->name }}</span></div>
         <div class="meta-row"><span class="meta-label">Cliente:</span><span class="meta-value">{{ $receipt->customer_name ?? 'Registro histórico' }}</span></div>
-        <div class="meta-row"><span class="meta-label">Procedencia:</span><span class="meta-value">{{ $receipt->origin ?? '—' }}</span></div>
+        <div class="meta-row"><span class="meta-label">Procedencia del material:</span><span class="meta-value">{{ $receipt->material_origin ?: 'No registrada' }}</span></div>
     </div>
     <p class="folio">N.º {{ $receipt->identifier->code }}</p>
     <div class="rule"></div>

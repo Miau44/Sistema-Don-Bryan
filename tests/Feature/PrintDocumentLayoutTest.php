@@ -47,7 +47,7 @@ class PrintDocumentLayoutTest extends TestCase
             'currency_code' => 'BOB',
             'items' => $items,
             'customer_name' => 'Cliente de prueba con nombre extenso para verificar saltos de línea',
-            'origin' => 'Localidad de prueba, La Paz',
+            'material_origin' => 'Localidad de prueba, La Paz',
             'payment_option' => 'full',
             'idempotency_key' => (string) Str::uuid(),
         ]);
@@ -239,7 +239,7 @@ class PrintDocumentLayoutTest extends TestCase
             'currency_code' => 'BOB',
             'items' => $items,
             'customer_name' => $customerName,
-            'origin' => 'Localidad de prueba, La Paz',
+            'material_origin' => 'Localidad de prueba, La Paz',
             'payment_option' => $paymentOption,
             'initial_payment_amount' => $initialPaymentAmount,
             'idempotency_key' => (string) Str::uuid(),

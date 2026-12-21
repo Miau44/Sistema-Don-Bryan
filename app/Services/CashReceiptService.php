@@ -31,6 +31,10 @@ class CashReceiptService
     {
         $data['operation_type'] ??= 'purchase';
         $data['currency_code'] ??= 'BOB';
+        $data['material_origin'] = trim((string) ($data['material_origin'] ?? ''));
+        if ($data['material_origin'] === '') {
+            throw ValidationException::withMessages(['material_origin' => 'Indica la procedencia del material para esta compra.']);
+        }
         $normalizedItems = $this->normalizeItems($data);
         $data['items'] = $normalizedItems['rows'];
         $data['weight_total'] = $normalizedItems['weight_total'];
@@ -120,7 +124,7 @@ class CashReceiptService
                     'subtotal' => MoneyAmount::fromCents($subtotalCents),
                     'advance_amount' => MoneyAmount::fromCents($advanceCents),
                     'customer_name' => $client?->fullName() ?? trim($data['customer_name']),
-                    'origin' => $client ? $client->municipality.', '.$client->department : trim($data['origin']),
+                    'material_origin' => trim($data['material_origin']),
                     'gold_purity' => $purity,
                     'idempotency_key' => $data['idempotency_key'],
                     'status' => 'confirmed',
@@ -206,6 +210,10 @@ class CashReceiptService
     /** @param array<string, mixed> $data */
     public function edit(CashReceipt $receipt, CashSession $session, User $user, array $data): CashReceiptEdit
     {
+        $data['material_origin'] = trim((string) ($data['material_origin'] ?? ''));
+        if ($data['material_origin'] === '') {
+            throw ValidationException::withMessages(['material_origin' => 'Indica la procedencia del material para este recibo.']);
+        }
         $normalizedItems = $this->normalizeItems(['items' => $data['items']]);
         $barsSubtotalCents = $normalizedItems['subtotal_cents'];
         $amountAddedCents = MoneyAmount::toWholeBolivianoCents((string) $data['amount_added']);
@@ -260,9 +268,7 @@ class CashReceiptService
             $customerName = $client
                 ? ($sameClient && ($client->trashed() || ! $client->is_active) ? $lockedReceipt->customer_name : $client->fullName())
                 : ($sameClient ? $lockedReceipt->customer_name : 'Cliente ocasional');
-            $origin = $client
-                ? ($sameClient && ($client->trashed() || ! $client->is_active) ? $lockedReceipt->origin : $client->municipality.', '.$client->department)
-                : ($sameClient ? $lockedReceipt->origin : '');
+            $materialOrigin = trim((string) $data['material_origin']);
             $oldSubtotalCents = MoneyAmount::toCents((string) ($lockedReceipt->subtotal ?? $lockedReceipt->cancelled_total));
             $paidCents = 0;
             foreach ($lockedReceipt->payments()->lockForUpdate()->get(['amount']) as $payment) {
@@ -294,7 +300,7 @@ class CashReceiptService
             $newReceiptData = [
                 'client_id' => $client?->id,
                 'customer_name' => $customerName,
-                'origin' => $origin,
+                'material_origin' => $materialOrigin,
                 'weight_total' => $normalizedItems['weight_total'],
                 'price_per_gram' => $normalizedItems['price_per_gram'],
                 'gold_purity' => $normalizedItems['gold_purity'],
@@ -310,7 +316,7 @@ class CashReceiptService
             $receiptDataUnchanged = [
                 'client_id' => $lockedReceipt->client_id === null ? null : (int) $lockedReceipt->client_id,
                 'customer_name' => $lockedReceipt->customer_name,
-                'origin' => $lockedReceipt->origin,
+                'material_origin' => $lockedReceipt->material_origin,
                 'weight_total' => $lockedReceipt->weight_total,
                 'price_per_gram' => $lockedReceipt->price_per_gram,
                 'gold_purity' => $lockedReceipt->gold_purity,
@@ -427,7 +433,7 @@ class CashReceiptService
         return [
             'client_id' => $receipt->client_id === null ? null : (int) $receipt->client_id,
             'customer_name' => $receipt->customer_name,
-            'origin' => $receipt->origin,
+            'material_origin' => $receipt->material_origin,
             'weight_total' => $receipt->weight_total,
             'price_per_gram' => $receipt->price_per_gram,
             'gold_purity' => $receipt->gold_purity,
@@ -583,7 +589,8 @@ class CashReceiptService
             && $sameItems
             && $savedInitialPaymentCents === $initialPaymentCents
             && (int) ($receipt->client_id ?? 0) === (int) ($data['client_id'] ?? 0)
-            && (isset($data['client_id']) || ($receipt->customer_name === trim($data['customer_name']) && $receipt->origin === trim($data['origin'])));
+            && $receipt->material_origin === trim($data['material_origin'])
+            && (isset($data['client_id']) || $receipt->customer_name === trim($data['customer_name']));
 
         if (! $same) {
             throw ValidationException::withMessages(['idempotency_key' => 'La clave ya se usó para un recibo con otros datos.']);

@@ -132,9 +132,10 @@ class ClientModuleTest extends TestCase
     private function purchaseData(?Client $client, string $material, string $weight, string $purity, string $price): array
     {
         return [
+            'customer_mode' => 'registered',
             'client_id' => $client?->id,
             'customer_name' => $client?->fullName() ?? '',
-            'origin' => $client ? $client->municipality.', '.$client->department : '',
+            'material_origin' => 'Murillo, La Paz',
             'items' => [['material' => $material, 'weight_grams' => $weight, 'gold_purity' => $purity, 'price_per_gram' => $price]],
             'payment_option' => 'full',
             'idempotency_key' => (string) Str::uuid(),

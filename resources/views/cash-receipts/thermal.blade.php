@@ -60,7 +60,7 @@
         <dl class="metadata">
             <dt>Fecha-Hora:</dt><dd>{{ $receipt->created_at->format('d/m/Y H:i') }}</dd>
             <dt>Cliente:</dt><dd>{{ $receipt->customer_name }}</dd>
-            <dt>Procedencia:</dt><dd>{{ $receipt->origin }}</dd>
+            <dt>Procedencia:</dt><dd>{{ $receipt->material_origin ?: 'No registrada' }}</dd>
         </dl>
         @if($index === 1)<p class="code">N.º {{ $receipt->identifier->code }}</p>@endif
         <div class="rule"></div>
