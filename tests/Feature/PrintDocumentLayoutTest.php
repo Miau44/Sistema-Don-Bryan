@@ -123,6 +123,18 @@ class PrintDocumentLayoutTest extends TestCase
         $this->assertSame($this->pdfPageCount($workerPdf), $this->pdfPageCount($withoutWatermarkPdf));
 
         $admin = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        $this->actingAs($admin)
+            ->get(route('cash-sessions.show', $session))
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->get(route('cash-sessions.pdf', $session))
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->get(route('cash-sessions.global-report'))
+            ->assertOk();
+
         $globalPdf = $this->actingAs($admin)
             ->get(route('cash-sessions.global-report.pdf'))
             ->assertOk()
@@ -134,19 +146,25 @@ class PrintDocumentLayoutTest extends TestCase
         $this->assertStringContainsString('font-size: 12pt', $globalHtml);
         $this->assertStringContainsString('font-size: 13pt', $globalHtml);
         $this->assertStringContainsString('font-size: 20pt', $globalHtml);
-        $this->assertStringContainsString('Compras de hoy', $globalHtml);
+        $this->assertStringContainsString('Valor de compras del día', $globalHtml);
         $this->assertStringContainsString('class="masthead"', $globalHtml);
         $this->assertStringContainsString('class="meta-bar"', $globalHtml);
-        $this->assertStringContainsString('class="kpis global-kpis"', $globalHtml);
+        $this->assertStringContainsString('class="kpis', $globalHtml);
+        $this->assertStringContainsString('class="closure"', $globalHtml);
+        $this->assertStringContainsString('class="signatures"', $globalHtml);
         $this->assertStringContainsString('class="watermark watermark-symbol"', $globalHtml);
         $this->assertStringContainsString('class="watermark watermark-pot"', $globalHtml);
         $this->assertStringContainsString('opacity: .04', $globalHtml);
+        $this->assertSame(count($globalData['daily_reports']), substr_count($globalHtml, 'class="report-content'));
+        $this->assertSame(1, substr_count($globalHtml, 'class="watermark watermark-symbol"'));
+        $this->assertSame(1, substr_count($globalHtml, 'class="watermark watermark-pot"'));
         $this->assertStringContainsString($receipt->identifier->code, $globalHtml);
         $this->assertStringContainsString('12.000.000', $globalHtml);
         $this->assertStringContainsString($pendingReceipt->identifier->code, $globalHtml);
         $this->assertStringContainsString($additionalWorkers[0]->name, $globalHtml);
         $this->assertStringContainsString($additionalWorkers[1]->name, $globalHtml);
-        $this->assertStringContainsString('3 abiertas · 1 cerradas', $globalHtml);
+        $this->assertSame($globalData['open_session_count'], substr_count($globalHtml, 'JORNADA ABIERTA'));
+        $this->assertSame($globalData['closed_session_count'], substr_count($globalHtml, 'JORNADA CERRADA'));
 
         $thermalHtml = $this->actingAs($worker)
             ->get(route('cash-receipts.print', [$session, $receipt]))

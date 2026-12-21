@@ -108,7 +108,7 @@
             <table class="receipt-edits-table">
                 <thead><tr><th style="width:9%">Fecha y hora</th><th style="width:16%">Recibo / cliente</th><th style="width:10%">Responsable</th><th style="width:18%">Motivo</th><th style="width:9%">Total anterior (Bs)</th><th style="width:9%">Nuevo total (Bs)</th><th style="width:8%">Cambio total (Bs)</th><th style="width:9%">Monto agregado (Bs)</th><th style="width:12%">Pago adicional / movimiento</th></tr></thead>
                 <tbody>
-                    @forelse($receipt_edits as $edit)
+                    @forelse(($receipt_edits ?? collect()) as $edit)
                         @php($deltaCents = \App\Services\MoneyAmount::signedCents($edit->amount_delta))
                         <tr>
                             <td>{{ $edit->edited_at->format('d/m/Y H:i:s') }}</td>
@@ -119,7 +119,16 @@
                             <td class="edit-money">Bs {{ \App\Services\MoneyAmount::localized($edit->new_subtotal) }}</td>
                             <td class="edit-money">{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
                             <td class="edit-money">Bs {{ \App\Services\MoneyAmount::localized($edit->after_data['amount_added'] ?? '0.00') }}</td>
-                            <td>@if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso@if($edit->cashMovement)<br><a class="link" href="{{ route('cash-sessions.movements.show', [$session, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>@endif @else Sin pago en caja @endif</td>
+                            <td>
+                                @if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
+                                    Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso
+                                    @if($edit->cashMovement)
+                                        <br><a class="link" href="{{ route('cash-sessions.movements.show', [$session, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>
+                                    @endif
+                                @else
+                                    Sin pago en caja
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="9" class="edit-empty">No se editaron recibos durante esta jornada.</td></tr>
