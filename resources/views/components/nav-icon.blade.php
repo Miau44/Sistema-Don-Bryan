@@ -14,6 +14,7 @@
         @case('roles')<path d="M12 3 4 6v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6z"/><path d="m9 12 2 2 4-4"/>@break
         @case('code')<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>@break
         @case('audit')<path d="M4 4h16v13H7l-3 3z"/><path d="M8 8h8M8 12h5"/>@break
+        @case('trash')<path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"/>@break
         @case('profile')<circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0 1 14 0"/>@break
         @case('menu')<path d="M4 6h16M4 12h16M4 18h16"/>@break
         @case('chevron')<path d="m7 10 5 5 5-5"/>@break

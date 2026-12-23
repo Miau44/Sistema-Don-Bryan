@@ -460,16 +460,19 @@ if (receiptForm) {
     try {
         const initial = JSON.parse(receiptForm.querySelector('[data-initial-items]')?.textContent ?? '[]');
         state.items = Array.isArray(initial) ? initial.filter((item) => item && item.weight_grams && item.gold_purity && item.price_per_gram).map((item) => {
+            const weight = canonicalServerNumber(String(item.weight_grams), 6);
+            const purity = canonicalServerNumber(String(item.gold_purity), 6);
+            const price = canonicalServerNumber(String(item.price_per_gram), 6);
             const savedSubtotal = canonicalServerNumber(String(item.subtotal ?? ''), 2);
+            const subtotalCents = savedSubtotal === null || savedSubtotal === ''
+                ? (weight !== null && price !== null ? cashReceiptLineCents(weight, price) : null)
+                : scaledInteger(savedSubtotal, 2);
             return {
-                weight_grams: canonicalServerNumber(String(item.weight_grams), 6),
-                gold_purity: canonicalServerNumber(String(item.gold_purity), 6),
-                price_per_gram: (() => {
-                    const canonical = canonicalServerNumber(String(item.price_per_gram), 6);
-                    return canonical === null ? null : ((scaledInteger(canonical, 6) + 500_000n) / 1_000_000n).toString();
-                })(),
+                weight_grams: weight,
+                gold_purity: purity,
+                price_per_gram: price === null ? null : ((scaledInteger(price, 6) + 500_000n) / 1_000_000n).toString(),
                 material: item.material ?? '',
-                subtotalCents: savedSubtotal === null ? 0n : scaledInteger(savedSubtotal, 2),
+                subtotalCents: subtotalCents ?? 0n,
             };
         }).filter((item) => item.weight_grams !== null && item.gold_purity !== null && item.price_per_gram !== null) : [];
     } catch (_) {
@@ -821,4 +824,24 @@ if (newClientDialog && newClientForm && clientPicker) {
             submit.disabled = false;
         }
     });
+}
+
+const operationalResetDialog = document.querySelector('[data-operational-reset-dialog]');
+const operationalResetForm = operationalResetDialog?.querySelector('[data-operational-reset-form]');
+if (operationalResetDialog && operationalResetForm) {
+    const closeResetDialog = () => operationalResetDialog.close();
+    document.querySelector('[data-open-operational-reset-modal]')?.addEventListener('click', () => {
+        operationalResetDialog.showModal();
+        operationalResetForm.querySelector('[name="password"]')?.focus();
+    });
+    operationalResetDialog.querySelectorAll('[data-close-operational-reset-modal]').forEach((button) => {
+        button.addEventListener('click', closeResetDialog);
+    });
+    operationalResetDialog.addEventListener('click', (event) => {
+        if (event.target === operationalResetDialog) closeResetDialog();
+    });
+    if (operationalResetForm.dataset.openOnLoad === 'true') {
+        operationalResetDialog.showModal();
+        operationalResetForm.querySelector('[name="confirmation"]')?.focus();
+    }
 }

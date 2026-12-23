@@ -93,6 +93,15 @@
                 @endif
             </nav>
 
+            @can('operaciones.reiniciar_datos')
+                <div class="mt-3 border-t border-white/10 px-4 pt-3">
+                    <p class="nav-section-label">MANTENIMIENTO</p>
+                    <button class="nav-link w-full cursor-pointer text-left text-rose-200 hover:text-white" type="button" data-open-operational-reset-modal>
+                        <x-nav-icon name="trash"/><span>Reiniciar datos operativos</span>
+                    </button>
+                </div>
+            @endcan
+
             <div class="sidebar-user">
                 @if($appUser->has_profile_photo)<img class="user-avatar object-cover" src="{{ route('staff.photo', $appUser) }}" alt="Foto de {{ $appUser->name }}">@else<span class="user-avatar">{{ mb_substr($appUser->name, 0, 1) }}</span>@endif
                 <div class="user-meta"><strong>{{ $appUser->name }}</strong><small>{{ $appUser->roleDefinition?->name ?? $appUser->role }}</small></div>
@@ -125,6 +134,54 @@
                 @yield('content')
             </main>
         </div>
+
+        @can('operaciones.reiniciar_datos')
+            <dialog class="client-new-dialog operational-reset-dialog" data-operational-reset-dialog aria-labelledby="operational-reset-title" data-open-on-load="{{ old('reset_form_context') === 'operational-data-reset' && $errors->any() ? 'true' : 'false' }}">
+                <form method="post" action="{{ route('dashboard.operational-data.reset') }}" class="client-dialog-form" data-operational-reset-form data-open-on-load="{{ old('reset_form_context') === 'operational-data-reset' && $errors->any() ? 'true' : 'false' }}">
+                    @csrf
+                    <input type="hidden" name="reset_form_context" value="operational-data-reset">
+                    <div class="client-dialog-header">
+                        <div>
+                            <p class="eyebrow text-red-700">Acción irreversible · solo administrador</p>
+                            <h2 id="operational-reset-title" class="mt-1 text-xl font-bold text-brand-navy">Reinicio de datos operativos</h2>
+                        </div>
+                        <button class="rounded-lg px-2 text-2xl text-stone-500 hover:bg-stone-100" type="button" aria-label="Cerrar" data-close-operational-reset-modal>&times;</button>
+                    </div>
+                    <div class="client-dialog-intro grid gap-2">
+                        <p>Elimina las compras y su historial, barras, recibos, pagos y abonos, jornadas, cierres, movimientos, traslados, solicitudes de fondos y auditoría anterior. También borra las fotos de conteo de caja. Los perfiles de clientes —incluidos sus datos de registro— se conservan, pero su historial de compras quedará vacío.</p>
+                        <p>Se conservarán usuarios, sucursales, cajas, asignaciones, cargos y configuración. Guarda fuera del sistema los reportes que necesites; el reinicio no crea un respaldo. Se conservará una nueva entrada de auditoría indicando quién hizo el reinicio.</p>
+                    </div>
+                    <div class="client-dialog-fields grid gap-4">
+                        @if($errors->has('operational_reset'))
+                            <p class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900" role="alert">{{ $errors->first('operational_reset') }}</p>
+                        @endif
+                        <label class="field-label">Contraseña de administrador
+                            <input class="field-input" type="password" name="password" autocomplete="current-password" required>
+                            @if(old('reset_form_context') === 'operational-data-reset')
+                                @error('password')<span class="mt-1 block text-sm font-normal text-red-700">{{ $message }}</span>@enderror
+                            @endif
+                        </label>
+                        <label class="field-label">Para confirmar, escribe: <span class="font-mono text-red-800">BORRAR DATOS OPERATIVOS</span>
+                            <input class="field-input uppercase" type="text" name="confirmation" value="{{ old('confirmation') }}" autocomplete="off" required>
+                            @if(old('reset_form_context') === 'operational-data-reset')
+                                @error('confirmation')<span class="mt-1 block text-sm font-normal text-red-700">{{ $message }}</span>@enderror
+                            @endif
+                        </label>
+                        <label class="flex items-start gap-3 text-sm font-normal text-slate-700">
+                            <input class="mt-1" type="checkbox" name="archive_confirmed" value="1" @checked(old('archive_confirmed')) required>
+                            <span>Confirmo que ya guardé fuera del sistema los reportes que necesito conservar.</span>
+                        </label>
+                        @if(old('reset_form_context') === 'operational-data-reset')
+                            @error('archive_confirmed')<span class="text-sm text-red-700">{{ $message }}</span>@enderror
+                        @endif
+                    </div>
+                    <div class="client-dialog-footer flex flex-wrap justify-end gap-3">
+                        <button class="button-secondary" type="button" data-close-operational-reset-modal>Cancelar</button>
+                        <button class="rounded-lg border border-red-700 bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2" type="submit">Borrar datos operativos y reiniciar</button>
+                    </div>
+                </form>
+            </dialog>
+        @endcan
     @else
         {{ $slot ?? '' }}
         @yield('content')
