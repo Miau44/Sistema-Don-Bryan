@@ -91,7 +91,14 @@
                     <td>{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
                     <td>Bs {{ \App\Services\MoneyAmount::localized($edit->after_data['amount_added'] ?? '0.00') }}</td>
                     <td>
-                        @if(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
+                        @if(isset($edit->after_data['financial_correction']))
+                            @php($correction = $edit->after_data['financial_correction'])
+                            @php($correctionDeltaCents = \App\Services\MoneyAmount::signedCents($correction['difference']))
+                            Pago inicial: Bs {{ \App\Services\MoneyAmount::localized($correction['payment_amount_before']) }} → Bs {{ \App\Services\MoneyAmount::localized($correction['payment_amount_after']) }}<br>
+                            Egreso original rectificado: Bs {{ \App\Services\MoneyAmount::localized($correction['movement_amount_before']) }} → Bs {{ \App\Services\MoneyAmount::localized($correction['movement_amount_after']) }}<br>
+                            {{ $correctionDeltaCents > 0 ? 'Disminuye caja' : 'Recupera saldo de caja' }} · Bs {{ \App\Services\MoneyAmount::localized($correction['difference']) }}
+                            <br><a class="font-semibold text-orange-700 underline" href="{{ route('cash-sessions.movements.show', [$session, $correction['cash_movement_id']]) }}">{{ 'MOV-'.str_pad((string) $correction['cash_movement_id'], 8, '0', STR_PAD_LEFT) }}</a>
+                        @elseif(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
                             Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso
                             @if($edit->cashMovement)<br><a class="font-semibold text-orange-700 underline" href="{{ route('cash-sessions.movements.show', [$session, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>@endif
                         @else
