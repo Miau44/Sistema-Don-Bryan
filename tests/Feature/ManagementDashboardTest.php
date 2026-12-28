@@ -404,8 +404,16 @@ class ManagementDashboardTest extends TestCase
         $worker = User::query()->where('email', 'trabajador02@demo.local')->firstOrFail();
         $drawer = $worker->assignedCashDrawers()->firstOrFail();
         $session = app(CashSessionService::class)->open($worker, $drawer->id, (string) Str::uuid(), '50000');
-        $this->createReceipt($worker, $session, [
-            ['material' => 'pepa', 'weight_grams' => '10', 'gold_purity' => '98', 'price_per_gram' => '1000'],
+        app(CashReceiptService::class)->create($session, $worker, [
+            'operation_type' => 'purchase',
+            'currency_code' => 'BOB',
+            'customer_name' => 'Cliente de prueba',
+            'material_origin' => 'Murillo, La Paz',
+            'items' => [
+                ['material' => 'pepa', 'weight_grams' => '10', 'gold_purity' => '98', 'price_per_gram' => '1000'],
+            ],
+            'payment_option' => 'full',
+            'idempotency_key' => (string) Str::uuid(),
         ]);
         $receipt = $session->receipts()->firstOrFail();
         app(CashReceiptService::class)->edit($receipt, $session, $worker, [
@@ -417,8 +425,17 @@ class ManagementDashboardTest extends TestCase
             'amount_added' => '50',
             'reason' => 'Compensación por espera',
             'payment_option' => 'none',
+            'financial_confirmation' => '1',
             'idempotency_key' => (string) Str::uuid(),
         ]);
+
+        $receipt->refresh();
+        $this->assertSame('10050.00', $receipt->subtotal);
+        $this->assertSame('10050.00', $receipt->cancelled_total);
+        $this->assertSame('10050.00', $receipt->payments()->firstOrFail()->amount);
+        $this->assertSame('10050.00', $session->movements()->where('source_type', 'receipt')->firstOrFail()->amount);
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(1, $session->movements()->where('source_type', 'receipt')->count());
 
         $summary = app(ManagementDashboardService::class)->summary(7);
 

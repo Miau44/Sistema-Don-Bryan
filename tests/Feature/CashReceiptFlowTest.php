@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\CashMovement;
 use App\Models\CashReceipt;
 use App\Models\CashReceiptItem;
 use App\Models\CashReceiptPayment;
@@ -13,6 +14,7 @@ use App\Models\CashTransferRequest;
 use App\Models\InternalIdentifier;
 use App\Models\User;
 use App\Services\CashBalanceService;
+use App\Services\AuditLogger;
 use App\Services\CashClosureService;
 use App\Services\CashReceiptPaymentService;
 use App\Services\CashReceiptPendingService;
@@ -614,6 +616,10 @@ class CashReceiptFlowTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame('Caranavi', $receipt->fresh()->material_origin);
+        $this->assertSame('100.00', $receipt->payments()->firstOrFail()->amount);
+        $this->assertSame('100.00', $session->movements()->firstOrFail()->amount);
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(1, $session->movements()->count());
         $edit = $receipt->edits()->firstOrFail();
         $this->assertSame('Murillo', $edit->before_data['material_origin']);
         $this->assertSame('Caranavi', $edit->after_data['material_origin']);
@@ -622,6 +628,328 @@ class CashReceiptFlowTest extends TestCase
             ->assertSee('Procedencia del material')
             ->assertSee('Caranavi')
             ->assertDontSee('La Paz, La Paz');
+    }
+
+    public function test_receipt_edit_rectifies_the_original_initial_payment_and_expense_down_without_adding_rows(): void
+    {
+        [$worker, $session] = $this->openSession('7000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        $receiptId = $receipt->id;
+        $identifierId = $receipt->internal_identifier_id;
+        $receiptCode = $receipt->identifier->code;
+        $receiptMovementId = $receipt->cash_movement_id;
+        $payment = $receipt->payments()->firstOrFail();
+        $paymentId = $payment->id;
+        $movement = CashMovement::query()->findOrFail($payment->cash_movement_id);
+        $editData = $this->editData($receipt, [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '4500']],
+            'reason' => 'Corregir precio digitado por error',
+        ]);
+
+        $this->actingAs($worker)
+            ->put(route('cash-receipts.update', [$session, $receipt]), $editData)
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))
+            ->assertSessionHasNoErrors();
+
+        $receipt->refresh();
+        $payment->refresh();
+        $movement->refresh();
+        $this->assertSame($receiptId, $receipt->id);
+        $this->assertSame($identifierId, $receipt->internal_identifier_id);
+        $this->assertSame($receiptCode, $receipt->identifier->code);
+        $this->assertSame($receiptMovementId, $receipt->cash_movement_id);
+        $this->assertSame($paymentId, $payment->id);
+        $this->assertSame('4500.00', $receipt->subtotal);
+        $this->assertSame('4500.00', $receipt->cancelled_total);
+        $this->assertSame('0.00', $receipt->advance_amount);
+        $this->assertSame('4500.00', $receipt->paid_amount);
+        $this->assertSame('0.00', $receipt->remaining_amount);
+        $this->assertSame('Pagado', $receipt->payment_status);
+        $this->assertSame('4500.00', $payment->amount);
+        $this->assertSame('4500.00', $movement->amount);
+        $this->assertSame('expense', $movement->direction);
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(1, $session->movements()->count());
+        $this->assertSame('2500.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+
+        $edit = $receipt->edits()->firstOrFail();
+        $correction = $edit->after_data['financial_correction'];
+        $this->assertSame(0, MoneyAmount::toCents($edit->additional_payment_amount));
+        $this->assertNull($edit->cash_movement_id);
+        $this->assertSame((int) $payment->id, $correction['payment_id']);
+        $this->assertSame((int) $movement->id, $correction['cash_movement_id']);
+        $this->assertSame('5000.00', $correction['payment_amount_before']);
+        $this->assertSame('4500.00', $correction['payment_amount_after']);
+        $this->assertSame('5000.00', $correction['movement_amount_before']);
+        $this->assertSame('4500.00', $correction['movement_amount_after']);
+        $this->assertSame('-500.00', $correction['difference']);
+        $this->assertSame('5000.00', $edit->before_data['paid_total']);
+        $this->assertSame('4500.00', $edit->after_data['paid_total']);
+
+        $movementAudit = AuditLog::query()->where('action', 'movimiento_caja_rectificado')->firstOrFail();
+        $this->assertSame((string) $worker->id, (string) $movementAudit->user_id);
+        $this->assertSame('5000.00', $movementAudit->metadata['previous_amount']);
+        $this->assertSame('4500.00', $movementAudit->metadata['corrected_amount']);
+        $this->assertSame('-500.00', $movementAudit->metadata['difference']);
+
+        $report = app(CashReportService::class)->forSession($session);
+        $this->assertSame('4500.00', $report['receipt_totals']['purchase_value']);
+        $this->assertSame('4500.00', $report['receipt_totals']['paid']);
+        $this->assertSame('0.00', $report['receipt_totals']['pending']);
+        $this->assertSame('2500.00', $report['cash_theoretical']);
+        $this->assertSame(0, app(CashReceiptPendingService::class)->forManagement(['status' => 'pending'])['pending_count']);
+        $this->get(route('cash-sessions.pdf', $session))->assertOk()->assertSee('%PDF', false);
+        $pdfViewData = $report;
+        $pdfViewData['isPdf'] = true;
+        $pdfViewData['receipt_edits'] = app(CashReportService::class)->receiptEditsForSession($session);
+        $pdfHtml = view('cash-sessions.pdf', $pdfViewData)->render();
+        $this->assertStringContainsString('Pago inicial: Bs 5.000', $pdfHtml);
+        $this->assertStringContainsString('Egreso original rectificado: Bs 5.000', $pdfHtml);
+        $excelDownload = $this->get(route('cash-sessions.excel', $session))->assertOk()->assertDownload();
+        $excelPath = tempnam(sys_get_temp_dir(), 'cash-receipt-correction-');
+        try {
+            file_put_contents($excelPath, $excelDownload->streamedContent());
+            $excel = IOFactory::load($excelPath)->getSheetByName('Reporte Diario');
+            $this->assertSame('4.500', $excel->getCell('G7')->getValue());
+            $this->assertSame('4.500', $excel->getCell('L7')->getValue());
+            $this->assertSame('0', $excel->getCell('M7')->getValue());
+        } finally {
+            @unlink($excelPath);
+        }
+
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $editData)
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, $receipt->edits()->count());
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(1, $session->movements()->count());
+
+        $closedSession = app(CashClosureService::class)->close($session, $worker, ['BOB' => '2500.00'], null, (string) Str::uuid(), null);
+        $this->assertSame('closed', $closedSession->status);
+        $closedReport = app(CashReportService::class)->forSession($closedSession);
+        $this->assertSame('2500.00', $closedReport['cash_real']);
+        $this->assertSame('0.00', $closedReport['receipt_totals']['pending']);
+    }
+
+    public function test_receipt_edit_rectifies_the_original_initial_payment_and_expense_up(): void
+    {
+        [$worker, $session] = $this->openSession('10000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        $payment = $receipt->payments()->firstOrFail();
+        $movement = CashMovement::query()->findOrFail($payment->cash_movement_id);
+
+        $this->actingAs($worker)
+            ->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+                'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '5500']],
+            ]))
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('5500.00', $receipt->fresh()->subtotal);
+        $this->assertSame('5500.00', $payment->fresh()->amount);
+        $this->assertSame('5500.00', $movement->fresh()->amount);
+        $this->assertSame('4500.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame('0.00', $receipt->fresh()->remaining_amount);
+    }
+
+    public function test_receipt_edit_can_correct_the_same_initial_payment_up_and_down_consecutively(): void
+    {
+        [$worker, $session] = $this->openSession('10000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        $payment = $receipt->payments()->firstOrFail();
+        $movement = CashMovement::query()->findOrFail($payment->cash_movement_id);
+
+        foreach (['5200', '4800'] as $price) {
+            $this->actingAs($worker)
+                ->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+                    'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => $price]],
+                ]))
+                ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))
+                ->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame('4800.00', $receipt->fresh()->subtotal);
+        $this->assertSame('4800.00', $receipt->fresh()->paid_amount);
+        $this->assertSame('4800.00', $payment->fresh()->amount);
+        $this->assertSame('4800.00', $movement->fresh()->amount);
+        $this->assertSame('5200.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame(2, $receipt->edits()->count());
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(1, $session->movements()->count());
+    }
+
+    public function test_receipt_edit_blocks_economic_correction_for_multiple_payments_but_allows_non_economic_changes(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'price_per_gram' => '100',
+            'payment_option' => 'partial',
+            'initial_payment_amount' => '30',
+        ]);
+        app(CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $worker, '70', (string) Str::uuid());
+        $paymentAmounts = $receipt->payments()->pluck('amount')->all();
+        $movementAmounts = $session->movements()->pluck('amount')->all();
+
+        $this->actingAs($worker)
+            ->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+                'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '120']],
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame('100.00', $receipt->fresh()->subtotal);
+        $this->assertSame($paymentAmounts, $receipt->payments()->pluck('amount')->all());
+        $this->assertSame($movementAmounts, $session->movements()->pluck('amount')->all());
+
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+            'material_origin' => 'Localidad corregida',
+        ]))
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Localidad corregida', $receipt->fresh()->material_origin);
+        $this->assertSame('100.00', $receipt->fresh()->subtotal);
+        $this->assertSame($paymentAmounts, $receipt->payments()->pluck('amount')->all());
+        $this->assertSame($movementAmounts, $session->movements()->pluck('amount')->all());
+    }
+
+    public function test_receipt_edit_blocks_economic_correction_for_a_real_pending_balance(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'price_per_gram' => '100',
+            'payment_option' => 'partial',
+            'initial_payment_amount' => '30',
+        ]);
+        $payment = $receipt->payments()->firstOrFail();
+        $movement = CashMovement::query()->findOrFail($payment->cash_movement_id);
+        $data = $this->editData($receipt, [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '120']],
+        ]);
+
+        $this->actingAs($worker)
+            ->put(route('cash-receipts.update', [$session, $receipt]), $data)
+            ->assertRedirect()
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame('100.00', $receipt->fresh()->subtotal);
+        $this->assertSame('30.00', $receipt->fresh()->cancelled_total);
+        $this->assertSame('70.00', $receipt->fresh()->remaining_amount);
+        $this->assertSame('30.00', $payment->fresh()->amount);
+        $this->assertSame('30.00', $movement->fresh()->amount);
+
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+            'material_origin' => 'Procedencia pendiente corregida',
+        ]))
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Procedencia pendiente corregida', $receipt->fresh()->material_origin);
+        $this->assertSame('70.00', $receipt->fresh()->remaining_amount);
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(1, $session->movements()->count());
+    }
+
+    public function test_receipt_edit_rejects_an_upward_correction_when_cash_is_insufficient_and_changes_nothing(): void
+    {
+        [$worker, $session] = $this->openSession('5000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        $payment = $receipt->payments()->firstOrFail();
+        $movement = CashMovement::query()->findOrFail($payment->cash_movement_id);
+
+        $this->actingAs($worker)
+            ->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+                'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '5500']],
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame('5000.00', $receipt->fresh()->subtotal);
+        $this->assertSame('5000.00', $payment->fresh()->amount);
+        $this->assertSame('5000.00', $movement->fresh()->amount);
+        $this->assertSame(0, $receipt->edits()->count());
+        $this->assertSame(0, AuditLog::query()->where('action', 'movimiento_caja_rectificado')->count());
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+    }
+
+    public function test_edit_form_has_no_payment_modes_and_purchase_creation_keeps_them(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker);
+
+        $this->actingAs($worker)->get(route('cash-receipts.create', $session))->assertOk()
+            ->assertSee('name="payment_option" value="full"', false)
+            ->assertSee('name="payment_option" value="partial"', false)
+            ->assertSee('name="payment_option" value="none"', false);
+        $this->get(route('cash-sessions.status', $session))->assertOk()->assertJsonPath('available_cents', '90000');
+        $this->get(route('cash-receipts.edit', [$session, $receipt]))->assertOk()
+            ->assertDontSee('name="payment_option"', false)
+            ->assertSee('data-financial-confirmation', false)
+            ->assertSee('Importe anterior')
+            ->assertSee('Importe corregido')
+            ->assertSee('Efecto en caja');
+    }
+
+    public function test_edit_financial_change_requires_explicit_confirmation(): void
+    {
+        [$worker, $session] = $this->openSession('10000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        $payment = $receipt->payments()->firstOrFail();
+        $movement = CashMovement::query()->findOrFail($payment->cash_movement_id);
+        $data = $this->editData($receipt, [
+            'financial_confirmation' => null,
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '4500']],
+        ]);
+
+        $this->actingAs($worker)
+            ->put(route('cash-receipts.update', [$session, $receipt]), $data)
+            ->assertRedirect()
+            ->assertSessionHasErrors('financial_confirmation');
+
+        $this->assertSame('5000.00', $receipt->fresh()->subtotal);
+        $this->assertSame('5000.00', $payment->fresh()->amount);
+        $this->assertSame('5000.00', $movement->fresh()->amount);
+    }
+
+    public function test_edit_financial_changes_are_rejected_after_the_session_is_closed(): void
+    {
+        [$worker, $session] = $this->openSession('10000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        app(CashClosureService::class)->close($session, $worker, ['BOB' => '5000.00'], null, (string) Str::uuid(), null);
+
+        $this->actingAs($worker)->get(route('cash-receipts.edit', [$session, $receipt]))->assertNotFound();
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '4500']],
+        ]))->assertNotFound();
+        $this->assertSame('5000.00', $receipt->fresh()->subtotal);
+        $this->assertSame('5000.00', $receipt->payments()->firstOrFail()->amount);
+        $this->assertSame('5000.00', $session->movements()->firstOrFail()->amount);
+    }
+
+    public function test_edit_financial_correction_rolls_back_all_rows_if_audit_fails(): void
+    {
+        [$worker, $session] = $this->openSession('10000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        $payment = $receipt->payments()->firstOrFail();
+        $movement = CashMovement::query()->findOrFail($payment->cash_movement_id);
+        $audit = \Mockery::mock(AuditLogger::class);
+        $audit->shouldReceive('record')->once()->andThrow(new \RuntimeException('Audit unavailable'));
+        app()->instance(AuditLogger::class, $audit);
+
+        try {
+            app(CashReceiptService::class)->edit($receipt, $session, $worker, $this->editData($receipt, [
+                'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '4500']],
+            ]));
+            $this->fail('The audit failure must abort the full receipt correction.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Audit unavailable', $exception->getMessage());
+        }
+
+        $this->assertSame('5000.00', $receipt->fresh()->subtotal);
+        $this->assertSame('5000.00', $payment->fresh()->amount);
+        $this->assertSame('5000.00', $movement->fresh()->amount);
+        $this->assertSame(0, $receipt->edits()->count());
+        $this->assertSame('5000.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
     }
 
     public function test_initial_partial_payment_is_recorded_as_a_cash_payment_and_updates_receipt_status(): void
@@ -1129,6 +1457,26 @@ class CashReceiptFlowTest extends TestCase
     private function receiptData(array $overrides = []): array
     {
         return array_merge(['operation_type' => 'purchase', 'currency_code' => 'BOB', 'weight_total' => '1.000000', 'price_per_gram' => '100', 'gold_purity' => '91.600000', 'customer_name' => 'Valerto', 'material_origin' => 'Minero', 'payment_option' => 'full', 'idempotency_key' => (string) Str::uuid()], $overrides);
+    }
+
+    private function editData(CashReceipt $receipt, array $overrides = []): array
+    {
+        $receipt->loadMissing('items');
+        $items = $receipt->items->map(static fn (CashReceiptItem $item): array => [
+            'material' => $item->material,
+            'weight_grams' => $item->weight_grams,
+            'gold_purity' => $item->gold_purity,
+            'price_per_gram' => rtrim(rtrim((string) $item->price_per_gram, '0'), '.'),
+        ])->all();
+
+        return array_merge([
+            'customer_mode' => 'occasional',
+            'material_origin' => $receipt->material_origin,
+            'items' => $items,
+            'reason' => 'Corregir un error de registro',
+            'financial_confirmation' => '1',
+            'idempotency_key' => (string) Str::uuid(),
+        ], $overrides);
     }
 
     private function httpData(array $overrides = []): array
