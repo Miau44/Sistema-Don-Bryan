@@ -21,7 +21,7 @@
         <p><strong>Jornada:</strong> {{ $session->work_date->format('d/m/Y') }}</p>
     </div>
 
-    <form method="post" action="{{ ($editing ?? false) ? route('cash-receipts.update', [$session, $receipt]) : route('cash-receipts.store', $session) }}" class="cash-receipt-form mt-5 grid gap-5" data-cash-receipt-form data-editing="{{ ($editing ?? false) ? 'true' : 'false' }}" data-anonymous-customer="{{ ($anonymousReceipt ?? false) ? 'true' : 'false' }}" data-paid-cents="{{ $paidAmountCents ?? '0' }}" data-adjustment-cents="{{ $manualAdjustmentCents ?? '0' }}" data-status-url="{{ route('cash-sessions.status', $session) }}">
+    <form method="post" action="{{ ($editing ?? false) ? route('cash-receipts.update', [$session, $receipt]) : route('cash-receipts.store', $session) }}" class="cash-receipt-form mt-5 grid gap-5" data-cash-receipt-form data-editing="{{ ($editing ?? false) ? 'true' : 'false' }}" data-anonymous-customer="{{ ($anonymousReceipt ?? false) ? 'true' : 'false' }}" data-paid-cents="{{ $paidAmountCents ?? '0' }}" data-adjustment-cents="{{ $manualAdjustmentCents ?? '0' }}" data-original-subtotal-cents="{{ $originalSubtotalCents ?? '0' }}" data-cash-available-cents="{{ $cashAvailableCents ?? '0' }}" data-status-url="{{ route('cash-sessions.status', $session) }}">
         @csrf
         @if($editing ?? false) @method('PUT') @endif
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
@@ -128,32 +128,45 @@
         </section>
             <div data-cash-receipt-item-inputs></div>
 
-        <fieldset class="field-label cash-receipt-payment">
-            <legend>{{ ($editing ?? false) ? '¿Pagarás el saldo pendiente al cliente ahora?' : '¿Cuánto dinero entregarás al cliente?' }}</legend>
-            <p class="mb-3 text-sm font-normal text-stone-600">{{ ($editing ?? false) ? 'Solo el dinero que entregues ahora se registrará como egreso. Lo que no pagues seguirá como pendiente.' : 'Elige una opción. La compra se registra por el valor total de todas sus barras.' }}</p>
-            <div class="grid min-w-0 gap-3 md:grid-cols-3">
-                <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
-                    <input class="mt-1" type="radio" name="payment_option" value="full" @checked(old('payment_option', ($editing ?? false) ? 'none' : '') === 'full') required>
-                    <span class="min-w-0 break-words"><strong class="block">{{ ($editing ?? false) ? 'Pagar todo el saldo pendiente' : 'Pagar toda la compra' }}</strong><span class="text-sm text-stone-600">{{ ($editing ?? false) ? 'Entregarás todo el saldo restante.' : 'Entregarás el valor completo ahora.' }}</span></span>
+        @if($editing ?? false)
+            <section class="rounded-xl border border-amber-200 bg-amber-50 p-4" data-financial-confirmation hidden>
+                <h2 class="text-lg font-semibold text-amber-950">Confirmar corrección del importe</h2>
+                <p class="mt-2 text-sm text-amber-950">El importe corregido debe coincidir con el dinero que realmente se entregó al cliente. El sistema rectificará el pago inicial y su egreso original; no registrará una entrega nueva.</p>
+                <label class="mt-3 flex items-start gap-3 text-sm font-medium text-amber-950">
+                    <input class="mt-1" type="checkbox" name="financial_confirmation" value="1" data-financial-confirmation-checkbox @checked(old('financial_confirmation') === '1')>
+                    <span>Confirmo que el importe corregido corresponde al dinero realmente entregado al cliente.</span>
                 </label>
-                <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
-                    <input class="mt-1" type="radio" name="payment_option" value="partial" @checked(old('payment_option', ($editing ?? false) ? 'none' : '') === 'partial') required>
-                    <span class="min-w-0 break-words"><strong class="block">{{ ($editing ?? false) ? 'Pagar una parte del saldo' : 'Entregar solamente una parte' }}</strong><span class="text-sm text-stone-600">Indica cuánto entregarás ahora.</span></span>
+                @error('financial_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
+                <p class="mt-3 text-sm text-amber-950">La rectificación económica automática solo se permite si este recibo tiene un único pago inicial de caja, está completamente pagado y sus registros originales coinciden. Los pagos múltiples, anticipos, abonos posteriores, pagos directos de Gerencia o datos históricos inconsistentes requieren revisión de Gerencia.</p>
+            </section>
+        @else
+            <fieldset class="field-label cash-receipt-payment">
+                <legend>¿Cuánto dinero entregarás al cliente?</legend>
+                <p class="mb-3 text-sm font-normal text-stone-600">Elige una opción. La compra se registra por el valor total de todas sus barras.</p>
+                <div class="grid min-w-0 gap-3 md:grid-cols-3">
+                    <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
+                        <input class="mt-1" type="radio" name="payment_option" value="full" @checked(old('payment_option') === 'full') required>
+                        <span class="min-w-0 break-words"><strong class="block">Pagar toda la compra</strong><span class="text-sm text-stone-600">Entregarás el valor completo ahora.</span></span>
+                    </label>
+                    <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
+                        <input class="mt-1" type="radio" name="payment_option" value="partial" @checked(old('payment_option') === 'partial') required>
+                        <span class="min-w-0 break-words"><strong class="block">Entregar solamente una parte</strong><span class="text-sm text-stone-600">Indica cuánto entregarás ahora.</span></span>
+                    </label>
+                    <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
+                        <input class="mt-1" type="radio" name="payment_option" value="none" @checked(old('payment_option') === 'none') required>
+                        <span class="min-w-0 break-words"><strong class="block">Registrar la compra sin pagar todavía</strong><span class="text-sm text-stone-600">El pago quedará pendiente.</span></span>
+                    </label>
+                </div>
+                <p id="payment-option-hint" class="mt-2 text-sm font-medium text-orange-700">Selecciona cómo pagarás esta compra.</p>
+                @error('payment_option')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
+                <label class="mt-4 block max-w-sm" data-partial-payment-field hidden>Importe que entregarás hoy (Bs)
+                    <input class="field-input mt-1" id="initial-payment" type="text" inputmode="numeric" data-format-number="0" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}" disabled>
+                    <span class="field-help">Ingresa el importe en bolivianos enteros.</span>
+                    <span id="initial-payment-error" class="mt-2 block text-sm text-rose-700" role="alert" hidden></span>
+                    @error('initial_payment_amount')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
                 </label>
-                <label class="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 font-normal">
-                    <input class="mt-1" type="radio" name="payment_option" value="none" @checked(old('payment_option', ($editing ?? false) ? 'none' : '') === 'none') required>
-                    <span class="min-w-0 break-words"><strong class="block">{{ ($editing ?? false) ? 'No entregar dinero ahora' : 'Registrar la compra sin pagar todavía' }}</strong><span class="text-sm text-stone-600">{{ ($editing ?? false) ? 'El saldo seguirá pendiente.' : 'El pago quedará pendiente.' }}</span></span>
-                </label>
-            </div>
-            <p id="payment-option-hint" class="mt-2 text-sm font-medium text-orange-700">Selecciona cómo pagarás esta compra.</p>
-            @error('payment_option')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
-            <label class="mt-4 block max-w-sm" data-partial-payment-field hidden>{{ ($editing ?? false) ? 'Importe que entregarás ahora (Bs)' : 'Importe que entregarás hoy (Bs)' }}
-                <input class="field-input mt-1" id="initial-payment" type="text" inputmode="numeric" data-format-number="0" name="initial_payment_amount" value="{{ old('initial_payment_amount') }}" disabled>
-                <span class="field-help">Ingresa el importe en bolivianos enteros.</span>
-                <span id="initial-payment-error" class="mt-2 block text-sm text-rose-700" role="alert" hidden></span>
-                @error('initial_payment_amount')<span class="mt-2 block text-sm text-rose-700">{{ $message }}</span>@enderror
-            </label>
-        </fieldset>
+            </fieldset>
+        @endif
 
         @if($editing ?? false)
             <label class="field-label">Motivo de la edición
@@ -166,10 +179,17 @@
         <section class="cash-receipt-summary grid min-w-0 gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite">
             <p>Número de barras: <strong data-total-item-count>0</strong></p>
             <p>Peso total acumulado: <strong><span data-total-weight>0,00</span> g</strong></p>
-            <p>Valor total de la compra: <strong>Bs <span id="subtotal-preview">0</span></strong></p>
+            <p>{{ ($editing ?? false) ? 'Importe corregido' : 'Valor total de la compra' }}: <strong>Bs <span id="subtotal-preview">0</span></strong></p>
             <p>Dinero disponible en caja: <strong>Bs <span data-cash-available>{{ \App\Services\MoneyAmount::localized($cashAvailable) }}</span></strong></p>
-            <p>{{ ($editing ?? false) ? 'Pago ahora' : 'Pago inicial' }}: <strong>Bs <span id="initial-preview">0</span></strong></p>
-            <p>Saldo pendiente: <strong>Bs <span id="remaining-preview">0</span></strong></p>
+            @if($editing ?? false)
+                <p>Importe anterior: <strong>Bs <span data-original-receipt-total>{{ \App\Services\MoneyAmount::localized($receipt->subtotal ?? $receipt->cancelled_total) }}</span></strong></p>
+                <p>Diferencia: <strong>Bs <span data-receipt-correction-delta>0</span></strong></p>
+                <p>Efecto en caja: <strong data-cash-correction-effect>Sin cambio</strong></p>
+                <p>Saldo teórico después de corregir: <strong>Bs <span data-cash-correction-balance>{{ \App\Services\MoneyAmount::localized($cashAvailable) }}</span></strong></p>
+            @else
+                <p>Pago inicial: <strong>Bs <span id="initial-preview">0</span></strong></p>
+                <p>Saldo pendiente: <strong>Bs <span id="remaining-preview">0</span></strong></p>
+            @endif
         </section>
 
         <div class="flex flex-wrap gap-3">

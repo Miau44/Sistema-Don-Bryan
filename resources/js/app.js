@@ -219,6 +219,34 @@ const updateCashReceiptPreview = (form) => {
     if (totalItemCount) totalItemCount.textContent = String(itemCount);
     if (totalWeight) totalWeight.textContent = formatScaled(weightScaled, 6, 2);
 
+    if (isEditingReceipt) {
+        const originalSubtotalCents = BigInt(form.dataset.originalSubtotalCents || '0');
+        const correctionDeltaCents = finalSubtotalCents - originalSubtotalCents;
+        const deltaPreview = form.querySelector('[data-receipt-correction-delta]');
+        const effectPreview = form.querySelector('[data-cash-correction-effect]');
+        const projectedBalancePreview = form.querySelector('[data-cash-correction-balance]');
+        const confirmationSection = form.querySelector('[data-financial-confirmation]');
+        const confirmationCheckbox = form.querySelector('[data-financial-confirmation-checkbox]');
+        const availableCents = BigInt(form.dataset.cashAvailableCents || '0');
+
+        if (deltaPreview) deltaPreview.textContent = `${correctionDeltaCents > 0n ? '+' : ''}${formatCents(correctionDeltaCents)}`;
+        if (effectPreview) {
+            effectPreview.textContent = correctionDeltaCents > 0n
+                ? `Disminuye Bs ${formatCents(correctionDeltaCents)}`
+                : correctionDeltaCents < 0n
+                    ? `Aumenta Bs ${formatCents(-correctionDeltaCents)}`
+                    : 'Sin cambio';
+        }
+        if (projectedBalancePreview) projectedBalancePreview.textContent = formatCents(availableCents - correctionDeltaCents);
+        if (confirmationSection) confirmationSection.hidden = correctionDeltaCents === 0n;
+        if (confirmationCheckbox) {
+            confirmationCheckbox.required = correctionDeltaCents !== 0n;
+            if (correctionDeltaCents === 0n) confirmationCheckbox.checked = false;
+        }
+
+        return;
+    }
+
     const paymentValue = initialPayment ? normalizeLocalizedNumber(initialPayment.value, 0) : '';
     const remainingBeforePayment = isEditingReceipt && finalSubtotalCents > previouslyPaidCents
         ? finalSubtotalCents - previouslyPaidCents
@@ -526,9 +554,13 @@ if (receiptForm) {
             if (!response.ok) return false;
             const status = await response.json();
             if (typeof status.available !== 'string') return false;
+            if (typeof status.available_cents === 'string' && /^-?\d+$/.test(status.available_cents)) {
+                receiptForm.dataset.cashAvailableCents = status.available_cents;
+            }
             receiptForm.querySelectorAll('[data-cash-available]').forEach((target) => {
                 target.textContent = status.available;
             });
+            updateCashReceiptPreview(receiptForm);
             if (cashBalanceError) {
                 cashBalanceError.hidden = true;
                 cashBalanceError.textContent = '';
