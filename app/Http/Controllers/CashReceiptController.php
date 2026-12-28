@@ -25,13 +25,15 @@ class CashReceiptController extends Controller
     {
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open', 404);
+        $cashAvailableCents = $balances->theoreticalCents($cashSession, 'BOB');
         $selectedClient = old('client_id') ? Client::query()->where('is_active', true)->find(old('client_id')) : null;
 
         return view('cash-receipts.create', [
             'session' => $cashSession->load(['cashDrawer.branch', 'user']),
             'idempotencyKey' => (string) Str::uuid(),
             'anonymousReceipt' => false,
-            'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
+            'cashAvailable' => MoneyAmount::fromCents($cashAvailableCents),
+            'cashAvailableCents' => (string) $cashAvailableCents,
             'items' => old('items', []),
             'selectedClient' => $selectedClient,
             'selectedClientPayload' => $selectedClient ? array_filter([
@@ -56,6 +58,7 @@ class CashReceiptController extends Controller
     {
         Gate::authorize('operate', $cashSession);
         abort_unless($cashSession->status === 'open' && (int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
+        $cashAvailableCents = $balances->theoreticalCents($cashSession, 'BOB');
         $cashReceipt->load(['identifier', 'client', 'items', 'payments', 'edits']);
         $anonymousReceipt = $cashReceipt->client_id === null;
         $latestEditData = $cashReceipt->edits->first()?->after_data ?? [];
@@ -77,8 +80,10 @@ class CashReceiptController extends Controller
             'editing' => true,
             'anonymousReceipt' => $anonymousReceipt,
             'idempotencyKey' => (string) Str::uuid(),
-            'cashAvailable' => MoneyAmount::fromCents($balances->theoreticalCents($cashSession, 'BOB')),
+            'cashAvailable' => MoneyAmount::fromCents($cashAvailableCents),
+            'cashAvailableCents' => (string) $cashAvailableCents,
             'manualAdjustmentCents' => $manualAdjustmentCents,
+            'originalSubtotalCents' => (string) MoneyAmount::toCents((string) ($cashReceipt->subtotal ?? $cashReceipt->cancelled_total)),
             'paidAmountCents' => (string) MoneyAmount::toCents($cashReceipt->paid_amount),
             'items' => old('items', $items),
             'selectedClient' => $selectedClient,
@@ -113,8 +118,7 @@ class CashReceiptController extends Controller
             'items.*.weight_grams' => ['required', 'string', 'regex:/^\d{1,12}(?:\.\d{1,6})?$/'],
             'items.*.price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}$/'],
             'items.*.gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
-            'payment_option' => ['required', Rule::in(['full', 'partial', 'none'])],
-            'initial_payment_amount' => ['exclude_unless:payment_option,partial', 'required', 'string', 'regex:/^\d{1,16}$/'],
+            'financial_confirmation' => ['nullable', Rule::in(['1'])],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
             'idempotency_key' => ['required', 'uuid'],
         ]);

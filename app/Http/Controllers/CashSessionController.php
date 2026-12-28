@@ -147,6 +147,7 @@ class CashSessionController extends Controller
 
         return response()->json([
             'available' => MoneyAmount::localized($report['cash_real']),
+            'available_cents' => (string) MoneyAmount::signedCents($report['cash_real']),
             'status' => $report['cash_status'],
             'purchase_value' => MoneyAmount::localized($report['receipt_totals']['purchase_value']),
             'paid_today' => MoneyAmount::localized($report['receipt_totals']['paid']),

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CashMovement;
 use App\Models\CashReceipt;
 use App\Models\CashReceiptEdit;
 use App\Models\CashReceiptItem;
@@ -22,6 +23,7 @@ class CashReceiptService
 {
     public function __construct(
         private readonly CashMovementService $movements,
+        private readonly CashBalanceService $balances,
         private readonly InternalCodeGenerator $codes,
         private readonly AuditLogger $audit,
     ) {}
@@ -216,15 +218,15 @@ class CashReceiptService
         }
         $normalizedItems = $this->normalizeItems(['items' => $data['items']]);
         $barsSubtotalCents = $normalizedItems['subtotal_cents'];
-        $amountAddedCents = MoneyAmount::toWholeBolivianoCents((string) $data['amount_added']);
+        $amountAddedCents = MoneyAmount::toWholeBolivianoCents((string) ($data['amount_added'] ?? '0'));
         $reason = trim((string) $data['reason']);
         if (mb_strlen($reason) < 5) {
             throw ValidationException::withMessages(['reason' => 'Explica el motivo de la edición con al menos cinco caracteres.']);
         }
 
         return DB::transaction(function () use ($receipt, $session, $user, $data, $normalizedItems, $barsSubtotalCents, $amountAddedCents, $reason): CashReceiptEdit {
-            $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
             $lockedReceipt = CashReceipt::query()->whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+            $lockedSession = CashSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
             $existingEdit = CashReceiptEdit::query()->where('idempotency_key', $data['idempotency_key'])->lockForUpdate()->first();
             if ($existingEdit) {
                 if ((int) $existingEdit->cash_receipt_id !== (int) $lockedReceipt->id
@@ -271,30 +273,33 @@ class CashReceiptService
             $materialOrigin = trim((string) $data['material_origin']);
             $oldSubtotalCents = MoneyAmount::toCents((string) ($lockedReceipt->subtotal ?? $lockedReceipt->cancelled_total));
             $paidCents = 0;
-            foreach ($lockedReceipt->payments()->lockForUpdate()->get(['amount']) as $payment) {
+            $paymentRows = $lockedReceipt->payments()->lockForUpdate()->get();
+            foreach ($paymentRows as $payment) {
                 $paidCents += MoneyAmount::toCents($payment->amount);
             }
-            if ($newSubtotalCents < $paidCents) {
+            $financialCorrection = null;
+            if ($newSubtotalCents !== $oldSubtotalCents) {
+                if (($data['financial_confirmation'] ?? null) !== '1') {
+                    throw ValidationException::withMessages(['financial_confirmation' => 'Confirma que el total corregido corresponde al dinero realmente entregado al cliente.']);
+                }
+
+                $financialCorrection = $this->rectifiableInitialPayment($lockedReceipt, $lockedSession, $paymentRows);
+                $amountDeltaCents = $newSubtotalCents - $oldSubtotalCents;
+                $currentBalance = $this->balances->forSession($lockedSession)['BOB'];
+                $availableCents = MoneyAmount::signedCents($currentBalance['theoretical']);
+                $projectedBalanceCents = $availableCents - $amountDeltaCents;
+                $expenseCents = MoneyAmount::toCents($currentBalance['expense']);
+                if ($amountDeltaCents > 0 && $amountDeltaCents > max(0, $availableCents)) {
+                    throw ValidationException::withMessages(['items' => 'La corrección requiere Bs '.MoneyAmount::localized(MoneyAmount::fromCents($amountDeltaCents)).' adicionales y la caja no tiene suficiente efectivo disponible.']);
+                }
+                if (($amountDeltaCents > 0 && $amountDeltaCents > MoneyAmount::MAX_CENTS - $expenseCents)
+                    || abs($projectedBalanceCents) > MoneyAmount::MAX_CENTS) {
+                    throw ValidationException::withMessages(['items' => 'La corrección supera el límite permitido para el saldo o los movimientos de caja.']);
+                }
+                $financialCorrection['delta_cents'] = $amountDeltaCents;
+            } elseif ($newSubtotalCents < $paidCents) {
                 throw ValidationException::withMessages(['items' => 'El total final no puede ser menor al dinero que ya se entregó al cliente.']);
             }
-
-            $remainingCents = $newSubtotalCents - $paidCents;
-            $paymentOption = $data['payment_option'];
-            $additionalPaymentCents = match ($paymentOption) {
-                'full' => $remainingCents,
-                'none' => 0,
-                'partial' => isset($data['initial_payment_amount']) && trim((string) $data['initial_payment_amount']) !== ''
-                    ? MoneyAmount::toWholeBolivianoCents((string) $data['initial_payment_amount'])
-                    : throw ValidationException::withMessages(['initial_payment_amount' => 'Indica cuánto dinero entregarás al cliente.']),
-                default => throw ValidationException::withMessages(['payment_option' => 'Elige si pagarás todo el saldo, una parte o nada todavía.']),
-            };
-            if ($additionalPaymentCents > $remainingCents) {
-                throw ValidationException::withMessages(['initial_payment_amount' => 'El dinero adicional no puede superar el saldo pendiente después de editar.']);
-            }
-            if ($paymentOption === 'partial' && $additionalPaymentCents <= 0) {
-                throw ValidationException::withMessages(['initial_payment_amount' => 'Para entregar una parte, escribe un importe mayor que cero.']);
-            }
-
             $lockedReceipt->load('items');
             $beforeData = $this->receiptSnapshot($lockedReceipt, $paidCents, $manualAdjustmentCents);
             $newReceiptData = [
@@ -329,13 +334,33 @@ class CashReceiptService
                 'price_per_gram' => $item->price_per_gram,
                 'subtotal' => $item->subtotal,
             ])->all();
-            if ($receiptDataUnchanged && $oldRows === $newRows && $additionalPaymentCents === 0) {
+            if ($receiptDataUnchanged && $oldRows === $newRows && $financialCorrection === null) {
                 throw ValidationException::withMessages(['reason' => 'No hay cambios para guardar en este recibo.']);
+            }
+
+            $newPaidCents = $financialCorrection === null ? $paidCents : $newSubtotalCents;
+            $correctionDetails = null;
+            if ($financialCorrection !== null) {
+                /** @var CashReceiptPayment $paymentToRectify */
+                $paymentToRectify = $financialCorrection['payment'];
+                /** @var CashMovement $movementToRectify */
+                $movementToRectify = $financialCorrection['movement'];
+                $correctionDetails = [
+                    'payment_id' => (int) $paymentToRectify->id,
+                    'cash_movement_id' => (int) $movementToRectify->id,
+                    'payment_amount_before' => (string) $paymentToRectify->amount,
+                    'payment_amount_after' => MoneyAmount::fromCents($newSubtotalCents),
+                    'movement_amount_before' => (string) $movementToRectify->amount,
+                    'movement_amount_after' => MoneyAmount::fromCents($newSubtotalCents),
+                    'difference' => MoneyAmount::fromCents($financialCorrection['delta_cents']),
+                ];
+                $beforeData['financial_correction'] = $correctionDetails;
             }
 
             $lockedReceipt->update([
                 ...$newReceiptData,
-                'cancelled_total' => MoneyAmount::fromCents($paidCents + $additionalPaymentCents),
+                'cancelled_total' => MoneyAmount::fromCents($newPaidCents),
+                'advance_amount' => $financialCorrection === null ? $lockedReceipt->advance_amount : '0.00',
             ]);
             $lockedReceipt->items()->delete();
             foreach ($normalizedItems['rows'] as $position => $item) {
@@ -344,9 +369,18 @@ class CashReceiptService
                     ...$item,
                 ]);
             }
+
+            if ($financialCorrection !== null) {
+                $paymentToRectify->update(['amount' => MoneyAmount::fromCents($newSubtotalCents)]);
+                $movementToRectify->update(['amount' => MoneyAmount::fromCents($newSubtotalCents)]);
+            }
+
             $lockedReceipt->load('items');
-            $afterData = $this->receiptSnapshot($lockedReceipt, $paidCents + $additionalPaymentCents, $newManualAdjustmentCents);
-            $afterData['amount_added'] = MoneyAmount::fromCents($amountAddedCents);
+            $afterData = $this->receiptSnapshot($lockedReceipt, $newPaidCents, $newManualAdjustmentCents);
+            $afterData['amount_added'] = '0.00';
+            if ($correctionDetails !== null) {
+                $afterData['financial_correction'] = $correctionDetails;
+            }
 
             $edit = CashReceiptEdit::query()->create([
                 'cash_receipt_id' => $lockedReceipt->id,
@@ -357,50 +391,33 @@ class CashReceiptService
                 'previous_subtotal' => MoneyAmount::fromCents($oldSubtotalCents),
                 'new_subtotal' => MoneyAmount::fromCents($newSubtotalCents),
                 'amount_delta' => MoneyAmount::fromCents($newSubtotalCents - $oldSubtotalCents),
-                'additional_payment_amount' => MoneyAmount::fromCents($additionalPaymentCents),
+                'additional_payment_amount' => '0.00',
                 'before_data' => $beforeData,
                 'after_data' => $afterData,
                 'edited_at' => now(),
             ]);
 
-            $movement = null;
-            if ($additionalPaymentCents > 0) {
-                $lockedReceipt->loadMissing('identifier');
-                $code = $lockedReceipt->identifier?->code ?? 'REC-'.$lockedReceipt->id;
-                $movement = $this->movements->record(
-                    $lockedSession,
-                    $user,
-                    'expense',
-                    MoneyAmount::fromCents($additionalPaymentCents),
-                    'BOB',
-                    'Pago adicional al editar recibo '.$code,
-                    $code,
-                    $data['idempotency_key'],
-                    'receipt_edit_payment',
-                    $data['idempotency_key'],
-                    'Pago entregado durante la edición. Motivo: '.$reason,
-                );
-                $lockedReceipt->payments()->create([
-                    'cash_session_id' => $lockedSession->id,
-                    'cash_movement_id' => $movement->id,
-                    'recorded_by' => $user->id,
-                    'payment_type' => 'edit_adjustment',
-                    'payment_sequence' => ((int) $lockedReceipt->payments()->max('payment_sequence')) + 1,
-                    'amount' => MoneyAmount::fromCents($additionalPaymentCents),
-                    'idempotency_key' => $data['idempotency_key'],
-                    'paid_at' => now(),
+            if ($financialCorrection !== null) {
+                $this->audit->record('movimiento_caja_rectificado', $movementToRectify, reason: $reason, metadata: [
+                    'cash_receipt_id' => $lockedReceipt->id,
+                    'cash_receipt_edit_id' => $edit->id,
+                    'cash_receipt_payment_id' => $paymentToRectify->id,
+                    'previous_amount' => $correctionDetails['movement_amount_before'],
+                    'corrected_amount' => $correctionDetails['movement_amount_after'],
+                    'difference' => $correctionDetails['difference'],
                 ]);
-                $edit->update(['cash_movement_id' => $movement->id]);
             }
 
             $this->audit->record('recibo_editado', $edit, reason: $reason, metadata: [
                 'cash_receipt_id' => $lockedReceipt->id,
                 'cash_session_id' => $lockedSession->id,
-                'cash_movement_id' => $movement?->id,
+                'cash_movement_id' => $correctionDetails['cash_movement_id'] ?? null,
+                'cash_receipt_payment_id' => $correctionDetails['payment_id'] ?? null,
                 'previous_subtotal' => $edit->previous_subtotal,
                 'new_subtotal' => $edit->new_subtotal,
                 'amount_delta' => $edit->amount_delta,
                 'additional_payment_amount' => $edit->additional_payment_amount,
+                'financial_correction' => $correctionDetails,
                 'amount_added' => MoneyAmount::fromCents($amountAddedCents),
                 'manual_adjustment_total' => MoneyAmount::fromCents($newManualAdjustmentCents),
                 'edited_by' => $user->id,
@@ -425,6 +442,54 @@ class CashReceiptService
             || ! $user->assignedCashDrawers()->whereKey($session->cash_drawer_id)->exists()) {
             throw ValidationException::withMessages(['cash_session' => 'El recibo solo se puede editar en tu jornada abierta y asignada.']);
         }
+    }
+
+    /** @return array{payment: CashReceiptPayment, movement: CashMovement} */
+    private function rectifiableInitialPayment(
+        CashReceipt $receipt,
+        CashSession $session,
+        \Illuminate\Database\Eloquent\Collection $paymentRows,
+    ): array {
+        $error = 'El importe solo puede corregirse automáticamente en un recibo pagado con un único pago inicial de caja y registros originales consistentes. Este recibo puede editarse sin cambiar su importe.';
+        if ($paymentRows->count() !== 1) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+
+        /** @var CashReceiptPayment $payment */
+        $payment = $paymentRows->first();
+        $movement = $receipt->cash_movement_id === null
+            ? null
+            : CashMovement::query()->whereKey($receipt->cash_movement_id)->lockForUpdate()->first();
+        if ($movement === null) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+
+        $receiptTotalCents = MoneyAmount::toCents((string) ($receipt->subtotal ?? $receipt->cancelled_total));
+        $paymentCents = MoneyAmount::toCents((string) $payment->amount);
+        $movementCents = MoneyAmount::toCents((string) $movement->amount);
+        $cancelledTotalCents = MoneyAmount::toCents((string) $receipt->cancelled_total);
+        $advanceCents = MoneyAmount::toCents((string) ($receipt->advance_amount ?? '0.00'));
+
+        $isConsistent = $payment->payment_type === 'initial'
+            && (int) $payment->cash_session_id === (int) $session->id
+            && (int) $payment->cash_movement_id === (int) $movement->id
+            && (int) $payment->recorded_by === (int) $receipt->recorded_by
+            && (int) $movement->cash_session_id === (int) $session->id
+            && $movement->currency_code === 'BOB'
+            && $movement->direction === 'expense'
+            && $movement->source_type === 'receipt'
+            && $movement->source_id === (string) $receipt->id
+            && (int) $movement->created_by === (int) $receipt->recorded_by
+            && $movement->idempotency_key === $payment->idempotency_key
+            && $receiptTotalCents === $paymentCents
+            && $paymentCents === $movementCents
+            && $receiptTotalCents === $cancelledTotalCents
+            && $advanceCents === 0;
+        if (! $isConsistent) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+
+        return ['payment' => $payment, 'movement' => $movement];
     }
 
     /** @return array<string, mixed> */
