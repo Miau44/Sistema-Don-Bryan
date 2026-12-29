@@ -112,9 +112,9 @@
                 <table class="report-table receipt-detail-table receipt-payments-table">
                     <thead><tr><th>Tipo</th><th>Fecha y hora</th><th class="receipt-numeric">Importe (Bs)</th><th>Responsable</th><th>Jornada</th><th>Movimiento</th><th>Comprobante</th></tr></thead>
                     <tbody>
-                        @forelse($receipt->payments as $payment)
+                        @forelse($receipt->payments->reject(fn ($payment) => $payment->payment_type === 'edit_adjustment' && \App\Services\MoneyAmount::toCents((string) $payment->amount) === 0) as $payment)
                             <tr>
-                                <td>{{ match ($payment->payment_type) { 'initial' => 'Pago al registrar compra', 'edit_adjustment' => 'Pago adicional al editar', 'management' => 'Pago directo de Gerencia', default => 'Pago de caja' } }}</td>
+                                <td>{{ match ($payment->payment_type) { 'initial' => 'Pago al registrar compra', 'edit_adjustment' => 'Pago histórico de caja', 'management' => 'Pago directo de Gerencia', default => 'Pago de caja' } }}</td>
                                 <td>{{ $payment->paid_at->format('d/m/Y H:i') }}</td>
                                 <td class="receipt-numeric">Bs {{ \App\Services\MoneyAmount::localized($payment->amount) }}</td>
                                 <td>{{ $payment->recordedBy->name }}</td>

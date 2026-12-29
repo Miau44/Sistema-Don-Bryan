@@ -245,6 +245,8 @@ class CashReportService
         $transferRequests = $session->transferRequests->keyBy(fn ($request): string => (string) $request->id);
         $events = $session->movements
             ->where('currency_code', 'BOB')
+            ->reject(fn (CashMovement $movement): bool => $movement->source_type === 'receipt_edit_payment'
+                && MoneyAmount::toCents((string) $movement->amount) === 0)
             ->sortBy(fn ($movement): string => $movement->occurred_at->format('U.u').sprintf('%012d', $movement->id))
             ->values();
 
@@ -290,7 +292,7 @@ class CashReportService
                 'detail' => $this->movementDetail($movement, $receipt, $payment, $transfer),
                 'income' => $movement->direction === 'income' ? $movement->amount : null,
                 'expense' => $movement->direction === 'expense' ? $movement->amount : null,
-                'installment_payment' => in_array($movement->source_type, ['receipt_payment', 'receipt_edit_payment'], true) ? $movement->amount : null,
+                'installment_payment' => $movement->source_type === 'receipt_payment' ? $movement->amount : null,
                 'balance' => MoneyAmount::fromCents($balanceCents),
                 'received_branch' => $receivedBranch,
                 'sent_branch' => $sentBranch,
@@ -310,7 +312,7 @@ class CashReportService
     private function movementDetail(CashMovement $movement, ?CashReceipt $receipt, ?CashReceiptPayment $payment, ?CashTransferRequest $transfer): string
     {
         if ($movement->source_type === 'receipt_edit_payment') {
-            return 'Pago adicional por edición de recibo';
+            return 'Egreso histórico asociado a recibo';
         }
 
         if ($movement->source_type === 'receipt_payment') {

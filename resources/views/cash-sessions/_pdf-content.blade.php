@@ -86,8 +86,8 @@
     <section class="section">
         <div class="section-title"><span class="number">01B</span>Ediciones de recibos</div>
         <table class="report-table receipt-edits-table">
-            <colgroup><col style="width:9%"><col style="width:13%"><col style="width:10%"><col style="width:19%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:10%"><col style="width:10%"></colgroup>
-            <thead><tr><th>Fecha y hora</th><th>Recibo / cliente</th><th>Responsable</th><th>Motivo</th><th>Total anterior (Bs)</th><th>Nuevo total (Bs)</th><th>Cambio (Bs)</th><th>Monto agregado (Bs)</th><th>Pago adicional / movimiento</th></tr></thead>
+            <colgroup><col style="width:9%"><col style="width:13%"><col style="width:10%"><col style="width:19%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:10%"></colgroup>
+            <thead><tr><th>Fecha y hora</th><th>Recibo / cliente</th><th>Responsable</th><th>Motivo</th><th>Total anterior (Bs)</th><th>Nuevo total (Bs)</th><th>Cambio (Bs)</th><th>Monto agregado (Bs)</th></tr></thead>
             <tbody>
                 @forelse(($receipt_edits ?? collect()) as $edit)
                     @php($deltaCents = \App\Services\MoneyAmount::signedCents($edit->amount_delta))
@@ -100,35 +100,9 @@
                         <td class="num">Bs {{ \App\Services\MoneyAmount::localized($edit->new_subtotal) }}</td>
                         <td class="num">{{ $deltaCents > 0 ? '+' : '' }}Bs {{ \App\Services\MoneyAmount::localizedDecimal($edit->amount_delta, 2, 2) }}</td>
                         <td class="num">Bs {{ \App\Services\MoneyAmount::localized($edit->after_data['amount_added'] ?? '0.00') }}</td>
-                        <td>
-                            @if(isset($edit->after_data['financial_correction']))
-                                @php($correction = $edit->after_data['financial_correction'])
-                                @if(isset($correction['rectified_payments']))
-                                    @php($correctionDeltaCents = \App\Services\MoneyAmount::signedCents($correction['difference']))
-                                    @foreach($correction['rectified_payments'] as $paymentCorrection)
-                                        {{ match ($paymentCorrection['payment_type'] ?? 'initial') { 'edit_adjustment' => 'Pago adicional', default => 'Pago inicial' } }}: Bs {{ \App\Services\MoneyAmount::localized($paymentCorrection['payment_amount_before']) }} → Bs {{ \App\Services\MoneyAmount::localized($paymentCorrection['payment_amount_after']) }}<br>
-                                        Egreso original rectificado: Bs {{ \App\Services\MoneyAmount::localized($paymentCorrection['movement_amount_before']) }} → Bs {{ \App\Services\MoneyAmount::localized($paymentCorrection['movement_amount_after']) }} · MOV-{{ str_pad((string) $paymentCorrection['cash_movement_id'], 8, '0', STR_PAD_LEFT) }}<br>
-                                    @endforeach
-                                    {{ $correctionDeltaCents > 0 ? 'Disminuye caja' : 'Recupera saldo de caja' }} · Bs {{ \App\Services\MoneyAmount::localized($correction['difference']) }}
-                                @else
-                                @php($correctionDeltaCents = \App\Services\MoneyAmount::signedCents($correction['difference']))
-                                Pago inicial: Bs {{ \App\Services\MoneyAmount::localized($correction['payment_amount_before']) }} → Bs {{ \App\Services\MoneyAmount::localized($correction['payment_amount_after']) }}<br>
-                                Egreso original rectificado: Bs {{ \App\Services\MoneyAmount::localized($correction['movement_amount_before']) }} → Bs {{ \App\Services\MoneyAmount::localized($correction['movement_amount_after']) }}<br>
-                                {{ $correctionDeltaCents > 0 ? 'Disminuye caja' : 'Recupera saldo de caja' }} · Bs {{ \App\Services\MoneyAmount::localized($correction['difference']) }}
-                                <br><a href="{{ route('cash-sessions.movements.show', [$session, $correction['cash_movement_id']]) }}">{{ 'MOV-'.str_pad((string) $correction['cash_movement_id'], 8, '0', STR_PAD_LEFT) }}</a>
-                                @endif
-                            @elseif(\App\Services\MoneyAmount::toCents($edit->additional_payment_amount) > 0)
-                                Bs {{ \App\Services\MoneyAmount::localized($edit->additional_payment_amount) }} · Egreso
-                                @if($edit->cashMovement)
-                                    <br><a href="{{ route('cash-sessions.movements.show', [$session, $edit->cashMovement]) }}">{{ 'MOV-'.str_pad((string) $edit->cashMovement->id, 8, '0', STR_PAD_LEFT) }}</a>
-                                @endif
-                            @else
-                                Sin pago en caja
-                            @endif
-                        </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="empty">No se editaron recibos durante esta jornada.</td></tr>
+                    <tr><td colspan="8" class="empty">No se editaron recibos durante esta jornada.</td></tr>
                 @endforelse
             </tbody>
         </table>
