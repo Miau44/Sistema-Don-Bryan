@@ -140,7 +140,7 @@
                 @error('financial_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
                 <div class="mt-4 rounded-lg border border-amber-300 bg-white p-3" data-payment-distribution hidden>
                     <h3 class="font-semibold text-amber-950">Distribución de pagos de caja</h3>
-                    <p class="mt-1 text-sm text-amber-900">Revisa cuánto queda en cada comprobante después de corregir. Los abonos posteriores y los pagos directos de Gerencia se conservan sin cambios.</p>
+                    <p class="mt-1 text-sm text-amber-900">Revisa cuánto queda en cada comprobante después de corregir. Los abonos de esta jornada se pueden rectificar si el recibo no tuvo pago inicial; los pagos directos de Gerencia y los abonos de otras jornadas se conservan.</p>
                     <div class="mt-3 overflow-x-auto">
                         <table class="report-table min-w-full text-sm">
                             <thead><tr><th>Pago</th><th>Importe actual</th><th>Importe corregido</th><th>Estado</th></tr></thead>
@@ -154,7 +154,7 @@
                     @error('distribution_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
                     <p class="mt-2 text-sm font-semibold text-rose-800" data-distribution-error role="alert" hidden></p>
                 </div>
-                <p class="mt-3 text-sm text-amber-950">Solo se rectifican pagos de caja que coincidan con su egreso y con el historial. Abonos posteriores y pagos de Gerencia quedan protegidos. Una fila histórica que quede en Bs 0 conserva su comprobante y su movimiento original; no se elimina ni se crea otro movimiento.</p>
+                <p class="mt-3 text-sm text-amber-950">Solo se rectifican pagos que coincidan con su egreso y con el historial. Si el recibo no tuvo pago inicial, los abonos de esta jornada pueden corregirse; los pagos directos de Gerencia y los abonos de otras jornadas quedan protegidos. Una fila que quede en Bs 0 conserva su comprobante y movimiento original.</p>
             </section>
         @else
             <fieldset class="field-label cash-receipt-payment">

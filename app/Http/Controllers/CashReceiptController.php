@@ -60,6 +60,7 @@ class CashReceiptController extends Controller
         abort_unless($cashSession->status === 'open' && (int) $cashReceipt->cash_session_id === (int) $cashSession->id, 404);
         $cashAvailableCents = $balances->theoreticalCents($cashSession, 'BOB');
         $cashReceipt->load(['identifier', 'client', 'items', 'payments', 'edits']);
+        $hasInitialPayment = $cashReceipt->payments->contains(static fn (CashReceiptPayment $payment): bool => $payment->payment_type === 'initial');
         $anonymousReceipt = $cashReceipt->client_id === null;
         $latestEditData = $cashReceipt->edits->first()?->after_data ?? [];
         $manualAdjustmentCents = MoneyAmount::toCents((string) ($latestEditData['manual_adjustment_total'] ?? '0.00'));
@@ -76,10 +77,16 @@ class CashReceiptController extends Controller
         $distributionPayments = $cashReceipt->payments->map(fn (CashReceiptPayment $payment): array => [
             'id' => (int) $payment->id,
             'type' => $payment->payment_type,
+            'rectifiable' => $payment->payment_type === 'initial'
+                || (! $hasInitialPayment
+                    && $payment->payment_type === 'installment'
+                    && (int) $payment->cash_session_id === (int) $cashReceipt->cash_session_id),
             'label' => match ($payment->payment_type) {
                 'initial' => 'Pago inicial',
                 'edit_adjustment' => 'Registro histórico de caja',
-                'installment' => 'Abono posterior protegido',
+                'installment' => ! $hasInitialPayment && (int) $payment->cash_session_id === (int) $cashReceipt->cash_session_id
+                    ? 'Abono de caja rectificable'
+                    : 'Abono protegido',
                 'management' => 'Pago directo de Gerencia protegido',
                 default => 'Otro pago protegido',
             },

@@ -497,17 +497,18 @@ class CashReceiptService
             throw ValidationException::withMessages(['items' => 'La corrección económica solo se permite cuando el recibo está completamente pagado y el total coincide con la suma de sus pagos. Las deudas reales deben conservarse.']);
         }
 
-        $initialCandidate = null;
+        $cashCandidates = [];
         $historicalEditCandidates = [];
         $protectedCents = 0;
         $initialPayment = null;
+        $hasInitialPayment = $paymentRows->contains(static fn (CashReceiptPayment $payment): bool => $payment->payment_type === 'initial');
         foreach ($paymentRows as $payment) {
             $paymentCents = MoneyAmount::toCents((string) $payment->amount);
             $movement = $payment->cash_movement_id === null ? null : $movements->get((int) $payment->cash_movement_id);
             if ($paymentCents < 0) {
                 throw ValidationException::withMessages(['items' => $error]);
             }
-            if ($paymentCents === 0 && ! in_array($payment->payment_type, ['initial', 'edit_adjustment'], true)) {
+            if ($paymentCents === 0 && ! in_array($payment->payment_type, ['initial', 'edit_adjustment', 'installment'], true)) {
                 throw ValidationException::withMessages(['items' => $error]);
             }
 
@@ -540,7 +541,7 @@ class CashReceiptService
                 if ($paymentCents === 0 && $initialCorrectionChain === []) {
                     throw ValidationException::withMessages(['items' => $error]);
                 }
-                $initialCandidate = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
+                $cashCandidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
                 continue;
             }
 
@@ -566,7 +567,18 @@ class CashReceiptService
                 if ($movement->source_type !== 'receipt_payment' || $movement->source_id !== $payment->idempotency_key) {
                     throw ValidationException::withMessages(['items' => $error]);
                 }
-                $protectedCents += $paymentCents;
+                $paymentCorrectionChain = $correctionChains[(int) $payment->id] ?? [];
+                $this->validatePaymentCorrectionChain($payment, $movement, $paymentCorrectionChain, $error);
+                if ($paymentCents === 0 && $paymentCorrectionChain === []) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                if (! $hasInitialPayment
+                    && (int) $payment->cash_session_id === (int) $session->id
+                    && (int) $payment->recorded_by === (int) $session->user_id) {
+                    $cashCandidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
+                } else {
+                    $protectedCents += $paymentCents;
+                }
                 continue;
             }
 
@@ -586,33 +598,54 @@ class CashReceiptService
             || ($advanceCents > 0 && ($initialPayment === null || $advanceCents !== MoneyAmount::toCents((string) $initialPayment->amount)))) {
             throw ValidationException::withMessages(['items' => $error]);
         }
-        if ($initialCandidate === null) {
-            throw ValidationException::withMessages(['items' => 'Los pagos reales de Gerencia o los abonos protegidos no se modifican desde Editar recibo. No existe un pago de caja rectificable para aplicar este cambio.']);
-        }
-
-        $rectifiableCents = $initialCandidate['before_cents']
+        $rectifiableCents = array_sum(array_column($cashCandidates, 'before_cents'))
             + array_sum(array_column($historicalEditCandidates, 'before_cents'));
         if ($rectifiableCents + $protectedCents !== $paidCents) {
             throw ValidationException::withMessages(['items' => $error]);
         }
-        $targetInitialCents = $newSubtotalCents - $protectedCents;
-        if ($targetInitialCents < 0) {
-            throw ValidationException::withMessages(['items' => 'El total corregido no puede ser menor que los pagos reales protegidos.']);
+        $targetCashCents = $newSubtotalCents - $protectedCents;
+        if ($targetCashCents < 0) {
+            throw ValidationException::withMessages(['items' => 'El total corregido no puede ser menor que los pagos directos de Gerencia o los abonos protegidos de otras jornadas.']);
+        }
+        if ($cashCandidates === [] && $targetCashCents > 0) {
+            throw ValidationException::withMessages(['items' => 'No existe un pago de caja rectificable para aplicar esta corrección. Los pagos directos de Gerencia y los abonos registrados en otras jornadas se conservan sin cambios.']);
         }
 
-        if ($targetInitialCents > MoneyAmount::MAX_CENTS) {
-            throw ValidationException::withMessages(['items' => 'El importe corregido supera el límite permitido para el pago inicial.']);
+        $cashCandidateCents = array_sum(array_column($cashCandidates, 'before_cents'));
+        $cashDeltaCents = $targetCashCents - $cashCandidateCents;
+        if ($cashDeltaCents > 0) {
+            $lastIndex = count($cashCandidates) - 1;
+            if ($cashDeltaCents > MoneyAmount::MAX_CENTS - $cashCandidates[$lastIndex]['after_cents']) {
+                throw ValidationException::withMessages(['items' => 'El importe corregido supera el límite permitido para un pago de caja.']);
+            }
+            $cashCandidates[$lastIndex]['after_cents'] += $cashDeltaCents;
+        } elseif ($cashDeltaCents < 0) {
+            $remainingToReduce = -$cashDeltaCents;
+            for ($index = count($cashCandidates) - 1; $index >= 0 && $remainingToReduce > 0; $index--) {
+                $reduction = min($remainingToReduce, $cashCandidates[$index]['after_cents']);
+                $cashCandidates[$index]['after_cents'] -= $reduction;
+                $remainingToReduce -= $reduction;
+            }
+            if ($remainingToReduce > 0) {
+                throw ValidationException::withMessages(['items' => 'No se pudo distribuir la reducción entre los pagos de caja rectificables.']);
+            }
         }
-        $initialCandidate['after_cents'] = $targetInitialCents;
 
         if ($paymentRows->count() > 1 && ($data['distribution_confirmation'] ?? null) !== '1') {
             throw ValidationException::withMessages(['distribution_confirmation' => 'Confirma la distribución exacta mostrada entre los pagos de caja del recibo.']);
         }
 
         $rectifications = array_values(array_filter(
-            [$initialCandidate, ...$historicalEditCandidates],
+            [...$cashCandidates, ...$historicalEditCandidates],
             static fn (array $row): bool => $row['after_cents'] !== $row['before_cents'],
         ));
+        $initialAfterCents = $initialPayment === null ? 0 : MoneyAmount::toCents((string) $initialPayment->amount);
+        foreach ($cashCandidates as $candidate) {
+            if ($candidate['payment']->payment_type === 'initial') {
+                $initialAfterCents = $candidate['after_cents'];
+                break;
+            }
+        }
 
         return [
             'rectifications' => array_map(static fn (array $row): array => [
@@ -624,7 +657,7 @@ class CashReceiptService
                 'movement_after_cents' => $row['after_cents'],
             ], $rectifications),
             'delta_cents' => $newSubtotalCents - $currentSubtotalCents,
-            'advance_cents' => $advanceCents > 0 ? $targetInitialCents : 0,
+            'advance_cents' => $advanceCents > 0 ? $initialAfterCents : 0,
         ];
     }
 
@@ -683,7 +716,7 @@ class CashReceiptService
                 }
                 $correctedPayment = $paymentsById->get((int) $entry['payment_id']);
                 if ($correctedPayment === null
-                    || ! in_array($correctedPayment->payment_type, ['initial', 'edit_adjustment'], true)
+                    || ! in_array($correctedPayment->payment_type, ['initial', 'edit_adjustment', 'installment'], true)
                     || (int) $correctedPayment->cash_movement_id !== (int) $entry['cash_movement_id']) {
                     throw ValidationException::withMessages(['items' => $error]);
                 }
