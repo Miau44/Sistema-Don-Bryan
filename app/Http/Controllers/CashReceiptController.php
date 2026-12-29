@@ -73,6 +73,18 @@ class CashReceiptController extends Controller
             'price_per_gram' => rtrim(rtrim((string) $item->price_per_gram, '0'), '.'),
             'subtotal' => $item->subtotal,
         ])->all();
+        $distributionPayments = $cashReceipt->payments->map(fn (CashReceiptPayment $payment): array => [
+            'id' => (int) $payment->id,
+            'type' => $payment->payment_type,
+            'label' => match ($payment->payment_type) {
+                'initial' => 'Pago inicial',
+                'edit_adjustment' => 'Pago adicional de una edición anterior',
+                'installment' => 'Abono posterior protegido',
+                'management' => 'Pago directo de Gerencia protegido',
+                default => 'Otro pago protegido',
+            },
+            'amount_cents' => (string) MoneyAmount::toCents((string) $payment->amount),
+        ])->values()->all();
 
         return view('cash-receipts.create', [
             'session' => $cashSession->load(['cashDrawer.branch', 'user']),
@@ -85,6 +97,7 @@ class CashReceiptController extends Controller
             'manualAdjustmentCents' => $manualAdjustmentCents,
             'originalSubtotalCents' => (string) MoneyAmount::toCents((string) ($cashReceipt->subtotal ?? $cashReceipt->cancelled_total)),
             'paidAmountCents' => (string) MoneyAmount::toCents($cashReceipt->paid_amount),
+            'distributionPayments' => $distributionPayments,
             'items' => old('items', $items),
             'selectedClient' => $selectedClient,
             'selectedClientPayload' => $selectedClient ? array_filter([
@@ -119,6 +132,7 @@ class CashReceiptController extends Controller
             'items.*.price_per_gram' => ['required', 'string', 'regex:/^\d{1,12}$/'],
             'items.*.gold_purity' => ['required', 'string', 'regex:/^(?:100(?:\.0{1,6})?|(?:\d|[1-9]\d)(?:\.\d{1,6})?)$/'],
             'financial_confirmation' => ['nullable', Rule::in(['1'])],
+            'distribution_confirmation' => ['nullable', Rule::in(['1'])],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
             'idempotency_key' => ['required', 'uuid'],
         ]);

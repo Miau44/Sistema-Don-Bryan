@@ -277,13 +277,27 @@ class CashReceiptService
             foreach ($paymentRows as $payment) {
                 $paidCents += MoneyAmount::toCents($payment->amount);
             }
+            $editHistory = CashReceiptEdit::query()
+                ->where('cash_receipt_id', $lockedReceipt->id)
+                ->orderBy('edited_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
             $financialCorrection = null;
             if ($newSubtotalCents !== $oldSubtotalCents) {
                 if (($data['financial_confirmation'] ?? null) !== '1') {
                     throw ValidationException::withMessages(['financial_confirmation' => 'Confirma que el total corregido corresponde al dinero realmente entregado al cliente.']);
                 }
 
-                $financialCorrection = $this->rectifiableInitialPayment($lockedReceipt, $lockedSession, $paymentRows);
+                $financialCorrection = $this->reconcileFinancialPayments(
+                    $lockedReceipt,
+                    $lockedSession,
+                    $paymentRows,
+                    $editHistory,
+                    $newSubtotalCents,
+                    $paidCents,
+                    $data,
+                );
                 $amountDeltaCents = $newSubtotalCents - $oldSubtotalCents;
                 $currentBalance = $this->balances->forSession($lockedSession)['BOB'];
                 $availableCents = MoneyAmount::signedCents($currentBalance['theoretical']);
@@ -341,26 +355,32 @@ class CashReceiptService
             $newPaidCents = $financialCorrection === null ? $paidCents : $newSubtotalCents;
             $correctionDetails = null;
             if ($financialCorrection !== null) {
-                /** @var CashReceiptPayment $paymentToRectify */
-                $paymentToRectify = $financialCorrection['payment'];
-                /** @var CashMovement $movementToRectify */
-                $movementToRectify = $financialCorrection['movement'];
+                $rectifiedPayments = array_map(static fn (array $row): array => [
+                    'payment_id' => (int) $row['payment']->id,
+                    'cash_movement_id' => (int) $row['movement']->id,
+                    'payment_type' => $row['payment']->payment_type,
+                    'payment_amount_before' => MoneyAmount::fromCents($row['payment_before_cents']),
+                    'payment_amount_after' => MoneyAmount::fromCents($row['payment_after_cents']),
+                    'movement_amount_before' => MoneyAmount::fromCents($row['movement_before_cents']),
+                    'movement_amount_after' => MoneyAmount::fromCents($row['movement_after_cents']),
+                    'difference' => MoneyAmount::fromCents($row['payment_after_cents'] - $row['payment_before_cents']),
+                ], $financialCorrection['rectifications']);
                 $correctionDetails = [
-                    'payment_id' => (int) $paymentToRectify->id,
-                    'cash_movement_id' => (int) $movementToRectify->id,
-                    'payment_amount_before' => (string) $paymentToRectify->amount,
-                    'payment_amount_after' => MoneyAmount::fromCents($newSubtotalCents),
-                    'movement_amount_before' => (string) $movementToRectify->amount,
-                    'movement_amount_after' => MoneyAmount::fromCents($newSubtotalCents),
                     'difference' => MoneyAmount::fromCents($financialCorrection['delta_cents']),
+                    'rectified_payments' => $rectifiedPayments,
                 ];
+                if (count($rectifiedPayments) === 1) {
+                    $correctionDetails += $rectifiedPayments[0];
+                }
                 $beforeData['financial_correction'] = $correctionDetails;
             }
 
             $lockedReceipt->update([
                 ...$newReceiptData,
                 'cancelled_total' => MoneyAmount::fromCents($newPaidCents),
-                'advance_amount' => $financialCorrection === null ? $lockedReceipt->advance_amount : '0.00',
+                'advance_amount' => $financialCorrection === null
+                    ? $lockedReceipt->advance_amount
+                    : MoneyAmount::fromCents($financialCorrection['advance_cents']),
             ]);
             $lockedReceipt->items()->delete();
             foreach ($normalizedItems['rows'] as $position => $item) {
@@ -371,8 +391,10 @@ class CashReceiptService
             }
 
             if ($financialCorrection !== null) {
-                $paymentToRectify->update(['amount' => MoneyAmount::fromCents($newSubtotalCents)]);
-                $movementToRectify->update(['amount' => MoneyAmount::fromCents($newSubtotalCents)]);
+                foreach ($financialCorrection['rectifications'] as $row) {
+                    $row['payment']->update(['amount' => MoneyAmount::fromCents($row['payment_after_cents'])]);
+                    $row['movement']->update(['amount' => MoneyAmount::fromCents($row['movement_after_cents'])]);
+                }
             }
 
             $lockedReceipt->load('items');
@@ -398,21 +420,28 @@ class CashReceiptService
             ]);
 
             if ($financialCorrection !== null) {
-                $this->audit->record('movimiento_caja_rectificado', $movementToRectify, reason: $reason, metadata: [
-                    'cash_receipt_id' => $lockedReceipt->id,
-                    'cash_receipt_edit_id' => $edit->id,
-                    'cash_receipt_payment_id' => $paymentToRectify->id,
-                    'previous_amount' => $correctionDetails['movement_amount_before'],
-                    'corrected_amount' => $correctionDetails['movement_amount_after'],
-                    'difference' => $correctionDetails['difference'],
-                ]);
+                foreach ($financialCorrection['rectifications'] as $index => $row) {
+                    $this->audit->record('movimiento_caja_rectificado', $row['movement'], reason: $reason, metadata: [
+                        'cash_receipt_id' => $lockedReceipt->id,
+                        'cash_receipt_edit_id' => $edit->id,
+                        'cash_receipt_payment_id' => $row['payment']->id,
+                        'payment_type' => $row['payment']->payment_type,
+                        'previous_amount' => $correctionDetails['rectified_payments'][$index]['movement_amount_before'],
+                        'corrected_amount' => $correctionDetails['rectified_payments'][$index]['movement_amount_after'],
+                        'difference' => $correctionDetails['rectified_payments'][$index]['difference'],
+                    ]);
+                }
             }
 
             $this->audit->record('recibo_editado', $edit, reason: $reason, metadata: [
                 'cash_receipt_id' => $lockedReceipt->id,
                 'cash_session_id' => $lockedSession->id,
-                'cash_movement_id' => $correctionDetails['cash_movement_id'] ?? null,
-                'cash_receipt_payment_id' => $correctionDetails['payment_id'] ?? null,
+                'cash_movement_ids' => array_column($correctionDetails['rectified_payments'] ?? [], 'cash_movement_id'),
+                'cash_receipt_payment_ids' => array_column($correctionDetails['rectified_payments'] ?? [], 'payment_id'),
+                ...((count($correctionDetails['rectified_payments'] ?? []) === 1) ? [
+                    'cash_movement_id' => $correctionDetails['rectified_payments'][0]['cash_movement_id'],
+                    'cash_receipt_payment_id' => $correctionDetails['rectified_payments'][0]['payment_id'],
+                ] : []),
                 'previous_subtotal' => $edit->previous_subtotal,
                 'new_subtotal' => $edit->new_subtotal,
                 'amount_delta' => $edit->amount_delta,
@@ -444,52 +473,348 @@ class CashReceiptService
         }
     }
 
-    /** @return array{payment: CashReceiptPayment, movement: CashMovement} */
-    private function rectifiableInitialPayment(
+    /** @return array{rectifications: array<int, array<string, mixed>>, delta_cents: int, advance_cents: int} */
+    private function reconcileFinancialPayments(
         CashReceipt $receipt,
         CashSession $session,
         \Illuminate\Database\Eloquent\Collection $paymentRows,
+        \Illuminate\Database\Eloquent\Collection $editHistory,
+        int $newSubtotalCents,
+        int $paidCents,
+        array $data,
     ): array {
-        $error = 'El importe solo puede corregirse automáticamente en un recibo pagado con un único pago inicial de caja y registros originales consistentes. Este recibo puede editarse sin cambiar su importe.';
-        if ($paymentRows->count() !== 1) {
-            throw ValidationException::withMessages(['items' => $error]);
-        }
+        $error = 'No se puede corregir el importe de forma segura porque los pagos, movimientos o el historial de este recibo no coinciden. Puedes guardar cambios que no alteren su importe o solicitar una revisión de Gerencia.';
+        $movementIds = $paymentRows->pluck('cash_movement_id')->filter()
+            ->merge($editHistory->pluck('cash_movement_id')->filter())->unique()->values();
+        $movements = CashMovement::query()->whereIn('id', $movementIds)->lockForUpdate()->get()->keyBy('id');
+        $historyValidation = $this->validateReceiptEditHistory($receipt, $editHistory, $paymentRows, $movements, $error);
+        $historyByKey = $historyValidation['by_key'];
+        $correctionChains = $historyValidation['correction_chains'];
 
-        /** @var CashReceiptPayment $payment */
-        $payment = $paymentRows->first();
-        $movement = $receipt->cash_movement_id === null
-            ? null
-            : CashMovement::query()->whereKey($receipt->cash_movement_id)->lockForUpdate()->first();
-        if ($movement === null) {
-            throw ValidationException::withMessages(['items' => $error]);
-        }
-
-        $receiptTotalCents = MoneyAmount::toCents((string) ($receipt->subtotal ?? $receipt->cancelled_total));
-        $paymentCents = MoneyAmount::toCents((string) $payment->amount);
-        $movementCents = MoneyAmount::toCents((string) $movement->amount);
+        $currentSubtotalCents = MoneyAmount::toCents((string) ($receipt->subtotal ?? $receipt->cancelled_total));
         $cancelledTotalCents = MoneyAmount::toCents((string) $receipt->cancelled_total);
-        $advanceCents = MoneyAmount::toCents((string) ($receipt->advance_amount ?? '0.00'));
+        if ($currentSubtotalCents !== $paidCents || $cancelledTotalCents !== $paidCents) {
+            throw ValidationException::withMessages(['items' => 'La corrección económica solo se permite cuando el recibo está completamente pagado y el total coincide con la suma de sus pagos. Las deudas reales deben conservarse.']);
+        }
 
-        $isConsistent = $payment->payment_type === 'initial'
-            && (int) $payment->cash_session_id === (int) $session->id
-            && (int) $payment->cash_movement_id === (int) $movement->id
-            && (int) $payment->recorded_by === (int) $receipt->recorded_by
-            && (int) $movement->cash_session_id === (int) $session->id
-            && $movement->currency_code === 'BOB'
-            && $movement->direction === 'expense'
-            && $movement->source_type === 'receipt'
-            && $movement->source_id === (string) $receipt->id
-            && (int) $movement->created_by === (int) $receipt->recorded_by
-            && $movement->idempotency_key === $payment->idempotency_key
-            && $receiptTotalCents === $paymentCents
-            && $paymentCents === $movementCents
-            && $receiptTotalCents === $cancelledTotalCents
-            && $advanceCents === 0;
-        if (! $isConsistent) {
+        $candidates = [];
+        $protectedCents = 0;
+        $initialPayment = null;
+        foreach ($paymentRows as $payment) {
+            $paymentCents = MoneyAmount::toCents((string) $payment->amount);
+            $movement = $payment->cash_movement_id === null ? null : $movements->get((int) $payment->cash_movement_id);
+            if ($paymentCents <= 0) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+
+            if (in_array($payment->payment_type, ['initial', 'edit_adjustment', 'installment'], true)) {
+                if ($movement === null
+                    || (int) $movement->cash_session_id !== (int) $payment->cash_session_id
+                    || $movement->currency_code !== 'BOB'
+                    || $movement->direction !== 'expense'
+                    || $movement->idempotency_key !== $payment->idempotency_key
+                    || (int) $movement->created_by !== (int) $payment->recorded_by
+                    || MoneyAmount::toCents((string) $movement->amount) !== $paymentCents) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+            }
+
+            if ($payment->payment_type === 'initial') {
+                if ($initialPayment !== null
+                    || $receipt->cash_movement_id === null
+                    || (int) $receipt->cash_movement_id !== (int) $movement->id
+                    || (int) $payment->cash_session_id !== (int) $session->id
+                    || (int) $payment->recorded_by !== (int) $receipt->recorded_by
+                    || $movement->source_type !== 'receipt'
+                    || $movement->source_id !== (string) $receipt->id
+                    || (int) $movement->created_by !== (int) $receipt->recorded_by) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                $initialPayment = $payment;
+                $this->validatePaymentCorrectionChain($payment, $movement, $correctionChains[(int) $payment->id] ?? [], $error);
+                $candidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
+                continue;
+            }
+
+            if ($payment->payment_type === 'edit_adjustment') {
+                $originEdit = $historyByKey[$payment->idempotency_key] ?? null;
+                if ($originEdit === null
+                    || MoneyAmount::toCents((string) $originEdit->additional_payment_amount) <= 0
+                    || $originEdit->cash_movement_id === null
+                    || (int) $originEdit->cash_movement_id !== (int) $movement->id
+                    || (int) $originEdit->cash_session_id !== (int) $payment->cash_session_id
+                    || (int) $originEdit->cash_session_id !== (int) $session->id
+                    || (int) $originEdit->edited_by !== (int) $payment->recorded_by
+                    || $movement->source_type !== 'receipt_edit_payment'
+                    || $movement->source_id !== $originEdit->idempotency_key) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                $this->historicalPaymentAmountCents($payment, $movement, $originEdit, $paymentRows, $correctionChains, $error);
+                $candidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
+                continue;
+            }
+
+            if ($payment->payment_type === 'installment') {
+                if ($movement->source_type !== 'receipt_payment' || $movement->source_id !== $payment->idempotency_key) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                $protectedCents += $paymentCents;
+                continue;
+            }
+
+            if ($payment->payment_type === 'management') {
+                if ($payment->cash_movement_id !== null || $payment->cash_session_id !== null || trim((string) $payment->external_reference) === '') {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                $protectedCents += $paymentCents;
+                continue;
+            }
+
             throw ValidationException::withMessages(['items' => $error]);
         }
 
-        return ['payment' => $payment, 'movement' => $movement];
+        $advanceCents = MoneyAmount::toCents((string) ($receipt->advance_amount ?? '0.00'));
+        if (($receipt->cash_movement_id !== null && $initialPayment === null)
+            || ($advanceCents > 0 && ($initialPayment === null || $advanceCents !== MoneyAmount::toCents((string) $initialPayment->amount)))) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+        if ($candidates === []) {
+            throw ValidationException::withMessages(['items' => 'Los pagos reales de Gerencia o los abonos protegidos no se modifican desde Editar recibo. No existe un pago de caja rectificable para aplicar este cambio.']);
+        }
+
+        $candidateCents = array_sum(array_column($candidates, 'before_cents'));
+        if ($candidateCents + $protectedCents !== $paidCents) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+        $targetCandidateCents = $newSubtotalCents - $protectedCents;
+        $minimumCandidateTotalCents = count($candidates) * 100;
+        if ($targetCandidateCents < $minimumCandidateTotalCents) {
+            throw ValidationException::withMessages(['items' => 'El total corregido no alcanza para conservar al menos Bs 1 en cada comprobante rectificable. No se anularán pagos ni movimientos históricos; solicita una revisión de Gerencia.']);
+        }
+
+        $deltaCents = $targetCandidateCents - $candidateCents;
+        if ($deltaCents > 0) {
+            $lastIndex = count($candidates) - 1;
+            if ($deltaCents > MoneyAmount::MAX_CENTS - $candidates[$lastIndex]['after_cents']) {
+                throw ValidationException::withMessages(['items' => 'El importe corregido supera el límite permitido para un pago rectificable.']);
+            }
+            $candidates[$lastIndex]['after_cents'] += $deltaCents;
+        } elseif ($deltaCents < 0) {
+            $remainingToReduce = -$deltaCents;
+            for ($index = count($candidates) - 1; $index >= 0 && $remainingToReduce > 0; $index--) {
+                $reducible = $candidates[$index]['after_cents'] - 100;
+                $reduction = min($remainingToReduce, $reducible);
+                $candidates[$index]['after_cents'] -= $reduction;
+                $remainingToReduce -= $reduction;
+            }
+            if ($remainingToReduce > 0) {
+                throw ValidationException::withMessages(['items' => 'La reducción dejaría un comprobante rectificable sin importe. No se anularán pagos ni movimientos históricos; solicita una revisión de Gerencia.']);
+            }
+        }
+
+        if ($paymentRows->count() > 1 && ($data['distribution_confirmation'] ?? null) !== '1') {
+            throw ValidationException::withMessages(['distribution_confirmation' => 'Confirma la distribución exacta mostrada entre los pagos de caja del recibo.']);
+        }
+
+        $rectifications = array_values(array_filter($candidates, static fn (array $row): bool => $row['after_cents'] !== $row['before_cents']));
+        $initialAfterCents = $initialPayment === null ? 0 : MoneyAmount::toCents((string) $initialPayment->amount);
+        foreach ($candidates as $candidate) {
+            if ($initialPayment !== null && (int) $candidate['payment']->id === (int) $initialPayment->id) {
+                $initialAfterCents = $candidate['after_cents'];
+                break;
+            }
+        }
+
+        return [
+            'rectifications' => array_map(static fn (array $row): array => [
+                'payment' => $row['payment'],
+                'movement' => $row['movement'],
+                'payment_before_cents' => $row['before_cents'],
+                'payment_after_cents' => $row['after_cents'],
+                'movement_before_cents' => MoneyAmount::toCents((string) $row['movement']->amount),
+                'movement_after_cents' => $row['after_cents'],
+            ], $rectifications),
+            'delta_cents' => $newSubtotalCents - $currentSubtotalCents,
+            'advance_cents' => $advanceCents > 0 ? $initialAfterCents : 0,
+        ];
+    }
+
+    /** @return array{by_key: array<string, CashReceiptEdit>, correction_chains: array<int, array<int, array{edit_id: int, entry: array<string, mixed>}>>} */
+    private function validateReceiptEditHistory(
+        CashReceipt $receipt,
+        \Illuminate\Database\Eloquent\Collection $editHistory,
+        \Illuminate\Database\Eloquent\Collection $paymentRows,
+        \Illuminate\Support\Collection $movements,
+        string $error,
+    ): array {
+        $historyByKey = [];
+        $correctionChains = [];
+        $paymentsByKey = $paymentRows->keyBy('idempotency_key');
+        $paymentsById = $paymentRows->keyBy('id');
+        $previousSubtotalCents = null;
+        foreach ($editHistory as $edit) {
+            $beforeData = is_array($edit->before_data) ? $edit->before_data : [];
+            $afterData = is_array($edit->after_data) ? $edit->after_data : [];
+            $previousCents = MoneyAmount::toCents((string) $edit->previous_subtotal);
+            $newCents = MoneyAmount::toCents((string) $edit->new_subtotal);
+            if (($previousSubtotalCents !== null && $previousSubtotalCents !== $previousCents)
+                || $newCents - $previousCents !== MoneyAmount::signedCents((string) $edit->amount_delta)
+                || (isset($beforeData['subtotal']) && MoneyAmount::toCents((string) $beforeData['subtotal']) !== $previousCents)
+                || (isset($afterData['subtotal']) && MoneyAmount::toCents((string) $afterData['subtotal']) !== $newCents)) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+            $previousSubtotalCents = $newCents;
+            $historyByKey[$edit->idempotency_key] = $edit;
+
+            $additionalCents = MoneyAmount::toCents((string) $edit->additional_payment_amount);
+            if ($additionalCents > 0) {
+                $payment = $paymentsByKey->get($edit->idempotency_key);
+                $movement = $edit->cash_movement_id === null ? null : $movements->get((int) $edit->cash_movement_id);
+                if ($payment === null || $payment->payment_type !== 'edit_adjustment' || $movement === null
+                    || (int) $payment->cash_movement_id !== (int) $movement->id
+                    || ! isset($beforeData['paid_total'], $afterData['paid_total'])
+                    || MoneyAmount::toCents((string) ($beforeData['paid_total'] ?? '-1')) + $additionalCents
+                        !== MoneyAmount::toCents((string) ($afterData['paid_total'] ?? '-2'))) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+            } elseif ($edit->cash_movement_id !== null) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+
+            $correction = $afterData['financial_correction'] ?? null;
+            $correctionEntries = $this->financialCorrectionEntries($correction);
+            if ($correction !== null && $correctionEntries === []) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+            $correctionDeltaCents = 0;
+            foreach ($correctionEntries as $entry) {
+                if (! isset($entry['payment_id'], $entry['cash_movement_id'], $entry['payment_amount_before'], $entry['payment_amount_after'], $entry['movement_amount_before'], $entry['movement_amount_after'])
+                    || MoneyAmount::toCents((string) $entry['payment_amount_after']) !== MoneyAmount::toCents((string) $entry['movement_amount_after'])) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                $correctedPayment = $paymentsById->get((int) $entry['payment_id']);
+                if ($correctedPayment === null
+                    || ! in_array($correctedPayment->payment_type, ['initial', 'edit_adjustment'], true)
+                    || (int) $correctedPayment->cash_movement_id !== (int) $entry['cash_movement_id']) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                $correctionChains[(int) $correctedPayment->id][] = ['edit_id' => (int) $edit->id, 'entry' => $entry];
+                $entryDeltaCents = MoneyAmount::toCents((string) $entry['payment_amount_after'])
+                    - MoneyAmount::toCents((string) $entry['payment_amount_before']);
+                if (isset($entry['difference']) && MoneyAmount::signedCents((string) $entry['difference']) !== $entryDeltaCents) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
+                $correctionDeltaCents += $entryDeltaCents;
+            }
+            if ($correction !== null
+                && (! isset($correction['difference'])
+                    || MoneyAmount::signedCents((string) $correction['difference']) !== $correctionDeltaCents)) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+        }
+
+        if ($previousSubtotalCents !== null
+            && $previousSubtotalCents !== MoneyAmount::toCents((string) ($receipt->subtotal ?? $receipt->cancelled_total))) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+
+        return ['by_key' => $historyByKey, 'correction_chains' => $correctionChains];
+    }
+
+    private function historicalPaymentAmountCents(
+        CashReceiptPayment $payment,
+        CashMovement $movement,
+        CashReceiptEdit $originEdit,
+        \Illuminate\Database\Eloquent\Collection $paymentRows,
+        array $correctionChains,
+        string $error,
+    ): int {
+        $expectedPaymentCents = MoneyAmount::toCents((string) $originEdit->additional_payment_amount);
+        $expectedMovementCents = $expectedPaymentCents;
+        $correctionChain = $correctionChains[(int) $payment->id] ?? [];
+        foreach ($correctionChain as $correctionRow) {
+            if ($correctionRow['edit_id'] <= (int) $originEdit->id) {
+                continue;
+            }
+            $entry = $correctionRow['entry'];
+            if ((int) ($entry['cash_movement_id'] ?? 0) !== (int) $movement->id
+                || MoneyAmount::toCents((string) ($entry['payment_amount_before'] ?? '-1')) !== $expectedPaymentCents
+                || MoneyAmount::toCents((string) ($entry['movement_amount_before'] ?? '-1')) !== $expectedMovementCents) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+            $expectedPaymentCents = MoneyAmount::toCents((string) $entry['payment_amount_after']);
+            $expectedMovementCents = MoneyAmount::toCents((string) $entry['movement_amount_after']);
+        }
+        $originBeforeData = is_array($originEdit->before_data) ? $originEdit->before_data : [];
+        $historicalPriorPaidCents = 0;
+        foreach ($paymentRows as $priorPayment) {
+            if ((int) $priorPayment->payment_sequence >= (int) $payment->payment_sequence) {
+                continue;
+            }
+            $priorPaymentCents = MoneyAmount::toCents((string) $priorPayment->amount);
+            foreach ($correctionChains[(int) $priorPayment->id] ?? [] as $priorCorrection) {
+                if ($priorCorrection['edit_id'] <= (int) $originEdit->id) {
+                    continue;
+                }
+                $entry = $priorCorrection['entry'];
+                $priorPaymentCents += MoneyAmount::toCents((string) $entry['payment_amount_before'])
+                    - MoneyAmount::toCents((string) $entry['payment_amount_after']);
+            }
+            $historicalPriorPaidCents += $priorPaymentCents;
+        }
+        if (! isset($originBeforeData['paid_total'])
+            || MoneyAmount::toCents((string) $originBeforeData['paid_total']) !== $historicalPriorPaidCents) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+        if ($expectedPaymentCents !== MoneyAmount::toCents((string) $payment->amount)
+            || $expectedMovementCents !== MoneyAmount::toCents((string) $movement->amount)) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+
+        return $expectedPaymentCents;
+    }
+
+    private function validatePaymentCorrectionChain(
+        CashReceiptPayment $payment,
+        CashMovement $movement,
+        array $correctionChain,
+        string $error,
+    ): void {
+        $expectedPaymentCents = null;
+        $expectedMovementCents = null;
+        foreach ($correctionChain as $correctionRow) {
+            $entry = $correctionRow['entry'];
+            $paymentBeforeCents = MoneyAmount::toCents((string) $entry['payment_amount_before']);
+            $movementBeforeCents = MoneyAmount::toCents((string) $entry['movement_amount_before']);
+            if ((int) $entry['cash_movement_id'] !== (int) $movement->id
+                || ($expectedPaymentCents !== null && $paymentBeforeCents !== $expectedPaymentCents)
+                || ($expectedMovementCents !== null && $movementBeforeCents !== $expectedMovementCents)) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+            $expectedPaymentCents = MoneyAmount::toCents((string) $entry['payment_amount_after']);
+            $expectedMovementCents = MoneyAmount::toCents((string) $entry['movement_amount_after']);
+        }
+        if ($expectedPaymentCents !== null
+            && ($expectedPaymentCents !== MoneyAmount::toCents((string) $payment->amount)
+                || $expectedMovementCents !== MoneyAmount::toCents((string) $movement->amount))) {
+            throw ValidationException::withMessages(['items' => $error]);
+        }
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function financialCorrectionEntries(mixed $correction): array
+    {
+        if (! is_array($correction)) {
+            return [];
+        }
+        if (isset($correction['rectified_payments']) && is_array($correction['rectified_payments'])) {
+            return array_values($correction['rectified_payments']);
+        }
+        if (isset($correction['payment_id'])) {
+            return [$correction];
+        }
+
+        return [];
     }
 
     /** @return array<string, mixed> */
