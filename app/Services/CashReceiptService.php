@@ -497,7 +497,8 @@ class CashReceiptService
             throw ValidationException::withMessages(['items' => 'La corrección económica solo se permite cuando el recibo está completamente pagado y el total coincide con la suma de sus pagos. Las deudas reales deben conservarse.']);
         }
 
-        $candidates = [];
+        $initialCandidate = null;
+        $historicalEditCandidates = [];
         $protectedCents = 0;
         $initialPayment = null;
         foreach ($paymentRows as $payment) {
@@ -539,7 +540,7 @@ class CashReceiptService
                 if ($paymentCents === 0 && $initialCorrectionChain === []) {
                     throw ValidationException::withMessages(['items' => $error]);
                 }
-                $candidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
+                $initialCandidate = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
                 continue;
             }
 
@@ -557,7 +558,7 @@ class CashReceiptService
                     throw ValidationException::withMessages(['items' => $error]);
                 }
                 $this->historicalPaymentAmountCents($payment, $movement, $originEdit, $paymentRows, $correctionChains, $error);
-                $candidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
+                $historicalEditCandidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => 0];
                 continue;
             }
 
@@ -585,51 +586,33 @@ class CashReceiptService
             || ($advanceCents > 0 && ($initialPayment === null || $advanceCents !== MoneyAmount::toCents((string) $initialPayment->amount)))) {
             throw ValidationException::withMessages(['items' => $error]);
         }
-        if ($candidates === []) {
+        if ($initialCandidate === null) {
             throw ValidationException::withMessages(['items' => 'Los pagos reales de Gerencia o los abonos protegidos no se modifican desde Editar recibo. No existe un pago de caja rectificable para aplicar este cambio.']);
         }
 
-        $candidateCents = array_sum(array_column($candidates, 'before_cents'));
-        if ($candidateCents + $protectedCents !== $paidCents) {
+        $rectifiableCents = $initialCandidate['before_cents']
+            + array_sum(array_column($historicalEditCandidates, 'before_cents'));
+        if ($rectifiableCents + $protectedCents !== $paidCents) {
             throw ValidationException::withMessages(['items' => $error]);
         }
-        $targetCandidateCents = $newSubtotalCents - $protectedCents;
-        if ($targetCandidateCents < 0) {
+        $targetInitialCents = $newSubtotalCents - $protectedCents;
+        if ($targetInitialCents < 0) {
             throw ValidationException::withMessages(['items' => 'El total corregido no puede ser menor que los pagos reales protegidos.']);
         }
 
-        $deltaCents = $targetCandidateCents - $candidateCents;
-        if ($deltaCents > 0) {
-            $lastIndex = count($candidates) - 1;
-            if ($deltaCents > MoneyAmount::MAX_CENTS - $candidates[$lastIndex]['after_cents']) {
-                throw ValidationException::withMessages(['items' => 'El importe corregido supera el límite permitido para un pago rectificable.']);
-            }
-            $candidates[$lastIndex]['after_cents'] += $deltaCents;
-        } elseif ($deltaCents < 0) {
-            $remainingToReduce = -$deltaCents;
-            for ($index = count($candidates) - 1; $index >= 0 && $remainingToReduce > 0; $index--) {
-                $reducible = $candidates[$index]['after_cents'];
-                $reduction = min($remainingToReduce, $reducible);
-                $candidates[$index]['after_cents'] -= $reduction;
-                $remainingToReduce -= $reduction;
-            }
-            if ($remainingToReduce > 0) {
-                throw ValidationException::withMessages(['items' => 'No se pudo distribuir toda la reducción entre los pagos de caja rectificables. Los pagos protegidos permanecen intactos.']);
-            }
+        if ($targetInitialCents > MoneyAmount::MAX_CENTS) {
+            throw ValidationException::withMessages(['items' => 'El importe corregido supera el límite permitido para el pago inicial.']);
         }
+        $initialCandidate['after_cents'] = $targetInitialCents;
 
         if ($paymentRows->count() > 1 && ($data['distribution_confirmation'] ?? null) !== '1') {
             throw ValidationException::withMessages(['distribution_confirmation' => 'Confirma la distribución exacta mostrada entre los pagos de caja del recibo.']);
         }
 
-        $rectifications = array_values(array_filter($candidates, static fn (array $row): bool => $row['after_cents'] !== $row['before_cents']));
-        $initialAfterCents = $initialPayment === null ? 0 : MoneyAmount::toCents((string) $initialPayment->amount);
-        foreach ($candidates as $candidate) {
-            if ($initialPayment !== null && (int) $candidate['payment']->id === (int) $initialPayment->id) {
-                $initialAfterCents = $candidate['after_cents'];
-                break;
-            }
-        }
+        $rectifications = array_values(array_filter(
+            [$initialCandidate, ...$historicalEditCandidates],
+            static fn (array $row): bool => $row['after_cents'] !== $row['before_cents'],
+        ));
 
         return [
             'rectifications' => array_map(static fn (array $row): array => [
@@ -641,7 +624,7 @@ class CashReceiptService
                 'movement_after_cents' => $row['after_cents'],
             ], $rectifications),
             'delta_cents' => $newSubtotalCents - $currentSubtotalCents,
-            'advance_cents' => $advanceCents > 0 ? $initialAfterCents : 0,
+            'advance_cents' => $advanceCents > 0 ? $targetInitialCents : 0,
         ];
     }
 

@@ -78,7 +78,7 @@ class CashReceiptController extends Controller
             'type' => $payment->payment_type,
             'label' => match ($payment->payment_type) {
                 'initial' => 'Pago inicial',
-                'edit_adjustment' => 'Pago adicional de una edición anterior',
+                'edit_adjustment' => 'Registro histórico de caja',
                 'installment' => 'Abono posterior protegido',
                 'management' => 'Pago directo de Gerencia protegido',
                 default => 'Otro pago protegido',

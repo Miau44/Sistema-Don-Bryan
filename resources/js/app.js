@@ -246,42 +246,29 @@ const updateCashReceiptPreview = (form) => {
             label: String(payment.label ?? 'Pago'),
             cents: BigInt(/^\d+$/.test(String(payment.amount_cents ?? '')) ? payment.amount_cents : '0'),
         })) : [];
-        const rectifiable = paymentRows.filter((payment) => ['initial', 'edit_adjustment'].includes(payment.type));
+        const initialPayment = paymentRows.find((payment) => payment.type === 'initial');
+        const historicalAdjustments = paymentRows.filter((payment) => payment.type === 'edit_adjustment');
         const protectedCents = paymentRows.filter((payment) => !['initial', 'edit_adjustment'].includes(payment.type))
             .reduce((sum, payment) => sum + payment.cents, 0n);
-        const proposed = new Map(rectifiable.map((payment) => [payment.id, payment.cents]));
-        const targetRectifiable = finalSubtotalCents - protectedCents;
-        const currentRectifiable = rectifiable.reduce((sum, payment) => sum + payment.cents, 0n);
+        const proposed = new Map();
+        historicalAdjustments.forEach((payment) => proposed.set(payment.id, 0n));
+        if (initialPayment) proposed.set(initialPayment.id, finalSubtotalCents - protectedCents);
         let distributionMessage = '';
-        if (targetRectifiable < 0n && correctionDeltaCents !== 0n) {
+        if (finalSubtotalCents - protectedCents < 0n && correctionDeltaCents !== 0n) {
             distributionMessage = 'El total corregido queda por debajo de los pagos protegidos.';
-        } else if (rectifiable.length === 0 && targetRectifiable > 0n && correctionDeltaCents !== 0n) {
-            distributionMessage = 'No hay un pago rectificable que cubra la diferencia.';
-        } else {
-            let remainingDelta = targetRectifiable - currentRectifiable;
-            if (remainingDelta > 0n && rectifiable.length > 0) {
-                const last = rectifiable[rectifiable.length - 1];
-                proposed.set(last.id, proposed.get(last.id) + remainingDelta);
-            } else if (remainingDelta < 0n) {
-                remainingDelta = -remainingDelta;
-                for (let index = rectifiable.length - 1; index >= 0 && remainingDelta > 0n; index -= 1) {
-                    const payment = rectifiable[index];
-                    const reducible = proposed.get(payment.id);
-                    const reduction = remainingDelta < reducible ? remainingDelta : reducible;
-                    proposed.set(payment.id, proposed.get(payment.id) - reduction);
-                    remainingDelta -= reduction;
-                }
-                if (remainingDelta > 0n) distributionMessage = 'No se pudo distribuir toda la reducción entre los pagos rectificables.';
-            }
+        } else if (!initialPayment && correctionDeltaCents !== 0n) {
+            distributionMessage = 'No existe un egreso inicial de compra para rectificar con seguridad.';
         }
 
         if (distributionRows) {
             distributionRows.replaceChildren();
             paymentRows.forEach((payment) => {
                 const row = document.createElement('tr');
-                const isRectifiable = proposed.has(payment.id);
+                const isHistoricalAdjustment = payment.type === 'edit_adjustment';
+                const isRectifiable = proposed.has(payment.id) && !isHistoricalAdjustment;
                 const amountAfter = proposed.get(payment.id) ?? payment.cents;
-                [payment.label, formatCents(payment.cents), formatCents(amountAfter), isRectifiable ? 'Rectificable' : 'Protegido'].forEach((value) => {
+                const status = isHistoricalAdjustment ? 'Se conserva en historial a Bs 0' : isRectifiable ? 'Rectificable' : 'Protegido';
+                [payment.label, formatCents(payment.cents), formatCents(amountAfter), status].forEach((value) => {
                     const cell = document.createElement('td');
                     cell.textContent = value;
                     row.append(cell);
