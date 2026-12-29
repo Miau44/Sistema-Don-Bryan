@@ -26,6 +26,7 @@
         @if($editing ?? false) @method('PUT') @endif
         <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
         <script type="application/json" data-initial-items>@json($items)</script>
+        @if($editing ?? false)<script type="application/json" data-receipt-distribution>@json($distributionPayments ?? [])</script>@endif
         @foreach(['cash_receipt', 'cash_session', 'amount'] as $errorField)
             @error($errorField)<p class="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">{{ $message }}</p>@enderror
         @endforeach
@@ -131,13 +132,29 @@
         @if($editing ?? false)
             <section class="rounded-xl border border-amber-200 bg-amber-50 p-4" data-financial-confirmation hidden>
                 <h2 class="text-lg font-semibold text-amber-950">Confirmar corrección del importe</h2>
-                <p class="mt-2 text-sm text-amber-950">El importe corregido debe coincidir con el dinero que realmente se entregó al cliente. El sistema rectificará el pago inicial y su egreso original; no registrará una entrega nueva.</p>
+                <p class="mt-2 text-sm text-amber-950">El importe corregido debe coincidir con todo el dinero que realmente se entregó al cliente. Se rectificarán los pagos de caja y sus egresos originales que correspondan; no se registrarán entregas nuevas.</p>
                 <label class="mt-3 flex items-start gap-3 text-sm font-medium text-amber-950">
                     <input class="mt-1" type="checkbox" name="financial_confirmation" value="1" data-financial-confirmation-checkbox @checked(old('financial_confirmation') === '1')>
                     <span>Confirmo que el importe corregido corresponde al dinero realmente entregado al cliente.</span>
                 </label>
                 @error('financial_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
-                <p class="mt-3 text-sm text-amber-950">La rectificación económica automática solo se permite si este recibo tiene un único pago inicial de caja, está completamente pagado y sus registros originales coinciden. Los pagos múltiples, anticipos, abonos posteriores, pagos directos de Gerencia o datos históricos inconsistentes requieren revisión de Gerencia.</p>
+                <div class="mt-4 rounded-lg border border-amber-300 bg-white p-3" data-payment-distribution hidden>
+                    <h3 class="font-semibold text-amber-950">Distribución de pagos de caja</h3>
+                    <p class="mt-1 text-sm text-amber-900">Revisa cuánto queda en cada comprobante después de corregir. Los abonos posteriores y los pagos directos de Gerencia se conservan sin cambios.</p>
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="report-table min-w-full text-sm">
+                            <thead><tr><th>Pago</th><th>Importe actual</th><th>Importe corregido</th><th>Estado</th></tr></thead>
+                            <tbody data-payment-distribution-rows></tbody>
+                        </table>
+                    </div>
+                    <label class="mt-3 flex items-start gap-3 text-sm font-medium text-amber-950" data-distribution-confirmation-label hidden>
+                        <input class="mt-1" type="checkbox" name="distribution_confirmation" value="1" data-distribution-confirmation-checkbox @checked(old('distribution_confirmation') === '1')>
+                        <span>Confirmo esta distribución de importes entre los pagos y egresos originales mostrados.</span>
+                    </label>
+                    @error('distribution_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
+                    <p class="mt-2 text-sm font-semibold text-rose-800" data-distribution-error role="alert" hidden></p>
+                </div>
+                <p class="mt-3 text-sm text-amber-950">Solo se rectifican pagos de caja que coincidan con su egreso y con el historial. Abonos posteriores y pagos de Gerencia quedan protegidos; si el recibo tiene una deuda real, registros inconsistentes o un importe que no cabe en los comprobantes existentes, la corrección económica se bloquea para revisión.</p>
             </section>
         @else
             <fieldset class="field-label cash-receipt-payment">

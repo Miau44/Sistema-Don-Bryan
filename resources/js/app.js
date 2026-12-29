@@ -227,7 +227,75 @@ const updateCashReceiptPreview = (form) => {
         const projectedBalancePreview = form.querySelector('[data-cash-correction-balance]');
         const confirmationSection = form.querySelector('[data-financial-confirmation]');
         const confirmationCheckbox = form.querySelector('[data-financial-confirmation-checkbox]');
+        const distributionSection = form.querySelector('[data-payment-distribution]');
+        const distributionRows = form.querySelector('[data-payment-distribution-rows]');
+        const distributionLabel = form.querySelector('[data-distribution-confirmation-label]');
+        const distributionCheckbox = form.querySelector('[data-distribution-confirmation-checkbox]');
+        const distributionError = form.querySelector('[data-distribution-error]');
         const availableCents = BigInt(form.dataset.cashAvailableCents || '0');
+
+        let savedPayments = [];
+        try {
+            savedPayments = JSON.parse(form.querySelector('[data-receipt-distribution]')?.textContent ?? '[]');
+        } catch (_) {
+            savedPayments = [];
+        }
+        const paymentRows = Array.isArray(savedPayments) ? savedPayments.map((payment) => ({
+            id: String(payment.id ?? ''),
+            type: String(payment.type ?? ''),
+            label: String(payment.label ?? 'Pago'),
+            cents: BigInt(/^\d+$/.test(String(payment.amount_cents ?? '')) ? payment.amount_cents : '0'),
+        })) : [];
+        const rectifiable = paymentRows.filter((payment) => ['initial', 'edit_adjustment'].includes(payment.type));
+        const protectedCents = paymentRows.filter((payment) => !['initial', 'edit_adjustment'].includes(payment.type))
+            .reduce((sum, payment) => sum + payment.cents, 0n);
+        const proposed = new Map(rectifiable.map((payment) => [payment.id, payment.cents]));
+        const targetRectifiable = finalSubtotalCents - protectedCents;
+        const currentRectifiable = rectifiable.reduce((sum, payment) => sum + payment.cents, 0n);
+        let distributionMessage = '';
+        if (rectifiable.length === 0 && correctionDeltaCents !== 0n) {
+            distributionMessage = 'No hay un pago de caja rectificable. Los pagos protegidos se conservarán sin cambios.';
+        } else if (targetRectifiable < BigInt(rectifiable.length) * 100n && correctionDeltaCents !== 0n) {
+            distributionMessage = 'El importe no alcanza para conservar al menos Bs 1 en cada comprobante rectificable.';
+        } else {
+            let remainingDelta = targetRectifiable - currentRectifiable;
+            if (remainingDelta > 0n && rectifiable.length > 0) {
+                const last = rectifiable[rectifiable.length - 1];
+                proposed.set(last.id, proposed.get(last.id) + remainingDelta);
+            } else if (remainingDelta < 0n) {
+                remainingDelta = -remainingDelta;
+                for (let index = rectifiable.length - 1; index >= 0 && remainingDelta > 0n; index -= 1) {
+                    const payment = rectifiable[index];
+                    const reducible = proposed.get(payment.id) - 100n;
+                    const reduction = remainingDelta < reducible ? remainingDelta : reducible;
+                    proposed.set(payment.id, proposed.get(payment.id) - reduction);
+                    remainingDelta -= reduction;
+                }
+                if (remainingDelta > 0n) distributionMessage = 'La reducción dejaría un comprobante rectificable sin importe.';
+            }
+        }
+
+        if (distributionRows) {
+            distributionRows.replaceChildren();
+            paymentRows.forEach((payment) => {
+                const row = document.createElement('tr');
+                const isRectifiable = proposed.has(payment.id);
+                const amountAfter = proposed.get(payment.id) ?? payment.cents;
+                [payment.label, formatCents(payment.cents), formatCents(amountAfter), isRectifiable ? 'Rectificable' : 'Protegido'].forEach((value) => {
+                    const cell = document.createElement('td');
+                    cell.textContent = value;
+                    row.append(cell);
+                });
+                distributionRows.append(row);
+            });
+        }
+        const requiresDistributionConfirmation = correctionDeltaCents !== 0n && paymentRows.length > 1;
+        const planSignature = `${finalSubtotalCents}:${paymentRows.map((payment) => `${payment.id}=${proposed.get(payment.id) ?? payment.cents}`).join(',')}`;
+        if (form.dataset.lastDistributionPlan !== undefined && form.dataset.lastDistributionPlan !== planSignature) {
+            if (confirmationCheckbox) confirmationCheckbox.checked = false;
+            if (distributionCheckbox) distributionCheckbox.checked = false;
+        }
+        form.dataset.lastDistributionPlan = planSignature;
 
         if (deltaPreview) deltaPreview.textContent = `${correctionDeltaCents > 0n ? '+' : ''}${formatCents(correctionDeltaCents)}`;
         if (effectPreview) {
@@ -242,6 +310,16 @@ const updateCashReceiptPreview = (form) => {
         if (confirmationCheckbox) {
             confirmationCheckbox.required = correctionDeltaCents !== 0n;
             if (correctionDeltaCents === 0n) confirmationCheckbox.checked = false;
+        }
+        if (distributionSection) distributionSection.hidden = correctionDeltaCents === 0n || paymentRows.length <= 1;
+        if (distributionLabel) distributionLabel.hidden = !requiresDistributionConfirmation;
+        if (distributionCheckbox) {
+            distributionCheckbox.required = requiresDistributionConfirmation;
+            if (!requiresDistributionConfirmation) distributionCheckbox.checked = false;
+        }
+        if (distributionError) {
+            distributionError.hidden = distributionMessage === '' || correctionDeltaCents === 0n;
+            distributionError.textContent = distributionMessage;
         }
 
         return;
