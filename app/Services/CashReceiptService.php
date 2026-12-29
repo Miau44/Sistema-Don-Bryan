@@ -503,7 +503,10 @@ class CashReceiptService
         foreach ($paymentRows as $payment) {
             $paymentCents = MoneyAmount::toCents((string) $payment->amount);
             $movement = $payment->cash_movement_id === null ? null : $movements->get((int) $payment->cash_movement_id);
-            if ($paymentCents <= 0) {
+            if ($paymentCents < 0) {
+                throw ValidationException::withMessages(['items' => $error]);
+            }
+            if ($paymentCents === 0 && ! in_array($payment->payment_type, ['initial', 'edit_adjustment'], true)) {
                 throw ValidationException::withMessages(['items' => $error]);
             }
 
@@ -531,7 +534,11 @@ class CashReceiptService
                     throw ValidationException::withMessages(['items' => $error]);
                 }
                 $initialPayment = $payment;
-                $this->validatePaymentCorrectionChain($payment, $movement, $correctionChains[(int) $payment->id] ?? [], $error);
+                $initialCorrectionChain = $correctionChains[(int) $payment->id] ?? [];
+                $this->validatePaymentCorrectionChain($payment, $movement, $initialCorrectionChain, $error);
+                if ($paymentCents === 0 && $initialCorrectionChain === []) {
+                    throw ValidationException::withMessages(['items' => $error]);
+                }
                 $candidates[] = ['payment' => $payment, 'movement' => $movement, 'before_cents' => $paymentCents, 'after_cents' => $paymentCents];
                 continue;
             }
@@ -587,9 +594,8 @@ class CashReceiptService
             throw ValidationException::withMessages(['items' => $error]);
         }
         $targetCandidateCents = $newSubtotalCents - $protectedCents;
-        $minimumCandidateTotalCents = count($candidates) * 100;
-        if ($targetCandidateCents < $minimumCandidateTotalCents) {
-            throw ValidationException::withMessages(['items' => 'El total corregido no alcanza para conservar al menos Bs 1 en cada comprobante rectificable. No se anularán pagos ni movimientos históricos; solicita una revisión de Gerencia.']);
+        if ($targetCandidateCents < 0) {
+            throw ValidationException::withMessages(['items' => 'El total corregido no puede ser menor que los pagos reales protegidos.']);
         }
 
         $deltaCents = $targetCandidateCents - $candidateCents;
@@ -602,13 +608,13 @@ class CashReceiptService
         } elseif ($deltaCents < 0) {
             $remainingToReduce = -$deltaCents;
             for ($index = count($candidates) - 1; $index >= 0 && $remainingToReduce > 0; $index--) {
-                $reducible = $candidates[$index]['after_cents'] - 100;
+                $reducible = $candidates[$index]['after_cents'];
                 $reduction = min($remainingToReduce, $reducible);
                 $candidates[$index]['after_cents'] -= $reduction;
                 $remainingToReduce -= $reduction;
             }
             if ($remainingToReduce > 0) {
-                throw ValidationException::withMessages(['items' => 'La reducción dejaría un comprobante rectificable sin importe. No se anularán pagos ni movimientos históricos; solicita una revisión de Gerencia.']);
+                throw ValidationException::withMessages(['items' => 'No se pudo distribuir toda la reducción entre los pagos de caja rectificables. Los pagos protegidos permanecen intactos.']);
             }
         }
 
@@ -794,9 +800,10 @@ class CashReceiptService
             $expectedPaymentCents = MoneyAmount::toCents((string) $entry['payment_amount_after']);
             $expectedMovementCents = MoneyAmount::toCents((string) $entry['movement_amount_after']);
         }
-        if ($expectedPaymentCents !== null
-            && ($expectedPaymentCents !== MoneyAmount::toCents((string) $payment->amount)
-                || $expectedMovementCents !== MoneyAmount::toCents((string) $movement->amount))) {
+        if (($expectedPaymentCents === null && MoneyAmount::toCents((string) $payment->amount) === 0)
+            || ($expectedPaymentCents !== null
+                && ($expectedPaymentCents !== MoneyAmount::toCents((string) $payment->amount)
+                    || $expectedMovementCents !== MoneyAmount::toCents((string) $movement->amount)))) {
             throw ValidationException::withMessages(['items' => $error]);
         }
     }
