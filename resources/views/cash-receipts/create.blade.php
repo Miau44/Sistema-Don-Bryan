@@ -154,7 +154,7 @@
                     @error('distribution_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
                     <p class="mt-2 text-sm font-semibold text-rose-800" data-distribution-error role="alert" hidden></p>
                 </div>
-                <p class="mt-3 text-sm text-amber-950">Solo se rectifican pagos de caja que coincidan con su egreso y con el historial. Abonos posteriores y pagos de Gerencia quedan protegidos; si el recibo tiene una deuda real, registros inconsistentes o un importe que no cabe en los comprobantes existentes, la corrección económica se bloquea para revisión.</p>
+                <p class="mt-3 text-sm text-amber-950">Solo se rectifican pagos de caja que coincidan con su egreso y con el historial. Abonos posteriores y pagos de Gerencia quedan protegidos. Una fila histórica que quede en Bs 0 conserva su comprobante y su movimiento original; no se elimina ni se crea otro movimiento.</p>
             </section>
         @else
             <fieldset class="field-label cash-receipt-payment">

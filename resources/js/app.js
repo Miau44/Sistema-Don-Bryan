@@ -253,10 +253,10 @@ const updateCashReceiptPreview = (form) => {
         const targetRectifiable = finalSubtotalCents - protectedCents;
         const currentRectifiable = rectifiable.reduce((sum, payment) => sum + payment.cents, 0n);
         let distributionMessage = '';
-        if (rectifiable.length === 0 && correctionDeltaCents !== 0n) {
-            distributionMessage = 'No hay un pago de caja rectificable. Los pagos protegidos se conservarán sin cambios.';
-        } else if (targetRectifiable < BigInt(rectifiable.length) * 100n && correctionDeltaCents !== 0n) {
-            distributionMessage = 'El importe no alcanza para conservar al menos Bs 1 en cada comprobante rectificable.';
+        if (targetRectifiable < 0n && correctionDeltaCents !== 0n) {
+            distributionMessage = 'El total corregido queda por debajo de los pagos protegidos.';
+        } else if (rectifiable.length === 0 && targetRectifiable > 0n && correctionDeltaCents !== 0n) {
+            distributionMessage = 'No hay un pago rectificable que cubra la diferencia.';
         } else {
             let remainingDelta = targetRectifiable - currentRectifiable;
             if (remainingDelta > 0n && rectifiable.length > 0) {
@@ -266,12 +266,12 @@ const updateCashReceiptPreview = (form) => {
                 remainingDelta = -remainingDelta;
                 for (let index = rectifiable.length - 1; index >= 0 && remainingDelta > 0n; index -= 1) {
                     const payment = rectifiable[index];
-                    const reducible = proposed.get(payment.id) - 100n;
+                    const reducible = proposed.get(payment.id);
                     const reduction = remainingDelta < reducible ? remainingDelta : reducible;
                     proposed.set(payment.id, proposed.get(payment.id) - reduction);
                     remainingDelta -= reduction;
                 }
-                if (remainingDelta > 0n) distributionMessage = 'La reducción dejaría un comprobante rectificable sin importe.';
+                if (remainingDelta > 0n) distributionMessage = 'No se pudo distribuir toda la reducción entre los pagos rectificables.';
             }
         }
 
