@@ -1011,6 +1011,36 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('1000.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
     }
 
+    public function test_legacy_payment_rectification_rolls_back_receipt_payment_and_movement_when_audit_fails(): void
+    {
+        [$worker, $session] = $this->openSession('10000.00');
+        $receipt = $this->receipt($session, $worker, ['price_per_gram' => '5000']);
+        $this->addLegacyEditPayment($receipt, $session, $worker, '6000', '1000');
+        $paymentsBefore = $receipt->payments()->pluck('amount', 'id')->all();
+        $movementsBefore = $session->movements()->pluck('amount', 'id')->all();
+        $editsBefore = $receipt->edits()->count();
+        $audit = \Mockery::mock(AuditLogger::class);
+        $audit->shouldReceive('record')->once()->andThrow(new \RuntimeException('Audit unavailable'));
+        app()->instance(AuditLogger::class, $audit);
+
+        try {
+            app(CashReceiptService::class)->edit($receipt, $session, $worker, $this->editData($receipt, [
+                'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '5500']],
+                'distribution_confirmation' => '1',
+            ]));
+            $this->fail('El fallo de auditoría debe revertir toda la rectificación histórica.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Audit unavailable', $exception->getMessage());
+        }
+
+        $this->assertSame('6000.00', $receipt->fresh()->subtotal);
+        $this->assertSame('6000.00', $receipt->fresh()->cancelled_total);
+        $this->assertSame($paymentsBefore, $receipt->payments()->pluck('amount', 'id')->all());
+        $this->assertSame($movementsBefore, $session->movements()->pluck('amount', 'id')->all());
+        $this->assertSame($editsBefore, $receipt->edits()->count());
+        $this->assertSame('4000.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+    }
+
     public function test_receipt_edit_protects_direct_management_payment_during_historical_correction(): void
     {
         [$worker, $session] = $this->openSession('1000.00');
