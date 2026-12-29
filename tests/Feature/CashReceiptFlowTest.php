@@ -703,8 +703,8 @@ class CashReceiptFlowTest extends TestCase
         $pdfViewData['isPdf'] = true;
         $pdfViewData['receipt_edits'] = app(CashReportService::class)->receiptEditsForSession($session);
         $pdfHtml = view('cash-sessions.pdf', $pdfViewData)->render();
-        $this->assertStringContainsString('Pago inicial: Bs 5.000', $pdfHtml);
-        $this->assertStringContainsString('Egreso original rectificado: Bs 5.000', $pdfHtml);
+        $this->assertStringNotContainsString('Pago adicional / movimiento', $pdfHtml);
+        $this->assertStringNotContainsString('Egreso original rectificado', $pdfHtml);
         $excelDownload = $this->get(route('cash-sessions.excel', $session))->assertOk()->assertDownload();
         $excelPath = tempnam(sys_get_temp_dir(), 'cash-receipt-correction-');
         try {
@@ -917,7 +917,7 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame('Pagado', $receipt->payment_status);
         $this->assertSame($paymentIds, $payments->pluck('id')->all());
         $this->assertSame($movementIds, $payments->pluck('cash_movement_id')->all());
-        $this->assertSame(['5000.00', '1000.00', '300.00'], $payments->pluck('amount')->all());
+        $this->assertSame(['6300.00', '0.00', '0.00'], $payments->pluck('amount')->all());
         foreach ($payments as $payment) {
             $this->assertSame($payment->amount, $payment->cashMovement->amount);
         }
@@ -926,11 +926,11 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(3, $session->movements()->count());
         $this->assertSame('13700.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
         $lastCorrection = $receipt->edits()->firstOrFail()->after_data['financial_correction'];
-        $this->assertSame([(int) $payments[2]->id], array_column($lastCorrection['rectified_payments'], 'payment_id'));
-        $this->assertSame([(int) $payments[2]->cash_movement_id], array_column($lastCorrection['rectified_payments'], 'cash_movement_id'));
-        $this->assertSame('1200.00', $lastCorrection['rectified_payments'][0]['payment_amount_before']);
-        $this->assertSame('300.00', $lastCorrection['rectified_payments'][0]['payment_amount_after']);
-        $this->assertSame(3, AuditLog::query()->where('action', 'movimiento_caja_rectificado')->count());
+        $this->assertSame([(int) $payments[0]->id], array_column($lastCorrection['rectified_payments'], 'payment_id'));
+        $this->assertSame([(int) $payments[0]->cash_movement_id], array_column($lastCorrection['rectified_payments'], 'cash_movement_id'));
+        $this->assertSame('7200.00', $lastCorrection['rectified_payments'][0]['payment_amount_before']);
+        $this->assertSame('6300.00', $lastCorrection['rectified_payments'][0]['payment_amount_after']);
+        $this->assertSame(5, AuditLog::query()->where('action', 'movimiento_caja_rectificado')->count());
 
         $report = app(CashReportService::class)->forSession($session);
         $this->assertSame('6300.00', $report['receipt_totals']['purchase_value']);
@@ -941,7 +941,8 @@ class CashReceiptFlowTest extends TestCase
             'isPdf' => true,
             'receipt_edits' => app(CashReportService::class)->receiptEditsForSession($session),
         ])->render();
-        $this->assertStringContainsString('Pago adicional', $pdfHtml);
+        $this->assertStringNotContainsString('Pago adicional / movimiento', $pdfHtml);
+        $this->assertStringNotContainsString('Pago adicional por edición de recibo', $pdfHtml);
         $this->get(route('cash-sessions.pdf', $session))->assertOk()->assertSee('%PDF', false);
         $excelDownload = $this->get(route('cash-sessions.excel', $session))->assertOk()->assertDownload();
         $excelPath = tempnam(sys_get_temp_dir(), 'legacy-receipt-correction-');
@@ -983,8 +984,8 @@ class CashReceiptFlowTest extends TestCase
         $payments = $receipt->payments()->orderBy('payment_sequence')->get();
         $this->assertSame('80.00', $receipt->subtotal);
         $this->assertSame('80.00', $receipt->paid_amount);
-        $this->assertSame('30.00', $receipt->advance_amount);
-        $this->assertSame(['30.00', '50.00'], $payments->pluck('amount')->all());
+        $this->assertSame('80.00', $receipt->advance_amount);
+        $this->assertSame(['80.00', '0.00'], $payments->pluck('amount')->all());
         $this->assertSame($payments->pluck('amount')->all(), $payments->map(fn ($payment) => $payment->cashMovement->amount)->all());
         $this->assertSame(3, $receipt->edits()->count());
     }
@@ -1094,7 +1095,13 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame($movementIds, $payments->pluck('cash_movement_id')->all());
         $this->assertSame($payments->pluck('amount')->all(), $payments->map(fn ($payment) => $payment->cashMovement->amount)->all());
         $this->assertSame(2, $session->movements()->count());
+        $report = app(CashReportService::class)->forSession($session);
+        $this->assertNotContains('MOV-'.str_pad((string) $payments->last()->cash_movement_id, 8, '0', STR_PAD_LEFT), array_column($report['movement_history'], 'code'));
+        $this->actingAs($worker)->get(route('cash-receipts.show', [$session, $receipt]))
+            ->assertOk()->assertDontSee('Pago histórico de caja');
         $zeroPayment = $payments->last();
+        $this->get(route('cash-sessions.movements.show', [$session, $zeroPayment->cashMovement]))
+            ->assertOk()->assertSee('Egreso histórico asociado a recibo')->assertDontSee('Pago adicional');
         $this->actingAs($worker)->get(route('cash-receipts.payments.print', [$session, $receipt, $zeroPayment]))
             ->assertOk()->assertSee('Pagado ahora:')->assertSee('Bs 0');
 
@@ -1105,7 +1112,7 @@ class CashReceiptFlowTest extends TestCase
         $paymentsAfterRecovery = $receipt->payments()->orderBy('payment_sequence')->get();
         $this->assertSame('3.00', $receipt->fresh()->subtotal);
         $this->assertSame('0.00', $receipt->fresh()->remaining_amount);
-        $this->assertSame(['2.00', '1.00'], $paymentsAfterRecovery->pluck('amount')->all());
+        $this->assertSame(['3.00', '0.00'], $paymentsAfterRecovery->pluck('amount')->all());
         $this->assertSame($paymentIds, $paymentsAfterRecovery->pluck('id')->all());
         $this->assertSame($movementIds, $paymentsAfterRecovery->pluck('cash_movement_id')->all());
         $this->assertSame($paymentsAfterRecovery->pluck('amount')->all(), $paymentsAfterRecovery->map(fn ($payment) => $payment->cashMovement->amount)->all());
