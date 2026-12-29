@@ -1161,6 +1161,157 @@ class CashReceiptFlowTest extends TestCase
         $this->assertSame(2, $receipt->edits()->count());
     }
 
+    public function test_receipt_without_initial_payment_can_correct_same_session_installment_up_and_down(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'price_per_gram' => '100',
+            'payment_option' => 'none',
+        ]);
+        $payment = app(CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $worker, '100', (string) Str::uuid());
+        $movement = $payment->cashMovement;
+        $paymentId = $payment->id;
+        $movementId = $movement->id;
+
+        $this->get(route('cash-receipts.edit', [$session, $receipt]))->assertOk()
+            ->assertSee('data-receipt-distribution', false)
+            ->assertSee('Abono de caja rectificable')
+            ->assertSee('rectifiable', false);
+        $downCorrection = $this->editData($receipt, [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '80']],
+        ]);
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $downCorrection)
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))->assertSessionHasNoErrors();
+
+        $payment->refresh();
+        $movement->refresh();
+        $receipt->refresh();
+        $this->assertSame('80.00', $receipt->subtotal);
+        $this->assertSame('80.00', $receipt->cancelled_total);
+        $this->assertSame('80.00', $receipt->paid_amount);
+        $this->assertSame('0.00', $receipt->remaining_amount);
+        $this->assertSame('0.00', $receipt->advance_amount);
+        $this->assertSame('Pagado', $receipt->payment_status);
+        $this->assertSame($paymentId, $payment->id);
+        $this->assertSame($movementId, $movement->id);
+        $this->assertSame('80.00', $payment->amount);
+        $this->assertSame('80.00', $movement->amount);
+        $this->assertSame('receipt_payment', $movement->source_type);
+        $this->assertSame('920.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $downAudit = $receipt->edits()->firstOrFail()->after_data['financial_correction']['rectified_payments'][0];
+        $this->assertSame('installment', $downAudit['payment_type']);
+        $this->assertSame('100.00', $downAudit['payment_amount_before']);
+        $this->assertSame('80.00', $downAudit['payment_amount_after']);
+        $this->assertSame('100.00', $downAudit['movement_amount_before']);
+        $this->assertSame('80.00', $downAudit['movement_amount_after']);
+        $this->assertSame('-20.00', $downAudit['difference']);
+
+        $upCorrection = $this->editData($receipt->fresh(), [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '120']],
+        ]);
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $upCorrection)
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))->assertSessionHasNoErrors();
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $upCorrection)
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))->assertSessionHasNoErrors();
+
+        $receipt->refresh();
+        $this->assertSame('120.00', $receipt->subtotal);
+        $this->assertSame('120.00', $receipt->paid_amount);
+        $this->assertSame('0.00', $receipt->remaining_amount);
+        $this->assertSame('120.00', $payment->fresh()->amount);
+        $this->assertSame('120.00', $movement->fresh()->amount);
+        $this->assertSame('880.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame(2, $receipt->edits()->count());
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(1, $session->movements()->count());
+        $report = app(CashReportService::class)->forSession($session);
+        $this->assertSame('120.00', $report['receipt_totals']['paid']);
+        $this->assertSame('0.00', $report['receipt_totals']['pending']);
+    }
+
+    public function test_receipt_without_initial_payment_requires_distribution_confirmation_for_multiple_installments(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'price_per_gram' => '100',
+            'payment_option' => 'none',
+        ]);
+        app(CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $worker, '30', (string) Str::uuid());
+        app(CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $worker, '70', (string) Str::uuid());
+        $paymentsBefore = $receipt->payments()->orderBy('payment_sequence')->get();
+        $idsBefore = $paymentsBefore->pluck('id')->all();
+        $movementIdsBefore = $paymentsBefore->pluck('cash_movement_id')->all();
+        $correctionData = $this->editData($receipt, [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '80']],
+        ]);
+
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $correctionData)
+            ->assertRedirect()->assertSessionHasErrors('distribution_confirmation');
+        $this->assertSame(['30.00', '70.00'], $receipt->payments()->orderBy('payment_sequence')->pluck('amount')->all());
+        $this->assertSame(0, $receipt->edits()->count());
+
+        $correctionData['distribution_confirmation'] = '1';
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $correctionData)
+            ->assertRedirect(route('cash-receipts.show', [$session, $receipt]))->assertSessionHasNoErrors();
+        $payments = $receipt->payments()->orderBy('payment_sequence')->get();
+        $this->assertSame('80.00', $receipt->fresh()->subtotal);
+        $this->assertSame(['30.00', '50.00'], $payments->pluck('amount')->all());
+        $this->assertSame($idsBefore, $payments->pluck('id')->all());
+        $this->assertSame($movementIdsBefore, $payments->pluck('cash_movement_id')->all());
+        $this->assertSame($payments->pluck('amount')->all(), $payments->map(fn ($row) => $row->cashMovement->amount)->all());
+        $this->assertSame('920.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+        $this->assertSame(2, $receipt->payments()->count());
+        $this->assertSame(2, $session->movements()->count());
+    }
+
+    public function test_receipt_with_only_management_payment_cannot_change_economic_total(): void
+    {
+        [$worker, $session] = $this->openSession('1000.00');
+        $receipt = $this->receipt($session, $worker, [
+            'price_per_gram' => '100',
+            'payment_option' => 'none',
+        ]);
+        $manager = User::query()->where('email', 'admin@demo.local')->firstOrFail();
+        $managementPayment = app(CashReceiptPaymentService::class)->recordManagementDirectPayment(
+            $receipt,
+            $manager,
+            '100',
+            'GER-NO-CASH-100',
+            (string) Str::uuid(),
+        );
+
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '80']],
+        ]))->assertRedirect()->assertSessionHasErrors('items');
+
+        $this->assertSame('100.00', $receipt->fresh()->subtotal);
+        $this->assertSame('100.00', $managementPayment->fresh()->amount);
+        $this->assertSame(1, $receipt->payments()->count());
+        $this->assertSame(0, $session->movements()->count());
+        $this->assertSame(0, $receipt->edits()->count());
+    }
+
+    public function test_receipt_without_initial_payment_rejects_upward_installment_correction_with_insufficient_cash(): void
+    {
+        [$worker, $session] = $this->openSession('100.00');
+        $receipt = $this->receipt($session, $worker, [
+            'price_per_gram' => '100',
+            'payment_option' => 'none',
+        ]);
+        $payment = app(CashReceiptPaymentService::class)->recordInstallment($receipt, $session, $worker, '100', (string) Str::uuid());
+        $movement = $payment->cashMovement;
+
+        $this->put(route('cash-receipts.update', [$session, $receipt]), $this->editData($receipt, [
+            'items' => [['material' => 'pepa', 'weight_grams' => '1.000000', 'gold_purity' => '91.600000', 'price_per_gram' => '120']],
+        ]))->assertRedirect()->assertSessionHasErrors('items');
+
+        $this->assertSame('100.00', $receipt->fresh()->subtotal);
+        $this->assertSame('100.00', $payment->fresh()->amount);
+        $this->assertSame('100.00', $movement->fresh()->amount);
+        $this->assertSame(0, $receipt->edits()->count());
+        $this->assertSame('0.00', app(CashBalanceService::class)->forSession($session)['BOB']['theoretical']);
+    }
+
     public function test_edit_form_has_no_payment_modes_and_purchase_creation_keeps_them(): void
     {
         [$worker, $session] = $this->openSession('1000.00');
