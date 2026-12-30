@@ -1,9 +1,5 @@
-<!doctype html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Prueba de impresión de recibo</title>
+@extends('layouts.app')
+@push('styles')
     <style>
         * { box-sizing: border-box; }
         body { margin: 0; background: #f1f5f9; color: #1e293b; font: 15px Arial, sans-serif; }
@@ -40,8 +36,10 @@
         .summary .total td { padding-top: 1.2mm; border-top: .25mm solid #000; font-weight: 800; }
         @page { size: 80mm auto; margin: 0; }
         @media print {
-            body { background: #fff; }
-            .editor { display: none !important; }
+            body, .app-body { background: #fff !important; }
+            .app-sidebar, .app-topbar, .sidebar-backdrop, .editor, .app-content > [role="status"], .app-content > [role="alert"] { display: none !important; }
+            .app-main { margin-left: 0 !important; }
+            .app-content { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
             .page { width: 72mm; margin: 0; }
             .slip { width: 72mm; margin: 0; padding: 0 .5mm 2mm; }
         }
@@ -50,8 +48,8 @@
             .item-editor .field:first-child { grid-column: 1 / -1; }
         }
     </style>
-</head>
-<body>
+@endpush
+@section('content')
     <main class="page">
         <section class="editor">
             <h1>Prueba de impresión de recibo</h1>
@@ -154,5 +152,4 @@
             });
         })();
     </script>
-</body>
-</html>
+@endsection

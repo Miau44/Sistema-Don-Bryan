@@ -7,6 +7,7 @@
     <title>{{ $title ?? 'Panel' }} · Sistema Don Bryan</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
+    @stack('styles')
 </head>
 <body class="app-body">
     @auth
