@@ -125,6 +125,22 @@ const initializeNumberInput = (input) => {
     previousNumberDisplay.set(input, input.value);
 };
 
+const updateCashOpeningObservationRequirement = (openingInput) => {
+    const observationsInput = openingInput.form?.querySelector('[name="opening_observations"]');
+    if (!observationsInput) return;
+
+    const inheritedCents = openingInput.dataset.inheritedCents ?? '';
+    const canonical = normalizeLocalizedNumber(openingInput.value, 0, true);
+    let required = openingInput.dataset.observationRequiredWithoutCount === 'true';
+    if (inheritedCents !== '') {
+        required ||= canonical === null || canonical === '' || BigInt(canonical) * 100n !== BigInt(inheritedCents);
+    }
+
+    observationsInput.required = required;
+    const requiredLabel = observationsInput.labels?.[0]?.querySelector('[data-opening-observation-required]');
+    if (requiredLabel) requiredLabel.hidden = !required;
+};
+
 const scaledInteger = (canonical, scale) => {
     if (canonical === '') return 0n;
     const [whole, fraction = ''] = canonical.split('.');
@@ -359,6 +375,7 @@ const updateCashReceiptPreview = (form) => {
 };
 
 document.querySelectorAll('[data-format-number]').forEach(initializeNumberInput);
+document.querySelectorAll('[data-cash-opening-amount]').forEach(updateCashOpeningObservationRequirement);
 
 const receiptForm = document.querySelector('[data-cash-receipt-form]');
 if (receiptForm) {
@@ -693,6 +710,9 @@ document.addEventListener('input', (event) => {
     if (!input) return;
 
     formatWhileTyping(input, event);
+    if (input.matches('[data-cash-opening-amount]')) {
+        updateCashOpeningObservationRequirement(input);
+    }
     if (input.form?.matches('[data-cash-receipt-form]')) {
         updateCashReceiptPreview(input.form);
     }

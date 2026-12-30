@@ -38,12 +38,20 @@
                                     <p class="mt-1 text-blue-800">Conteo rectificado por administración: <strong>Bs {{ \App\Services\MoneyAmount::localized($effectiveCount) }}</strong>. El registro original permanece en el historial.</p>
                                 @endif
                                 <p class="mt-1 {{ \App\Services\MoneyAmount::signedCents($openingContext['rectification']?->corrected_difference_amount ?? $previousCount->difference_amount) !== 0 ? 'font-semibold text-red-800' : 'text-green-800' }}">Diferencia al cierre: Bs {{ \App\Services\MoneyAmount::localized($openingContext['rectification']?->corrected_difference_amount ?? $previousCount->difference_amount) }}</p>
-                                <p class="mt-1 text-xs text-slate-600">El importe sugerido es solo una referencia del conteo anterior. Confirma el dinero que recibes físicamente.</p>
+                                @if($openingContext['same_day_reopen'])
+                                    <p class="mt-1 text-xs text-slate-600">El saldo inicial sugerido es el monto contado al cerrar el reporte anterior. Si lo cambias, explica el motivo en observaciones.</p>
+                                @else
+                                    <p class="mt-1 text-xs text-slate-600">El importe sugerido es solo una referencia del conteo anterior. Confirma el dinero que recibes físicamente.</p>
+                                @endif
                             </div>
                         @else
                             <div class="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">
                                 <strong>La jornada anterior de esta caja ({{ $openingContext['previous_session']->work_date->format('d/m/Y') }}) no tiene un conteo BOB válido.</strong>
-                                No se propone Bs 0 ni otro saldo como si estuviera confirmado. Registra el importe recibido físicamente y explica la diferencia en observaciones.
+                                @if($openingContext['same_day_reopen'])
+                                    Registra el efectivo que recibes e indica en observaciones qué ocurrió con el saldo anterior.
+                                @else
+                                    No se propone Bs 0 ni otro saldo como si estuviera confirmado. Registra el importe recibido físicamente y explica la diferencia en observaciones.
+                                @endif
                             </div>
                         @endif
                     @elseif($openingContext['different_drawer_previous'])
@@ -55,11 +63,14 @@
                         <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">No existe un cierre anterior para esta caja. Registra el dinero recibido físicamente; no se hereda saldo de otra caja.</div>
                     @endif
                     <label class="field-label mt-3">Saldo inicial declarado (Bs)
-                        <input class="field-input" type="text" inputmode="numeric" data-format-number="0" name="opening_amount" value="{{ old('opening_amount', isset($openingContext['suggested_amount']) ? \App\Services\MoneyAmount::localized($openingContext['suggested_amount']) : '') }}" required>
+                        <input class="field-input" type="text" inputmode="numeric" data-format-number="0" data-cash-opening-amount data-inherited-cents="{{ $openingContext['inherited_amount_cents'] ?? '' }}" data-observation-required-without-count="{{ $openingContext['observations_required'] ? 'true' : 'false' }}" name="opening_amount" value="{{ old('opening_amount', isset($openingContext['suggested_amount']) ? \App\Services\MoneyAmount::localized($openingContext['suggested_amount']) : '') }}" required>
                     </label>
-                    <label class="field-label mt-3">Observación sobre la entrega o diferencia{{ $openingContext['previous_session'] && ! $openingContext['previous_count'] ? ' (obligatoria)' : '' }}
-                        <input class="field-input" name="opening_observations" maxlength="500" value="{{ old('opening_observations') }}" {{ $openingContext['previous_session'] && ! $openingContext['previous_count'] ? 'required' : '' }}>
+                    <label class="field-label mt-3">Observación sobre la entrega o diferencia <span data-opening-observation-required {{ $openingContext['observations_required'] ? '' : 'hidden' }}>(obligatoria)</span>
+                        <input class="field-input" name="opening_observations" maxlength="500" value="{{ old('opening_observations') }}" {{ $openingContext['observations_required'] ? 'required' : '' }}>
                     </label>
+                    @if($openingContext['previous_session'] && $openingContext['previous_count'])
+                        <p class="mt-1 text-xs text-stone-500">Si declaras un saldo distinto del cierre anterior, debes explicar el motivo.</p>
+                    @endif
                     <button class="button-primary mt-4" type="submit">Confirmar saldo y abrir</button>
                 </form>
             @endforeach
