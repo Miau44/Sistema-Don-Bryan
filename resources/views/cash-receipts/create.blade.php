@@ -131,16 +131,16 @@
 
         @if($editing ?? false)
             <section class="rounded-xl border border-amber-200 bg-amber-50 p-4" data-financial-confirmation hidden>
-                <h2 class="text-lg font-semibold text-amber-950">Confirmar corrección del importe</h2>
-                <p class="mt-2 text-sm text-amber-950">El importe corregido debe coincidir con todo el dinero que realmente se entregó al cliente. Se rectificarán los pagos de caja y sus egresos originales que correspondan; no se registrarán entregas nuevas.</p>
+                <h2 class="text-lg font-semibold text-amber-950">Confirmar importe</h2>
+                <p class="mt-2 text-sm text-amber-950">Debe coincidir con el dinero realmente entregado al cliente.</p>
                 <label class="mt-3 flex items-start gap-3 text-sm font-medium text-amber-950">
                     <input class="mt-1" type="checkbox" name="financial_confirmation" value="1" data-financial-confirmation-checkbox @checked(old('financial_confirmation') === '1')>
-                    <span>Confirmo que el importe corregido corresponde al dinero realmente entregado al cliente.</span>
+                    <span>Confirmo el importe corregido.</span>
                 </label>
                 @error('financial_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
                 <div class="mt-4 rounded-lg border border-amber-300 bg-white p-3" data-payment-distribution hidden>
-                    <h3 class="font-semibold text-amber-950">Distribución de pagos de caja</h3>
-                    <p class="mt-1 text-sm text-amber-900">Revisa cuánto queda en cada comprobante después de corregir. Los abonos de esta jornada se pueden rectificar si el recibo no tuvo pago inicial; los pagos directos de Gerencia y los abonos de otras jornadas se conservan.</p>
+                    <h3 class="font-semibold text-amber-950">Pagos a rectificar</h3>
+                    <p class="mt-1 text-sm text-amber-900">Se ajustan los pagos de esta jornada. Gerencia y otras jornadas se conservan.</p>
                     <div class="mt-3 overflow-x-auto">
                         <table class="report-table min-w-full text-sm">
                             <thead><tr><th>Pago</th><th>Importe actual</th><th>Importe corregido</th><th>Estado</th></tr></thead>
@@ -149,12 +149,11 @@
                     </div>
                     <label class="mt-3 flex items-start gap-3 text-sm font-medium text-amber-950" data-distribution-confirmation-label hidden>
                         <input class="mt-1" type="checkbox" name="distribution_confirmation" value="1" data-distribution-confirmation-checkbox @checked(old('distribution_confirmation') === '1')>
-                        <span>Confirmo esta distribución de importes entre los pagos y egresos originales mostrados.</span>
+                        <span>Confirmo estos importes.</span>
                     </label>
                     @error('distribution_confirmation')<p class="mt-2 text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
                     <p class="mt-2 text-sm font-semibold text-rose-800" data-distribution-error role="alert" hidden></p>
                 </div>
-                <p class="mt-3 text-sm text-amber-950">Solo se rectifican pagos que coincidan con su egreso y con el historial. Si el recibo no tuvo pago inicial, los abonos de esta jornada pueden corregirse; los pagos directos de Gerencia y los abonos de otras jornadas quedan protegidos. Una fila que quede en Bs 0 conserva su comprobante y movimiento original.</p>
             </section>
         @else
             <fieldset class="field-label cash-receipt-payment">
