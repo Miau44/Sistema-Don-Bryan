@@ -1,11 +1,28 @@
-<section class="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Resumen diario de todas las sucursales">
-    <article class="stat-card"><p class="stat-label">Compras de hoy</p><p class="stat-value">{{ \App\Services\MoneyAmount::localizedInteger($purchase_count) }}</p><p class="stat-note">{{ count($daily_reports) }} jornada(s): {{ $open_session_count }} abiertas · {{ $closed_session_count }} cerradas</p></article>
-    <article class="stat-card"><p class="stat-label">Oro comprado hoy</p><p class="stat-value">{{ \App\Services\MoneyAmount::localizedDecimal($weight) }} g</p><p class="stat-note">Peso acumulado de barras en recibos de hoy</p></article>
-    <article class="stat-card"><p class="stat-label">Valor de compras de hoy</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($purchase_value) }}</p><p class="stat-note">Barras Bs {{ \App\Services\MoneyAmount::localized($bar_subtotal) }} · ajustes Bs {{ \App\Services\MoneyAmount::localized($adjustments) }}</p></article>
-    <article class="stat-card"><p class="stat-label">Pendiente en toda la empresa</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($pending_amount) }}</p><p class="stat-note">{{ $pending_count }} compra(s) pendiente(s), incluidas jornadas anteriores</p></article>
-    <article class="stat-card"><p class="stat-label">Saldo esperado en las cajas</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_expected) }}</p><p class="stat-note">Suma de los saldos reportados por cada jornada de hoy</p></article>
-    <article class="stat-card"><p class="stat-label">Efectivo contado en cierres</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</p><p class="stat-note">Diferencia acumulada: Bs {{ \App\Services\MoneyAmount::localizedDecimal($cash_difference, 2, 2) }}</p></article>
-</section>
+@if($manager_sheet_pdf ?? false)
+    <table class="manager-kpis" aria-label="Resumen diario de todas las sucursales">
+        <tbody>
+            <tr>
+                <td><span class="stat-label">Compras de hoy</span><strong class="stat-value">{{ \App\Services\MoneyAmount::localizedInteger($purchase_count) }}</strong><span class="stat-note">{{ count($daily_reports) }} jornada(s): {{ $open_session_count }} abiertas · {{ $closed_session_count }} cerradas</span></td>
+                <td><span class="stat-label">Oro comprado hoy</span><strong class="stat-value">{{ \App\Services\MoneyAmount::localizedDecimal($weight) }} g</strong><span class="stat-note">Peso acumulado de barras en recibos de hoy</span></td>
+                <td><span class="stat-label">Valor de compras de hoy</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($purchase_value) }}</strong><span class="stat-note">Barras Bs {{ \App\Services\MoneyAmount::localized($bar_subtotal) }} · ajustes Bs {{ \App\Services\MoneyAmount::localized($adjustments) }}</span></td>
+            </tr>
+            <tr>
+                <td><span class="stat-label">Pendiente en toda la empresa</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($pending_amount) }}</strong><span class="stat-note">{{ $pending_count }} compra(s) pendiente(s), incluidas jornadas anteriores</span></td>
+                <td><span class="stat-label">Saldo esperado en las cajas</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_expected) }}</strong><span class="stat-note">Suma de los saldos reportados por cada jornada de hoy</span></td>
+                <td><span class="stat-label">Efectivo contado en cierres</span><strong class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</strong><span class="stat-note">Diferencia acumulada: Bs {{ \App\Services\MoneyAmount::localizedDecimal($cash_difference, 2, 2) }}</span></td>
+            </tr>
+        </tbody>
+    </table>
+@else
+    <section class="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Resumen diario de todas las sucursales">
+        <article class="stat-card"><p class="stat-label">Compras de hoy</p><p class="stat-value">{{ \App\Services\MoneyAmount::localizedInteger($purchase_count) }}</p><p class="stat-note">{{ count($daily_reports) }} jornada(s): {{ $open_session_count }} abiertas · {{ $closed_session_count }} cerradas</p></article>
+        <article class="stat-card"><p class="stat-label">Oro comprado hoy</p><p class="stat-value">{{ \App\Services\MoneyAmount::localizedDecimal($weight) }} g</p><p class="stat-note">Peso acumulado de barras en recibos de hoy</p></article>
+        <article class="stat-card"><p class="stat-label">Valor de compras de hoy</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($purchase_value) }}</p><p class="stat-note">Barras Bs {{ \App\Services\MoneyAmount::localized($bar_subtotal) }} · ajustes Bs {{ \App\Services\MoneyAmount::localized($adjustments) }}</p></article>
+        <article class="stat-card"><p class="stat-label">Pendiente en toda la empresa</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($pending_amount) }}</p><p class="stat-note">{{ $pending_count }} compra(s) pendiente(s), incluidas jornadas anteriores</p></article>
+        <article class="stat-card"><p class="stat-label">Saldo esperado en las cajas</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_expected) }}</p><p class="stat-note">Suma de los saldos reportados por cada jornada de hoy</p></article>
+        <article class="stat-card"><p class="stat-label">Efectivo contado en cierres</p><p class="stat-value">Bs {{ \App\Services\MoneyAmount::localized($cash_counted) }}</p><p class="stat-note">Diferencia acumulada: Bs {{ \App\Services\MoneyAmount::localizedDecimal($cash_difference, 2, 2) }}</p></article>
+    </section>
+@endif
 
 <section class="report-section">
     <h2>Operaciones y recibos</h2>

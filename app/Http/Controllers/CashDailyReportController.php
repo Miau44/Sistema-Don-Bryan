@@ -55,6 +55,7 @@ class CashDailyReportController extends Controller
     public function managerSheetPdf(CashDailyReportService $reports)
     {
         $data = $reports->forToday();
+        $data['manager_sheet_pdf'] = true;
         $filename = 'planilla-gerencial-'.$data['work_date']->format('Y-m-d').'.pdf';
 
         $pdf = Pdf::loadView('cash-sessions.global-manager-sheet-pdf', $data)

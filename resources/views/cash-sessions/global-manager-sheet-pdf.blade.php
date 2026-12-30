@@ -4,11 +4,11 @@
     <meta charset="utf-8">
     <style>
         @include('cash-sessions._pdf-styles')
-        .manager-sheet > section[aria-label] { display: block !important; margin-bottom: 1.4mm; }
-        .manager-sheet .stat-card { display: inline-block; width: 32.5%; min-height: 14mm; margin: 0 .4% 1mm 0; padding: 1.3mm 1.6mm; border: .25mm solid #DCE3EB; border-left: 1mm solid #FF5A1F; background: rgba(255,255,255,.78); vertical-align: top; }
-        .manager-sheet .stat-label { color: #68716c; font-size: 6pt; }
-        .manager-sheet .stat-value { display: block; margin-top: .5mm; color: #1E293B; font-size: 10pt; font-weight: bold; }
-        .manager-sheet .stat-note { margin-top: .4mm; color: #68716c; font-size: 5.4pt; }
+        .manager-kpis { width: 100%; margin: 2mm 0 1.4mm; border-collapse: separate; border-spacing: 1mm; table-layout: fixed; }
+        .manager-kpis td { width: 33.33%; padding: 1.3mm 1.6mm; border: .25mm solid #DCE3EB; border-left: 1mm solid #FF5A1F; background: rgba(255,255,255,.78); vertical-align: top; }
+        .manager-kpis .stat-label { color: #68716c; font-size: 6pt; }
+        .manager-kpis .stat-value { display: block; margin-top: .5mm; color: #1E293B; font-size: 10pt; font-weight: bold; }
+        .manager-kpis .stat-note { display: block; margin-top: .4mm; color: #68716c; font-size: 5.4pt; }
         .report-section { margin-top: 2.2mm; page-break-inside: auto; }
         .report-section h2 { margin: 0 0 .8mm; padding: 0 0 .7mm 1.6mm; border-bottom: .25mm solid #DCE3EB; border-left: 1mm solid #FF5A1F; background: rgba(255,255,255,.78); color: #1E293B; font-size: 8pt; font-weight: bold; text-transform: uppercase; }
         .report-section p { margin: 0 0 .7mm; color: #68716c; font-size: 5.8pt; }
