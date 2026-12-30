@@ -379,7 +379,7 @@ class CashSessionController extends Controller
             [0.20, 0.28, 0.38],
         );
 
-        return $pdf->download('reporte-diario-'.$cashSession->uuid.'.pdf');
+        return $pdf->stream('reporte-diario-'.$cashSession->uuid.'.pdf');
     }
 
     public function excel(CashSession $cashSession, CashExcelExportService $exports)
