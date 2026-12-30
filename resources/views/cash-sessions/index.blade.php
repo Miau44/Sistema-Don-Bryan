@@ -33,16 +33,12 @@
                             @php($effectiveCount = $openingContext['rectification']?->corrected_counted_amount ?? $previousCount->counted_amount)
                             <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
                                 <p class="font-semibold">Cierre anterior de esta misma caja · jornada {{ $openingContext['previous_session']->id }} ({{ $openingContext['previous_session']->work_date->format('d/m/Y') }})</p>
-                                <p class="mt-1">Debería haber: <strong>Bs {{ \App\Services\MoneyAmount::localized($previousCount->theoretical_amount) }}</strong> · Contado originalmente: <strong>Bs {{ \App\Services\MoneyAmount::localized($previousCount->counted_amount) }}</strong></p>
+                                <p class="mt-1">Teórico: <strong>Bs {{ \App\Services\MoneyAmount::localized($previousCount->theoretical_amount) }}</strong> · contado: <strong>Bs {{ \App\Services\MoneyAmount::localized($previousCount->counted_amount) }}</strong></p>
                                 @if($openingContext['rectification'])
                                     <p class="mt-1 text-blue-800">Conteo rectificado por administración: <strong>Bs {{ \App\Services\MoneyAmount::localized($effectiveCount) }}</strong>. El registro original permanece en el historial.</p>
                                 @endif
-                                <p class="mt-1 {{ \App\Services\MoneyAmount::signedCents($openingContext['rectification']?->corrected_difference_amount ?? $previousCount->difference_amount) !== 0 ? 'font-semibold text-red-800' : 'text-green-800' }}">Diferencia al cierre: Bs {{ \App\Services\MoneyAmount::localized($openingContext['rectification']?->corrected_difference_amount ?? $previousCount->difference_amount) }}</p>
-                                @if($openingContext['same_day_reopen'])
-                                    <p class="mt-1 text-xs text-slate-600">El saldo inicial sugerido es el monto contado al cerrar el reporte anterior. Si lo cambias, explica el motivo en observaciones.</p>
-                                @else
-                                    <p class="mt-1 text-xs text-slate-600">El importe sugerido es solo una referencia del conteo anterior. Confirma el dinero que recibes físicamente.</p>
-                                @endif
+                                <p class="mt-1 {{ \App\Services\MoneyAmount::signedCents($openingContext['rectification']?->corrected_difference_amount ?? $previousCount->difference_amount) !== 0 ? 'font-semibold text-red-800' : 'text-green-800' }}">Diferencia: Bs {{ \App\Services\MoneyAmount::localized($openingContext['rectification']?->corrected_difference_amount ?? $previousCount->difference_amount) }}</p>
+                                <p class="mt-1 text-xs text-slate-600">Confirma el efectivo recibido. Si cambias el saldo sugerido, explica por qué.</p>
                             </div>
                         @else
                             <div class="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">
