@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <style>
         @include('cash-sessions._pdf-styles')
-        .manager-sheet > section[aria-label] { margin-bottom: 1.4mm; }
+        .manager-sheet > section[aria-label] { display: block !important; margin-bottom: 1.4mm; }
         .manager-sheet .stat-card { display: inline-block; width: 32.5%; min-height: 14mm; margin: 0 .4% 1mm 0; padding: 1.3mm 1.6mm; border: .25mm solid #DCE3EB; border-left: 1mm solid #FF5A1F; background: rgba(255,255,255,.78); vertical-align: top; }
         .manager-sheet .stat-label { color: #68716c; font-size: 6pt; }
         .manager-sheet .stat-value { display: block; margin-top: .5mm; color: #1E293B; font-size: 10pt; font-weight: bold; }
