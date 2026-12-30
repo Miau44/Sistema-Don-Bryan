@@ -38,9 +38,11 @@
 
             <nav class="sidebar-nav">
                 <p class="nav-section-label">GENERAL</p>
-                <a class="nav-link {{ request()->routeIs('dashboard') ? 'is-active' : '' }}" href="{{ route('dashboard') }}">
-                    <x-nav-icon name="home"/><span>Panel principal</span>
-                </a>
+                @if ($appUser->role !== 'trabajador')
+                    <a class="nav-link {{ request()->routeIs('dashboard') ? 'is-active' : '' }}" href="{{ route('dashboard') }}">
+                        <x-nav-icon name="home"/><span>Panel principal</span>
+                    </a>
+                @endif
                 @can('clientes.ver')
                     <a class="nav-link {{ request()->routeIs('clients.*') ? 'is-active' : '' }}" href="{{ route('clients.index') }}"><x-nav-icon name="users"/><span>Clientes</span></a>
                 @endcan
