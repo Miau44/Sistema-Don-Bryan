@@ -53,36 +53,43 @@ class CashSessionController extends Controller
 
         $drawers = $user->assignedCashDrawers()->with(['branch', 'currencies'])->get();
         $openDrawerIds = CashSession::query()->where('status', 'open')->pluck('cash_drawer_id')->all();
-        $todaySessionDrawerIds = CashSession::query()->whereDate('work_date', now()->toDateString())->pluck('cash_drawer_id')->all();
         $availableDrawers = $hasOpenSession
             ? $drawers->take(0)
-            : $drawers->reject(fn (CashDrawer $drawer) => in_array($drawer->id, $openDrawerIds, true) || in_array($drawer->id, $todaySessionDrawerIds, true));
-        $openingContexts = $availableDrawers->mapWithKeys(function (CashDrawer $drawer): array {
+            : $drawers->reject(fn (CashDrawer $drawer) => in_array($drawer->id, $openDrawerIds, true));
+        $today = now('America/La_Paz')->toDateString();
+        $openingContexts = $availableDrawers->mapWithKeys(function (CashDrawer $drawer) use ($today): array {
             $previous = CashSession::query()->where('cash_drawer_id', $drawer->id)->where('status', 'closed')
-                ->whereDate('work_date', '<', now()->toDateString())->with(['counts', 'cashDrawer.branch'])->orderByDesc('work_date')->first();
+                ->whereDate('work_date', '<=', $today)
+                ->with(['counts', 'cashDrawer.branch'])
+                ->orderByDesc('work_date')->orderByDesc('closed_at')->orderByDesc('id')->first();
             $count = $previous?->counts->firstWhere('currency_code', 'BOB');
             $rectification = $count
                 ? CashSessionCountRectification::query()->where('cash_session_count_id', $count->id)->orderByDesc('id')->first()
                 : null;
+            $sameDayReopen = $previous?->work_date?->toDateString() === $today;
+            $effectiveCount = $rectification?->corrected_counted_amount ?? $count?->counted_amount;
+            $observationsRequired = $previous && $effectiveCount === null;
             $differentDrawerPrevious = null;
             if (! $previous) {
                 $differentDrawerPrevious = CashSession::query()
                     ->where('status', 'closed')
-                    ->whereDate('work_date', '<', now()->toDateString())
+                    ->whereDate('work_date', '<', $today)
                     ->whereHas('cashDrawer', fn ($query) => $query->where('branch_id', $drawer->branch_id))
                     ->with('cashDrawer.branch')
                     ->orderByDesc('work_date')
                     ->orderByDesc('id')
                     ->first();
             }
-            $effectiveCount = $rectification?->corrected_counted_amount ?? $count?->counted_amount;
 
             return [$drawer->id => [
                 'suggested_amount' => $effectiveCount,
+                'inherited_amount_cents' => $effectiveCount === null ? null : MoneyAmount::toCents($effectiveCount),
                 'previous_session' => $previous,
                 'previous_count' => $count,
                 'rectification' => $rectification,
                 'different_drawer_previous' => $differentDrawerPrevious,
+                'same_day_reopen' => $sameDayReopen,
+                'observations_required' => (bool) $observationsRequired,
             ]];
         });
 

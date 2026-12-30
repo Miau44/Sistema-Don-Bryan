@@ -76,22 +76,16 @@ class CashSessionService
 
             $openedAt = now('America/La_Paz');
             $workDate = $openedAt->toDateString();
-            $todaySession = CashSession::query()
-                ->where('cash_drawer_id', $drawer->id)
-                ->where('work_date', $workDate)
-                ->lockForUpdate()
-                ->first();
-            if ($todaySession) {
-                throw ValidationException::withMessages(['cash_drawer_id' => 'Esta caja ya tiene una jornada registrada para hoy.']);
-            }
-
             $previous = CashSession::query()
                 ->where('cash_drawer_id', $drawer->id)
                 ->where('status', 'closed')
-                ->whereDate('work_date', '<', $workDate)
+                ->whereDate('work_date', '<=', $workDate)
                 ->with('counts')
                 ->orderByDesc('work_date')
+                ->orderByDesc('closed_at')
+                ->orderByDesc('id')
                 ->first();
+            $sameDayReopen = $previous?->work_date?->toDateString() === $workDate;
 
             $session = CashSession::query()->create([
                 'uuid' => (string) Str::uuid(),
@@ -119,16 +113,21 @@ class CashSessionService
             $inheritedAmount = $rectification?->corrected_counted_amount ?? $previousCount?->counted_amount;
             $differenceCents = $inheritedAmount === null ? 0 : $declaredCents - MoneyAmount::toCents($inheritedAmount);
             if (($differenceCents !== 0 || ($previous && $inheritedAmount === null)) && blank($observations)) {
-                throw ValidationException::withMessages(['opening_observations' => 'Explica la diferencia con el cierre anterior para dejarla registrada.']);
+                $message = $sameDayReopen
+                    ? 'Explica qué ocurrió con el efectivo del cierre anterior para dejarlo registrado.'
+                    : 'Explica la diferencia con el cierre anterior para dejarla registrada.';
+                throw ValidationException::withMessages(['opening_observations' => $message]);
             }
 
             CashSessionBalance::query()->create([
                 'cash_session_id' => $session->id,
                 'currency_code' => 'BOB',
                 'opening_amount' => MoneyAmount::fromCents($declaredCents),
-                'opening_source' => $rectification
-                    ? 'previous_close_rectified'
-                    : ($previousCount ? 'previous_close_declared' : ($previous ? 'previous_close_missing_count' : 'worker_declared')),
+                'opening_source' => $sameDayReopen
+                    ? 'same_day_reopen'
+                    : ($rectification
+                        ? 'previous_close_rectified'
+                        : ($previousCount ? 'previous_close_declared' : ($previous ? 'previous_close_missing_count' : 'worker_declared'))),
                 'previous_session_id' => $previous?->id,
                 'inherited_amount' => $inheritedAmount,
                 'opening_difference' => MoneyAmount::fromCents($differenceCents),
@@ -146,6 +145,7 @@ class CashSessionService
                 'previous_session_id' => $previous?->id,
                 'previous_count_available' => $inheritedAmount !== null,
                 'previous_count_rectified' => $rectification !== null,
+                'same_day_reopen' => $sameDayReopen,
             ]);
 
             return $session;
