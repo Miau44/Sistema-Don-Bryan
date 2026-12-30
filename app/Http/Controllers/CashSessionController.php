@@ -98,6 +98,7 @@ class CashSessionController extends Controller
             'canViewAllSessions' => $canViewAllSessions,
             'availableDrawers' => $availableDrawers,
             'hasOpenSession' => $hasOpenSession,
+            'openSession' => $openSession,
             'openSessionStartedAt' => $openSessionStartedAt,
             'openingKeys' => $availableDrawers->mapWithKeys(fn (CashDrawer $drawer) => [$drawer->id => (string) Str::uuid()]),
             'openingContexts' => $openingContexts,

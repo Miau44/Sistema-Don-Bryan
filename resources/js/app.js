@@ -137,8 +137,11 @@ const updateCashOpeningObservationRequirement = (openingInput) => {
     }
 
     observationsInput.required = required;
-    const requiredLabel = observationsInput.labels?.[0]?.querySelector('[data-opening-observation-required]');
+    const observationLabel = observationsInput.labels?.[0];
+    const requiredLabel = observationLabel?.querySelector('[data-opening-observation-required]');
+    const optionalLabel = observationLabel?.querySelector('[data-opening-observation-optional]');
     if (requiredLabel) requiredLabel.hidden = !required;
+    if (optionalLabel) optionalLabel.hidden = required;
 };
 
 const scaledInteger = (canonical, scale) => {
