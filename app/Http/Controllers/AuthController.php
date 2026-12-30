@@ -12,7 +12,13 @@ class AuthController extends Controller
 {
     public function create(): View|RedirectResponse
     {
-        return Auth::check() ? redirect()->route('dashboard') : view('auth.login');
+        if (! Auth::check()) {
+            return view('auth.login');
+        }
+
+        return Auth::user()->role === 'trabajador'
+            ? redirect()->route('cash-sessions.index')
+            : redirect()->route('dashboard');
     }
 
     public function store(Request $request, AuditLogger $audit): RedirectResponse
@@ -34,6 +40,10 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
         $audit->record('inicio_sesion', 'App\\Models\\User', (string) Auth::id());
+
+        if (Auth::user()->role === 'trabajador') {
+            return redirect()->route('cash-sessions.index');
+        }
 
         return redirect()->intended(route('dashboard'));
     }
