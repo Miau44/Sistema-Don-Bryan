@@ -10,6 +10,7 @@ use App\Http\Controllers\CashReceiptController;
 use App\Http\Controllers\CashReceiptPendingController;
 use App\Http\Controllers\CashSessionController;
 use App\Http\Controllers\CashTransferController;
+use App\Http\Controllers\ThermalReceiptTestController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OperationTypeController;
@@ -57,6 +58,7 @@ Route::middleware(['auth', EnsureActiveUser::class])->group(function (): void {
     Route::get('/cajas', [CashDrawerController::class, 'index'])->name('cash-drawers.index');
     Route::get('/cajas/{cashDrawer}', [CashDrawerController::class, 'show'])->whereNumber('cashDrawer')->name('cash-drawers.show');
     Route::get('/jornadas', [CashSessionController::class, 'index'])->name('cash-sessions.index');
+    Route::get('/jornadas/prueba-impresion-recibo', [ThermalReceiptTestController::class, 'index'])->name('cash-receipts.test-print');
     Route::post('/jornadas', [CashSessionController::class, 'open'])->name('cash-sessions.open');
     Route::get('/jornadas/{cashSession}', [CashSessionController::class, 'show'])->whereNumber('cashSession')->name('cash-sessions.show');
     Route::get('/jornadas/{cashSession}/movimientos/{cashMovement}', [CashSessionController::class, 'showMovement'])->whereNumber('cashSession')->whereNumber('cashMovement')->name('cash-sessions.movements.show');

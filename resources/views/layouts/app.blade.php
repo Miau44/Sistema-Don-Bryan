@@ -54,6 +54,11 @@
                             <a class="nav-link {{ request()->routeIs('cash-sessions.*') ? 'is-active' : '' }}" href="{{ route('cash-sessions.index') }}">
                                 <x-nav-icon name="report"/><span><strong>Reporte Diario</strong><small>Jornadas, compras y recibos</small></span>
                             </a>
+                            @if($appUser->role === 'trabajador')
+                                <a class="nav-link {{ request()->routeIs('cash-receipts.test-print') ? 'is-active' : '' }}" href="{{ route('cash-receipts.test-print') }}">
+                                    <x-nav-icon name="report"/><span>Prueba de impresión</span>
+                                </a>
+                            @endif
                             @can('cajas.ver_todas')
                                 <a class="nav-link {{ request()->routeIs('cash-sessions.global-report') ? 'is-active' : '' }}" href="{{ route('cash-sessions.global-report') }}"><x-nav-icon name="report"/><span>Reporte diario de todos</span></a>
                                 <a class="nav-link {{ request()->routeIs('cash-receipts.pending') ? 'is-active' : '' }}" href="{{ route('cash-receipts.pending') }}"><x-nav-icon name="clock"/><span>Control de pendientes</span></a>
