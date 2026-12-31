@@ -5,7 +5,7 @@
         body { margin: 0; background: #f1f5f9; color: #1e293b; font: 15px Arial, sans-serif; }
         .page { width: min(100% - 28px, 900px); margin: 24px auto; }
         .editor { padding: 20px; border: 1px solid #dce3eb; border-radius: 14px; background: #fff; box-shadow: 0 3px 12px rgb(30 41 59 / 5%); }
-        h1 { margin: 0 0 6px; font-size: 24px; }
+        h1 { margin: 0 0 6px; text-align: center; font-size: 24px; }
         .intro { margin: 0 0 18px; color: #64748b; }
         .field { display: grid; gap: 6px; margin-top: 12px; font-weight: 600; }
         input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
@@ -47,7 +47,7 @@
 @section('content')
     <main class="page">
         <section class="editor">
-            <h1>Prueba de impresión de recibo</h1>
+            <h1>Pesos de materiales</h1>
             <p class="intro">Completa los datos y usa imprimir. Esta prueba no guarda ni registra información.</p>
             <label class="field">Cliente
                 <input id="test-client" maxlength="160" autocomplete="off" placeholder="Nombre del cliente">
