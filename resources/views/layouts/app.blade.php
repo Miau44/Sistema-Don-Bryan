@@ -57,7 +57,7 @@
                             </a>
                             @if($appUser->role === 'trabajador')
                                 <a class="nav-link {{ request()->routeIs('cash-receipts.test-print') ? 'is-active' : '' }}" href="{{ route('cash-receipts.test-print') }}">
-                                    <x-nav-icon name="report"/><span>Prueba de impresión</span>
+                                    <x-nav-icon name="report"/><span>Pesos de materiales</span>
                                 </a>
                             @endif
                             @can('cajas.ver_todas')

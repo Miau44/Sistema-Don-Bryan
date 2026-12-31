@@ -28,6 +28,7 @@
         .items td { text-align: right; overflow-wrap: anywhere; }
         .items th:first-child, .items td:first-child { width: 8%; text-align: center; }
         .items th:nth-child(2) { width: 92%; }
+        .items td:nth-child(2) { text-align: center; }
         @page { size: 80mm auto; margin: 0; }
         @media print {
             body, .app-body { background: #fff !important; }
@@ -59,7 +60,7 @@
         </section>
 
         <article class="slip" aria-label="Vista previa del recibo de prueba">
-            <h2>RECIBO</h2>
+            <h2>PESOS DE MATERIALES</h2>
             <dl class="metadata"><dt>Fecha-Hora:</dt><dd id="preview-date"></dd><dt>Cliente:</dt><dd id="preview-client">—</dd></dl>
             <div class="rule"></div>
             <table class="items">
@@ -99,7 +100,7 @@
                 [...editor.querySelectorAll('[data-test-row]')].forEach((row, index) => {
                     row.querySelector('[data-number]').value = String(index + 1);
                     const weight = row.querySelector('[data-weight]').value.trim();
-                    const cells = [String(index + 1), weight || '—'];
+                    const cells = [String(index + 1), weight ? `${weight} gramos.` : '—'];
                     const tr = document.createElement('tr');
                     cells.forEach((value) => { const td = document.createElement('td'); td.textContent = value; tr.append(td); });
                     rows.append(tr);
